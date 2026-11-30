@@ -19,3 +19,16 @@ export function diffImport(existing, incoming, key = (l) => l.sapItem, fields) {
   for (const [k, r] of before) if (!after.has(k)) removed.push(r);
   return { added, removed, changed };
 }
+
+/**
+ * Keeps a planner's corrected PO cell (saved qty ≠ PDF qty) when the same PDF is uploaded again,
+ * unless `replace` is true. @param {{key,qty,readQty}[]} saved @param {{key,readQty}[]} incoming
+ */
+export function mergeCorrections(saved, incoming, replace = false) {
+  const before = new Map(saved.map((s) => [s.key, s]));
+  return incoming.map(({ key, readQty }) => {
+    const s = before.get(key);
+    const corrected = s && Number(s.qty) !== Number(s.readQty);
+    return corrected && !replace ? { key, qty: Number(s.qty), readQty, kept: true } : { key, qty: readQty, readQty, kept: false };
+  });
+}

@@ -50,3 +50,14 @@ export function normalizeSize(s) {
   const t = String(s ?? '').trim().toUpperCase();
   return SIZE_ALIASES[t] ?? t;
 }
+
+const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '4XL', '5XL', '6XL', '7XL',
+  'SA', 'MA', 'LA', 'XLA', 'XXLA', '3XLA', '4XLA', '5XLA'];
+/** Sort comparator: XS, S, M, L, XL, …, then long sizes (SA…), then anything else alphabetically. */
+export function compareSizes(a, b) {
+  const ia = SIZE_ORDER.indexOf(a), ib = SIZE_ORDER.indexOf(b);
+  if (ia >= 0 && ib >= 0) return ia - ib;
+  if (ia >= 0) return -1;
+  if (ib >= 0) return 1;
+  return String(a).localeCompare(String(b));
+}

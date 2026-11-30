@@ -39,3 +39,14 @@ export function showError(box, err) {
 }
 
 export function clear(el) { el.replaceChildren(); return el; }
+
+/** A dashed box that accepts dropped files or a click-to-choose; calls onFiles(File[]). */
+export function dropZone(title, hint, input, onFiles) {
+  const zone = h('label.drop', {
+    ondragover: (e) => { e.preventDefault(); zone.classList.add('over'); },
+    ondragleave: () => zone.classList.remove('over'),
+    ondrop: (e) => { e.preventDefault(); zone.classList.remove('over'); onFiles([...e.dataTransfer.files]); },
+  }, h('strong', title), h('div.muted', hint), input);
+  input.addEventListener('change', () => { onFiles([...input.files]); input.value = ''; });
+  return zone;
+}

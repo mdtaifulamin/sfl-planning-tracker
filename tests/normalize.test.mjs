@@ -39,3 +39,9 @@ test('normalizeSize maps number-style names to letter names', () => {
   assert.equal(normalizeSize('4XL'), '4XL');
   assert.equal(normalizeSize('M'), 'M');
 });
+
+import { compareSizes } from '../src/lib/normalize.js';
+test('compareSizes orders sizes the garment way', () => {
+  assert.deepEqual(['XXL', 'S', '3XLA', 'XS', 'M', '4XL', 'SA', 'L', 'ZZ', 'XL', 'XXXL'].sort(compareSizes),
+    ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '4XL', 'SA', '3XLA', 'ZZ']);
+});

@@ -36,3 +36,5 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/orderData.js` | Saved order → parsed shapes, so checks/calcs run on saved data |
 | `src/browser/files.js` | Reads dropped files: Excel sheets → rows; PDF → text items |
 | `src/browser/pages/importWizard.js` | Import SO screen: drop files, summary, checks, re-import diff, save |
+| `src/browser/pages/poReview.js` | PO PDFs screen: saved/missing POs, upload, banner vs PDF totals and SAP, confirm/cancel |
+| `src/browser/pages/poGrid.js` | One PO item block: country, IHOD, editable color × size grid with totals |

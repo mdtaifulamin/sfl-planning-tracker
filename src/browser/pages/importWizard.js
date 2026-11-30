@@ -3,7 +3,7 @@
 // Saving goes on to the PO PDF step. Depends on: db, files, ui, lib parsers/checks/importRows/importDiff.
 import { db } from '../db.js';
 import { readWorkbook } from '../files.js';
-import { h, fmt, clear, showError } from '../ui.js';
+import { h, fmt, clear, showError, dropZone } from '../ui.js';
 import { detectExcelKind } from '../../lib/detectKind.js';
 import { parseShipDates } from '../../lib/parseShipDates.js';
 import { parsePrices } from '../../lib/parsePrices.js';
@@ -21,12 +21,8 @@ export async function render(el) {
   const err = h('div.error');
   const list = h('ul', { id: 'file-list' });
   const result = h('div');
-  const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls', onchange: () => add([...input.files]) });
-  const drop = h('label.drop', {
-    ondragover: (e) => { e.preventDefault(); drop.classList.add('over'); },
-    ondragleave: () => drop.classList.remove('over'),
-    ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]); },
-  }, h('strong', 'Drop the SO files here'), h('div.muted', 'Ship-date, price and fabric booking Excel files — any order'), input);
+  const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls' });
+  const drop = dropZone('Drop the SO files here', 'Ship-date, price and fabric booking Excel files — any order', input, (fs) => add(fs));
 
   el.append(h('h1', 'Import SO'), h('div.card', drop, list, err), result);
 

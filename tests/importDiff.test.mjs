@@ -19,3 +19,15 @@ test('diffImport compares only the given fields and a custom key', () => {
   const d = diffImport(saved, incoming, (l) => l.sap_item, ['qty']);
   assert.deepEqual(d, { added: [], removed: [], changed: [] });
 });
+
+import { mergeCorrections } from '../src/lib/importDiff.js';
+test('mergeCorrections keeps manual values', () => {
+  const m = mergeCorrections([{ key: '00010|001|S', qty: 120, readQty: 113 }],
+    [{ key: '00010|001|S', readQty: 113 }, { key: '00010|001|M', readQty: 135 }]);
+  assert.deepEqual(m.find((x) => x.key === '00010|001|S'), { key: '00010|001|S', qty: 120, readQty: 113, kept: true });
+  assert.deepEqual(m.find((x) => x.key === '00010|001|M'), { key: '00010|001|M', qty: 135, readQty: 135, kept: false });
+});
+test('mergeCorrections with replace drops corrections', () => {
+  const m = mergeCorrections([{ key: 'k', qty: 120, readQty: 113 }], [{ key: 'k', readQty: 113 }], true);
+  assert.deepEqual(m, [{ key: 'k', qty: 113, readQty: 113, kept: false }]);
+});
