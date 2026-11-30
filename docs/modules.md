@@ -8,3 +8,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `tests/helpers.mjs` | Loads sample files for tests (Excel rows, PDF text items) |
 | `src/lib/colorCode.js` | Finds the 3-digit color code in any color text (SAP, fabric, PDF, reports) |
 | `src/lib/countries.js` | Delivery address → country (default map + buyer's saved map) |
+| `src/lib/columns.js` | Shared Excel helpers: required-column check, read cell by header |
+| `src/lib/parseShipDates.js` | SAP ship-date export → order lines (style, color, size, PO, qty, date) |
+| `src/lib/parsePrices.js` | SAP price export → price lines |
+| `src/lib/parseFabricBooking.js` | Fabric booking → fabric rows with color code |
