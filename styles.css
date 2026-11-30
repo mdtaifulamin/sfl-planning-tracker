@@ -46,3 +46,18 @@ tr.sub td { background: #f8f9fb; font-weight: 600; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #eef1f5; font-size: 12px; }
 .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.ok { background: var(--ok-bg); color: var(--ok); }
 input.cell { width: 64px; text-align: right; padding: 2px 4px; }
+/* color matching */
+.link-area { position: relative; }
+.link-area svg.links { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.link-area svg path { fill: none; stroke: #5b8bbd; stroke-width: 2.5; pointer-events: stroke; cursor: pointer; }
+.link-area svg path.auto { stroke: #9db7d3; }
+.link-area svg path.selected { stroke: var(--bad); stroke-width: 4; }
+.link-area svg path.temp { stroke: var(--brand); stroke-dasharray: 4 3; pointer-events: none; }
+.link-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 140px; }
+.link-grid .item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; margin: 4px 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; position: relative; z-index: 2; }
+.link-grid .item.unlinked { border-color: #f0b46b; background: var(--warn-bg); }
+.link-grid .item.picked { outline: 2px solid var(--brand); }
+.link-grid .item .label { flex: 1; }
+.link-grid .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--brand); flex: none; cursor: crosshair; touch-action: none; }
+.link-grid .col:first-child .item { flex-direction: row-reverse; text-align: right; }
+.link-grid .item.sap::after { content: ''; position: absolute; right: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--brand); }

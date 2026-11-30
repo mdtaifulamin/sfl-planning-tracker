@@ -22,6 +22,9 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     try { const saved = localStorage.getItem(STORE_KEY); if (saved) data = JSON.parse(saved); } catch { /* no storage */ }
   }
   let user = null;
+  const USER_KEY = `${STORE_KEY}-user`;
+  if (persist) { try { const id = sessionStorage.getItem(USER_KEY); user = data.profiles.find((p) => p.user_id === id) ?? null; } catch { /* no storage */ } }
+  const rememberUser = () => { if (persist) { try { if (user) sessionStorage.setItem(USER_KEY, user.user_id); else sessionStorage.removeItem(USER_KEY); } catch { /* ignore */ } } };
   const save = () => { if (persist) { try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch { /* ignore */ } } };
   const stamp = (row) => Object.assign(row, { updated_by: user?.user_id ?? null, updated_at: new Date().toISOString() });
   const need = () => { if (!user) throw new Error('Please sign in'); };
@@ -38,10 +41,10 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     async signIn(email) {
       user = data.profiles.find((p) => p.name === email);
       if (!user) { user = { user_id: uid(), name: email, is_admin: admin }; data.profiles.push(user); }
-      save();
+      save(); rememberUser();
       return { user };
     },
-    async signOut() { user = null; },
+    async signOut() { user = null; rememberUser(); },
     async currentProfile() { return user; },
 
     async listOrders() {

@@ -15,7 +15,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/parsePoPdf.js` | HUGO BOSS PO PDF → PO header + items (country, IHOD) + color × size grid, with warnings |
 | `src/lib/checks.js` | SAP vs price file vs PO PDF: missing POs, size qty differences, date differences |
 | `src/lib/fabricCalc.js` | Total required, fabric order qty, fabric per shipment, week buckets |
-| `src/lib/autoMatch.js` | First-pass color links by exact 3-digit code; lists unmatched items |
+| `src/lib/autoMatch.js` | First-pass color links by exact 3-digit code; link status (matched / need you) |
 | `src/lib/importRows.js` | Parsed files → database row shapes (SO/styles/lines/fabrics; PO items with corrections) |
 | `src/config.js` | Supabase URL + key. Empty = demo mode |
 | `src/browser/db.js` | The one data door for all pages; picks Supabase or demo store |
@@ -38,3 +38,4 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/importWizard.js` | Import SO screen: drop files, summary, checks, re-import diff, save |
 | `src/browser/pages/poReview.js` | PO PDFs screen: saved/missing POs, upload, banner vs PDF totals and SAP, confirm/cancel |
 | `src/browser/pages/poGrid.js` | One PO item block: country, IHOD, editable color × size grid with totals |
+| `src/browser/pages/colorMatch.js` | Colors screen: fabrics · SAP colors · PO colors with drag-to-link lines |

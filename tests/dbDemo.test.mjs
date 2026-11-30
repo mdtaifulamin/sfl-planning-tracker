@@ -103,3 +103,17 @@ test('deleting an order needs admin', async () => {
   await db.saveImport(group(), 'HUGO BOSS');
   await assert.rejects(db.deleteOrder('30003525'), /admin/i);
 });
+
+test('persisted demo store keeps the signed-in user across reloads', async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  globalThis.sessionStorage = { getItem: (k) => store.get(`s:${k}`) ?? null, setItem: (k, v) => store.set(`s:${k}`, v), removeItem: (k) => store.delete(`s:${k}`) };
+  try {
+    const a = createDemoDb({ persist: true });
+    await a.signIn('me@sfl', 'x');
+    const b = createDemoDb({ persist: true });
+    assert.equal((await b.currentProfile())?.name, 'me@sfl');
+    await b.signOut();
+    assert.equal(await createDemoDb({ persist: true }).currentProfile(), null);
+  } finally { delete globalThis.localStorage; delete globalThis.sessionStorage; }
+});

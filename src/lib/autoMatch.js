@@ -26,3 +26,17 @@ export function autoLink({ sapColors, fabrics, poColors }) {
   unmatched.sap = [...sapCodes].filter((c) => !linked.has(c));
   return { links, unmatched };
 }
+
+/** Current state of a style's links: how many fabrics/PO colors are linked, and what is still open. */
+export function linkStatus(links, { sapColors, fabrics, poColors }) {
+  const linked = (kind) => new Set(links.filter((l) => l.targetKind === kind).map((l) => l.targetId));
+  const lf = linked('fabric'), lp = linked('po');
+  const usedSap = new Set(links.map((l) => l.sapColorCode));
+  const needYou = {
+    sap: sapColors.map((c) => c.code).filter((c) => !usedSap.has(c)),
+    fabrics: fabrics.map((f) => f.id).filter((id) => !lf.has(id)),
+    po: poColors.map((p) => p.id).filter((id) => !lp.has(id)),
+  };
+  return { matched: fabrics.filter((f) => lf.has(f.id)).length + poColors.filter((p) => lp.has(p.id)).length,
+    needYou, needCount: needYou.sap.length + needYou.fabrics.length + needYou.po.length };
+}

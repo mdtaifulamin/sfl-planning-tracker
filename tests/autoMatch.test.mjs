@@ -24,3 +24,12 @@ test('unknown PO code and SAP colors without links are unmatched', () => {
   assert.deepEqual(r.unmatched.po, ['4901|999']);
   assert.deepEqual(r.unmatched.sap, ['555']);
 });
+
+import { linkStatus } from '../src/lib/autoMatch.js';
+test('linkStatus counts matched items and lists what needs the planner', () => {
+  const links = [{ sapColorCode: '402', targetKind: 'fabric', targetId: 'f1' }, { sapColorCode: '402', targetKind: 'po', targetId: 'P|402' }];
+  const s = linkStatus(links, { sapColors: [{ code: '402' }, { code: '100' }], fabrics: [{ id: 'f1' }, { id: 'f2' }], poColors: [{ id: 'P|402' }] });
+  assert.equal(s.matched, 2);
+  assert.deepEqual(s.needYou, { sap: ['100'], fabrics: ['f2'], po: [] });
+  assert.equal(s.needCount, 2);
+});
