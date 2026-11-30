@@ -15,3 +15,4 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/parsePoPdf.js` | HUGO BOSS PO PDF → PO header + items (country, IHOD) + color × size grid, with warnings |
 | `src/lib/checks.js` | SAP vs price file vs PO PDF: missing POs, size qty differences, date differences |
 | `src/lib/fabricCalc.js` | Total required, fabric order qty, fabric per shipment, week buckets |
+| `src/lib/autoMatch.js` | First-pass color links by exact 3-digit code; lists unmatched items |
