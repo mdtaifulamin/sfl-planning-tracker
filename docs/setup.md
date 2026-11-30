@@ -1,0 +1,84 @@
+# Setting up the Planning Tracker (one time, about 30 minutes)
+
+You do this once. After that, planners just open the website link and log in.
+
+## 0. Try it first (optional, no setup)
+
+While `src/config.js` is empty, the app runs in **demo mode**: everything works, but data stays in
+that one browser and nobody else sees it. Good for a first look.
+
+## 1. Create the free Supabase account and project
+
+1. Go to <https://supabase.com> → **Start your project** → sign up (Google login or email).
+2. Click **New project**.
+   - Name: `planning-tracker`
+   - Database password: click **Generate**, then save it somewhere safe (you rarely need it).
+   - Region: **Southeast Asia (Singapore)** (closest to Dhaka).
+   - Plan: **Free**.
+3. Wait about 2 minutes until the project is ready.
+
+## 2. Create the tables
+
+1. Left menu → **SQL Editor** → **New query**.
+2. Open the file `supabase/schema.sql`, copy **all** of it, paste it into the editor.
+3. Click **Run**. You should see "Success. No rows returned".
+4. Left menu → **Table Editor**: you should now see tables such as `sales_orders`, `styles`, `fabrics`,
+   `pos`, `po_items`, `buyers`. Open `buyers`: one row, **HUGO BOSS**, last country **Germany**.
+
+## 3. Logins: only invited planners
+
+1. Left menu → **Authentication** → **Sign In / Providers** (or **Settings**) →
+   turn **off** "Allow new users to sign up". Keep **Email** provider on.
+2. **Authentication → Users → Add user → Create new user** (or **Send invitation**) for each planner:
+   enter their office email and a first password (tick "Auto confirm user").
+   Start with yourself.
+
+## 4. Make yourself the admin
+
+The admin is the only person who can archive (delete) a finished SO.
+
+1. **SQL Editor → New query**, paste this, put your own email in, click **Run**:
+
+   ```sql
+   update profiles set is_admin = true, name = 'Your Name'
+   where user_id = (select id from auth.users where email = 'you@squaregroup.com');
+   ```
+
+## 5. Connect the app to the database
+
+1. Left menu → **Project Settings** (gear) → **API** (or **Data API**).
+2. Copy **Project URL** and the **anon public** key.
+3. Open `src/config.js` and paste them between the quotes:
+
+   ```js
+   export const SUPABASE_URL = 'https://xxxxxxxx.supabase.co';
+   export const SUPABASE_ANON_KEY = 'eyJhbGciOi...';
+   ```
+
+   The anon key is safe to put on a website: the database rules decide what each logged-in
+   planner can do, and people without a login can do nothing.
+
+## 6. Put the website online (Cloudflare Pages, free)
+
+Why Cloudflare Pages: free plan with no traffic limit that pauses the site, up to 500 uploads a month,
+and you can upload by drag and drop, with no programming tools needed. (Netlify's free plan pauses sites that use up
+their monthly credits.)
+
+1. After step 5, make the upload file: run `bash tools/package.sh` (or ask Claude to make it).
+   It creates `dist/planning-tracker-site.zip` (about 1 MB).
+2. Go to <https://dash.cloudflare.com> → sign up free → left menu **Workers & Pages** →
+   **Create application** → **Pages** → **Upload assets** (Drag and drop your files).
+3. Project name: `sfl-planning` (this becomes `https://sfl-planning.pages.dev`).
+4. Drop the zip file → **Deploy site**. After about a minute the link works.
+5. Back in **Supabase → Authentication → URL Configuration**, set **Site URL** to that link.
+6. Send the link to the planners. They log in with the email and password you created in step 3.
+
+**Updating the app later:** make a new zip (step 1), then Cloudflare → your project →
+**Create new deployment** → drop the zip. Planners just refresh the page.
+
+## Everyday notes
+
+- **Pausing:** a free project pauses after 7 days with no use (e.g. long Eid holidays). Supabase
+  emails a warning first. To wake it: open supabase.com → your project → **Restore**. No data is lost.
+- **Adding a planner later:** step 3.2 again.
+- **Backups:** finished SOs are archived to your PC from the app (Phase 3).

@@ -1,0 +1,280 @@
+-- schema.sql — the whole Planning Tracker database. Paste into Supabase → SQL editor → Run (once).
+-- Every table records who changed a row and when (updated_by / updated_at) and every change
+-- goes to activity_log. Logged-in planners can read and write everything; only an admin can
+-- delete a sales order (which removes all its data). Safe to read top to bottom.
+
+create extension if not exists pgcrypto;
+
+-- ───────────── people ─────────────
+create table profiles (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  name       text not null default '',
+  is_admin   boolean not null default false,
+  updated_by uuid default auth.uid(),
+  updated_at timestamptz not null default now()
+);
+
+-- A profile row is created automatically for every invited user.
+create function handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (user_id, name) values (new.id, coalesce(new.email, ''));
+  return new;
+end $$;
+create trigger on_auth_user_created after insert on auth.users for each row execute function handle_new_user();
+
+create function is_admin() returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where user_id = auth.uid() and is_admin);
+$$;
+
+-- ───────────── orders ─────────────
+create table buyers (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null unique,
+  last_country text,                              -- filled last when IHODs tie (HUGO BOSS: Germany)
+  address_map  jsonb not null default '{}',       -- extra "address contains" -> country pairs
+  updated_by   uuid default auth.uid(),
+  updated_at   timestamptz not null default now()
+);
+
+create table sales_orders (
+  id         uuid primary key default gen_random_uuid(),
+  so_no      text not null unique,
+  buyer_id   uuid references buyers(id),
+  status     text not null default 'active',
+  updated_by uuid default auth.uid(),
+  updated_at timestamptz not null default now()
+);
+
+create table styles (
+  id            uuid primary key default gen_random_uuid(),
+  so_id         uuid not null references sales_orders(id) on delete cascade,
+  sap_name      text not null,
+  boss_style_no text,
+  form_name     text,
+  season        text,
+  cut_pct       numeric not null default 4,
+  sew_pct       numeric not null default 3,
+  updated_by    uuid default auth.uid(),
+  updated_at    timestamptz not null default now(),
+  unique (so_id, sap_name)
+);
+
+create table sap_lines (
+  id            uuid primary key default gen_random_uuid(),
+  style_id      uuid not null references styles(id) on delete cascade,
+  sap_item      text not null,
+  material      text,
+  color_label   text,
+  color_code    text,
+  size          text,
+  po_no         text,
+  qty           numeric not null default 0,
+  delivery_date date,
+  net_price     numeric,
+  updated_by    uuid default auth.uid(),
+  updated_at    timestamptz not null default now(),
+  unique (style_id, sap_item)
+);
+
+create table fabrics (
+  id            uuid primary key default gen_random_uuid(),
+  style_id      uuid not null references styles(id) on delete cascade,
+  material      text not null,
+  grey_material text,
+  description   text,
+  dia           text,
+  unit          text,
+  required      numeric not null default 0,
+  excess        numeric not null default 0,
+  leftover      numeric not null default 0,
+  color_code    text,
+  updated_by    uuid default auth.uid(),
+  updated_at    timestamptz not null default now(),
+  unique (style_id, material)
+);
+
+create table pos (
+  id          uuid primary key default gen_random_uuid(),
+  style_id    uuid not null references styles(id) on delete cascade,
+  po_no       text not null unique,
+  created_on  date,
+  season      text,
+  total_qty   numeric,
+  total_value numeric,
+  terms       text,
+  style_no    text,                               -- buyer style number from the PDF (e.g. 50566736)
+  form_name   text,                               -- buyer form name from the PDF (e.g. Paddy Pro X)
+  updated_by  uuid default auth.uid(),
+  updated_at  timestamptz not null default now()
+);
+
+create table po_items (
+  id         uuid primary key default gen_random_uuid(),
+  po_id      uuid not null references pos(id) on delete cascade,
+  item_no    text not null,
+  address    text,
+  country    text,
+  ihod       date,
+  priority   int,                                 -- blank = automatic fill order
+  updated_by uuid default auth.uid(),
+  updated_at timestamptz not null default now(),
+  unique (po_id, item_no)
+);
+
+create table po_item_qty (
+  id          uuid primary key default gen_random_uuid(),
+  po_item_id  uuid not null references po_items(id) on delete cascade,
+  color_code  text not null,
+  color_desc  text,
+  size        text not null,
+  qty         numeric not null default 0,         -- value in use
+  read_qty    numeric,                            -- what the PDF said; differs = corrected by planner
+  price       numeric,
+  updated_by  uuid default auth.uid(),
+  updated_at  timestamptz not null default now(),
+  unique (po_item_id, color_code, size)
+);
+
+create table color_links (
+  id             uuid primary key default gen_random_uuid(),
+  style_id       uuid not null references styles(id) on delete cascade,
+  sap_color_code text not null,
+  target_kind    text not null check (target_kind in ('fabric', 'po')),
+  target_ref     text not null,                   -- fabrics.id, or "<po_no>|<color_code>"
+  auto           boolean not null default false,
+  updated_by     uuid default auth.uid(),
+  updated_at     timestamptz not null default now(),
+  unique (style_id, sap_color_code, target_kind, target_ref)
+);
+
+create table flags (
+  id         uuid primary key default gen_random_uuid(),
+  so_id      uuid not null references sales_orders(id) on delete cascade,
+  flag_key   text not null,                       -- stable identity so "checked" survives re-checks
+  kind       text not null,
+  detail     jsonb not null default '{}',
+  checked    boolean not null default false,
+  note       text,
+  updated_by uuid default auth.uid(),
+  updated_at timestamptz not null default now(),
+  unique (so_id, flag_key)
+);
+
+-- ───────────── daily reports (Phase 2 uses these) ─────────────
+create table style_aliases (
+  id         uuid primary key default gen_random_uuid(),
+  so_id      uuid not null references sales_orders(id) on delete cascade,
+  source     text not null,                       -- 'cutting' | 'printing' | 'embroidery' | 'fabric'
+  alias      text not null,
+  style_id   uuid not null references styles(id) on delete cascade,
+  updated_by uuid default auth.uid(),
+  updated_at timestamptz not null default now(),
+  unique (so_id, source, alias)
+);
+
+create table fabric_receipts (
+  id           uuid primary key default gen_random_uuid(),
+  fabric_id    uuid not null references fabrics(id) on delete cascade,
+  posting_date date not null,
+  batch        text,
+  movement     text,
+  qty          numeric not null,
+  updated_by   uuid default auth.uid(),
+  updated_at   timestamptz not null default now()
+);
+create index on fabric_receipts (fabric_id, posting_date);
+
+create table daily_progress (
+  id         uuid primary key default gen_random_uuid(),
+  style_id   uuid not null references styles(id) on delete cascade,
+  color_code text not null,
+  day        date not null,
+  cut_total  numeric,
+  print_in   numeric,
+  print_out  numeric,
+  emb_in     numeric,
+  emb_out    numeric,
+  sew_input  numeric,
+  sew_source text,                                -- 'manual' or 'cutting report <date>'
+  parts      jsonb not null default '{}',         -- per-part print/emb figures for hover
+  updated_by uuid default auth.uid(),
+  updated_at timestamptz not null default now(),
+  unique (style_id, color_code, day)
+);
+
+create table activity_log (
+  id         bigint generated always as identity primary key,
+  table_name text not null,
+  row_id     text,
+  action     text not null,
+  old        jsonb,
+  new        jsonb,
+  user_id    uuid,
+  at         timestamptz not null default now()
+);
+create index on activity_log (table_name, row_id);
+
+-- ───────────── who / when on every change ─────────────
+create function touch_row() returns trigger language plpgsql as $$
+begin
+  new.updated_by := coalesce(auth.uid(), new.updated_by);
+  new.updated_at := now();
+  return new;
+end $$;
+
+create function log_change() returns trigger language plpgsql security definer set search_path = public as $$
+declare r jsonb := to_jsonb(coalesce(new, old));
+begin
+  insert into activity_log (table_name, row_id, action, old, new, user_id)
+  values (tg_table_name, coalesce(r->>'id', r->>'user_id'), lower(tg_op),
+          case when tg_op <> 'INSERT' then to_jsonb(old) end,
+          case when tg_op <> 'DELETE' then to_jsonb(new) end,
+          auth.uid());
+  return null;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles','buyers','sales_orders','styles','sap_lines','fabrics','pos','po_items',
+                           'po_item_qty','color_links','flags','style_aliases','fabric_receipts','daily_progress']
+  loop
+    execute format('create trigger touch before insert or update on %I for each row execute function touch_row()', t);
+    execute format('create trigger log after insert or update or delete on %I for each row execute function log_change()', t);
+    execute format('alter table %I enable row level security', t);
+    execute format('create policy read_all on %I for select to authenticated using (true)', t);
+    if t <> 'profiles' then
+      execute format('create policy write_all on %I for insert to authenticated with check (true)', t);
+      execute format('create policy update_all on %I for update to authenticated using (true) with check (true)', t);
+    end if;
+    if t not in ('profiles', 'sales_orders') then
+      execute format('create policy delete_all on %I for delete to authenticated using (true)', t);
+    end if;
+  end loop;
+end $$;
+
+-- Only an admin may delete a whole sales order (archive). Children go with it (on delete cascade).
+create policy delete_admin on sales_orders for delete to authenticated using (is_admin());
+
+-- Planners may change their own display name; nobody can make themselves admin from the app.
+create policy update_own on profiles for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke update on profiles from authenticated;
+grant update (name) on profiles to authenticated;
+
+-- The change log is read-only for everyone (written only by the trigger).
+alter table activity_log enable row level security;
+create policy read_log on activity_log for select to authenticated using (true);
+revoke insert, update, delete on activity_log from authenticated, anon;
+
+-- Starting data
+insert into buyers (name, last_country) values ('HUGO BOSS', 'Germany');
+
+-- Orders list in one cheap query (respects the caller's permissions).
+create view order_summary with (security_invoker = true) as
+select so.id, so.so_no, so.status, b.name as buyer,
+       (select string_agg(s.sap_name, ', ' order by s.sap_name) from styles s where s.so_id = so.id) as styles,
+       (select coalesce(sum(l.qty), 0) from sap_lines l join styles s on s.id = l.style_id where s.so_id = so.id) as total_qty,
+       (select min(i.ihod) from po_items i join pos p on p.id = i.po_id join styles s on s.id = p.style_id where s.so_id = so.id) as nearest_ihod,
+       (select count(*) from flags f where f.so_id = so.id and not f.checked) as open_flags
+from sales_orders so left join buyers b on b.id = so.buyer_id;
+grant select on order_summary to authenticated;

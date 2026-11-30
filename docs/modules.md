@@ -1,0 +1,48 @@
+# Module map
+
+One file, one job. To change a behavior, find its file here and edit only that file.
+
+| File | What it does |
+|---|---|
+| `src/lib/normalize.js` | German numbers, dates (Excel/Date/DD.MM.YYYY → ISO), SO numbers without leading zeros |
+| `tests/helpers.mjs` | Loads sample files for tests (Excel rows, PDF text items) |
+| `src/lib/colorCode.js` | Finds the 3-digit color code in any color text (SAP, fabric, PDF, reports) |
+| `src/lib/countries.js` | Delivery address → country (default map + buyer's saved map) |
+| `src/lib/columns.js` | Shared Excel helpers: required-column check, read cell by header |
+| `src/lib/parseShipDates.js` | SAP ship-date export → order lines (style, color, size, PO, qty, date) |
+| `src/lib/parsePrices.js` | SAP price export → price lines |
+| `src/lib/parseFabricBooking.js` | Fabric booking → fabric rows with color code |
+| `src/lib/parsePoPdf.js` | HUGO BOSS PO PDF → PO header + items (country, IHOD) + color × size grid, with warnings |
+| `src/lib/checks.js` | SAP vs price file vs PO PDF: missing POs, size qty differences, date differences |
+| `src/lib/fabricCalc.js` | Total required, fabric order qty, fabric per shipment, week buckets |
+| `src/lib/autoMatch.js` | First-pass color links by exact 3-digit code; link status (matched / need you) |
+| `src/lib/importRows.js` | Parsed files → database row shapes (SO/styles/lines/fabrics; PO items with corrections) |
+| `src/config.js` | Supabase URL + key. Empty = demo mode |
+| `src/browser/db.js` | The one data door for all pages; picks Supabase or demo store |
+| `src/browser/dbSupabase.js` | Real shared store (Supabase) |
+| `src/browser/dbDemo.js` | Demo store in this browser; same functions as dbSupabase.js |
+| `supabase/schema.sql` | All tables, permissions, change log, orders summary view |
+| `supabase/test/run.sh` | Tests schema.sql on a temporary local Postgres |
+| `docs/setup.md` | One-time setup steps for the owner |
+| `index.html`, `styles.css` | The single page and the whole look |
+| `vendor/` | Copied libraries: Supabase, SheetJS, pdf.js (no CDN needed) |
+| `src/browser/ui.js` | Shared screen helpers: h() element builder, number/date formatting, error box |
+| `src/browser/app.js` | Router (#/address → page), top bar, sign-in guard |
+| `src/browser/pages/login.js` | Sign-in screen |
+| `src/browser/pages/orders.js` | Orders list (start page) |
+| `tests/e2e/` | Browser checks in headless Chrome, demo mode (`npm run e2e`) |
+| `src/lib/importDiff.js` | Re-import comparison (added/removed/changed); keeps PO corrections |
+| `src/lib/detectKind.js` | Recognises ship-date / price / fabric booking file from headers |
+| `src/lib/orderData.js` | Saved order → parsed shapes, so checks/calcs run on saved data |
+| `src/browser/files.js` | Reads dropped files: Excel sheets → rows; PDF → text items |
+| `src/browser/pages/importWizard.js` | Import SO screen: drop files, summary, checks, re-import diff, save |
+| `src/browser/pages/poReview.js` | PO PDFs screen: saved/missing POs, upload, banner vs PDF totals and SAP, confirm/cancel |
+| `src/browser/pages/poGrid.js` | One PO item block: country, IHOD, editable color × size grid with totals |
+| `src/browser/pages/colorMatch.js` | Colors screen: fabrics · SAP colors · PO colors with drag-to-link lines |
+| `src/lib/views.js` | Numbers for Fabric view (per fabric, per IHOD week) and Shipment view (per PO item + color) |
+| `src/browser/pages/soNav.js` | Menu on every SO screen (PO PDFs · Colors · Fabric · Shipment) |
+| `src/browser/pages/flagsPanel.js` | List of checks for an SO, mark checked with a note |
+| `src/browser/pages/fabricView.js` | Fabric screen (like the Fabric sheet), leftover editable |
+| `src/browser/pages/shipmentView.js` | Shipment & production screen (like the Sewing sheet), priority + allowances editable |
+| `src/browser/pages/settings.js` | Buyers (last country, address map) and users |
+| `tools/package.sh` | Builds `dist/planning-tracker-site.zip` for upload to Cloudflare Pages |

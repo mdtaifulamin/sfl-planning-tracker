@@ -1,0 +1,108 @@
+// importWizard.js — "Import SO": planner drops the SAP ship-date, price and fabric booking Excel files
+// (any order). Shows what was read, any mismatches, and — for an SO already saved — what would change.
+// Saving goes on to the PO PDF step. Depends on: db, files, ui, lib parsers/checks/importRows/importDiff.
+import { db } from '../db.js';
+import { readWorkbook } from '../files.js';
+import { h, fmt, clear, showError, dropZone } from '../ui.js';
+import { detectExcelKind } from '../../lib/detectKind.js';
+import { parseShipDates } from '../../lib/parseShipDates.js';
+import { parsePrices } from '../../lib/parsePrices.js';
+import { parseFabricBooking } from '../../lib/parseFabricBooking.js';
+import { groupImport } from '../../lib/importRows.js';
+import { diffImport } from '../../lib/importDiff.js';
+import { findMismatches } from '../../lib/checks.js';
+import { orderToParsed } from '../../lib/orderData.js';
+
+const KIND_LABEL = { ship: 'SAP ship-date file', price: 'SAP price file', fabric: 'Fabric booking' };
+const LINE_FIELDS = ['color_code', 'size', 'po_no', 'qty', 'delivery_date', 'net_price'];
+
+export async function render(el) {
+  const files = {};           // kind -> {name, rows}
+  const err = h('div.error');
+  const list = h('ul', { id: 'file-list' });
+  const result = h('div');
+  const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls' });
+  const drop = dropZone('Drop the SO files here', 'Ship-date, price and fabric booking Excel files — any order', input, (fs) => add(fs));
+
+  el.append(h('h1', 'Import SO'), h('div.card', drop, list, err), result);
+
+  async function add(newFiles) {
+    showError(err, null);
+    for (const f of newFiles) {
+      try {
+        const sheets = await readWorkbook(f);
+        const hit = Object.values(sheets).map((rows) => [detectExcelKind(rows), rows]).find(([k]) => k);
+        if (!hit) { list.append(h('li', `${f.name} — not recognised (not a ship-date, price or fabric booking file)`)); continue; }
+        files[hit[0]] = { name: f.name, rows: hit[1] };
+      } catch (ex) { list.append(h('li', `${f.name} — could not be read: ${ex.message}`)); }
+    }
+    for (const [kind, f] of Object.entries(files)) {
+      const li = [...list.children].find((x) => x.dataset.kind === kind) ?? list.appendChild(h('li', { 'data-kind': kind }));
+      li.textContent = `${KIND_LABEL[kind]}: ${f.name} (${f.rows.length} rows)`;
+    }
+    await review();
+  }
+
+  async function review() {
+    clear(result);
+    if (!files.ship || !files.fabric) {
+      result.append(h('p.muted', `Still needed: ${['ship', 'fabric'].filter((k) => !files[k]).map((k) => KIND_LABEL[k]).join(', ')}.` +
+        (files.price ? '' : ' (Price file optional but recommended.)')));
+      return;
+    }
+    let sapLines, priceLines, fabrics;
+    try {
+      sapLines = parseShipDates(files.ship.rows);
+      priceLines = files.price ? parsePrices(files.price.rows) : [];
+      fabrics = parseFabricBooking(files.fabric.rows);
+    } catch (ex) { return showError(err, ex); }
+    const group = groupImport({ sapLines, priceLines, fabrics });
+    const existing = await db.getOrder(group.so);
+    const flags = findMismatches({ sapLines, priceLines, poDocs: [] }).filter((f) => f.kind !== 'po_missing_pdf');
+
+    const total = sapLines.reduce((t, l) => t + l.qty, 0);
+    result.append(h('div.card', { id: 'import-summary' },
+      h('h2', `SO ${group.so} — ${group.styles.length} styles — ${fmt.qty(total)} pcs`),
+      group.errors.map((e) => h('div.notice.bad', e)),
+      h('table', h('thead', h('tr', ['Style', 'Colors', 'POs', 'Qty', 'Fabric lines', 'Fabric lines without color code'].map((t) => h('th', t)))),
+        h('tbody', group.styles.map((s) => h('tr',
+          h('td', s.sapName),
+          h('td.num', new Set(s.lines.map((l) => l.color_code)).size),
+          h('td.num', new Set(s.lines.map((l) => l.po_no)).size),
+          h('td.num', fmt.qty(s.lines.reduce((t, l) => t + l.qty, 0))),
+          h('td.num', s.fabrics.length),
+          h('td.num', s.fabrics.filter((f) => !f.color_code).length || '')))))),
+    h('div.card', { id: 'import-flags' }, h('h3', 'Checks'),
+      flags.length ? flags.map((f) => h('div.notice.warn', `⚠ ${f.message}`)) : h('div.notice.ok', 'No problems found between the SAP files.')));
+
+    const diffBox = h('div.card', { id: 'import-diff' });
+    let changes = 0;
+    if (existing) {
+      const key = (styleName) => (l) => `${styleName}|${l.sap_item}`;
+      const saved = existing.styles.flatMap((s) => s.sap_lines.map((l) => ({ ...l, _k: key(s.sap_name)(l) })));
+      const incoming = group.styles.flatMap((s) => s.lines.map((l) => ({ ...l, _k: key(s.sapName)(l) })));
+      const fields = files.price ? LINE_FIELDS : LINE_FIELDS.filter((f) => f !== 'net_price');
+      const d = diffImport(saved, incoming, (l) => l._k, fields);
+      changes = d.added.length + d.removed.length + d.changed.length;
+      diffBox.append(h('h3', `SO ${group.so} is already saved`),
+        changes ? h('div.notice.warn', `${d.added.length} new lines, ${d.removed.length} removed lines, ${d.changed.length} changed lines. Review and accept to update.`)
+          : h('div.notice.ok', 'No changes compared with what is saved.'),
+        d.changed.slice(0, 50).map((c) => h('div.small', `${c.after._k}: ${fields.filter((f) => String(c.before[f] ?? '') !== String(c.after[f] ?? '')).map((f) => `${f} ${c.before[f]} → ${c.after[f]}`).join(', ')}`)));
+      result.append(diffBox);
+    }
+
+    const save = h('button.primary', {
+      disabled: group.errors.length > 0,
+      onclick: async () => {
+        save.disabled = true;
+        try {
+          const soId = await db.saveImport(group);
+          const order = await db.getOrder(group.so);
+          await db.saveFlags(soId, findMismatches(orderToParsed(order)));
+          location.hash = `#/so/${encodeURIComponent(group.so)}/po`;
+        } catch (ex) { showError(err, ex); save.disabled = false; }
+      },
+    }, existing ? (changes ? 'Accept changes and save SO' : 'Save SO again') : 'Save SO');
+    result.append(h('div.row', save, h('span.muted', 'Next: upload the PO PDFs.')));
+  }
+}

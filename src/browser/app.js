@@ -1,0 +1,64 @@
+// app.js — starts the app: draws the top bar, sends each #/address to its page, and keeps
+// signed-out users on the login page. Each page is a separate module with render(el, params).
+// Depends on: db.js, ui.js, pages/*. Used by: index.html.
+import { db } from './db.js';
+import { h, clear } from './ui.js';
+
+const routes = [
+  ['#/login', () => import('./pages/login.js')],
+  ['#/orders', () => import('./pages/orders.js')],
+  ['#/import', () => import('./pages/importWizard.js')],
+  ['#/so/:soNo/po', () => import('./pages/poReview.js')],
+  ['#/so/:soNo/colors', () => import('./pages/colorMatch.js')],
+  ['#/so/:soNo/fabric', () => import('./pages/fabricView.js')],
+  ['#/so/:soNo/shipment', () => import('./pages/shipmentView.js')],
+  ['#/settings', () => import('./pages/settings.js')],
+];
+
+function match(hash) {
+  const [path] = hash.split('?');
+  for (const [pattern, load] of routes) {
+    const names = [];
+    const re = new RegExp(`^${pattern.replace(/:(\w+)/g, (_, n) => { names.push(n); return '([^/]+)'; })}$`);
+    const m = re.exec(path);
+    if (m) return { load, params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1])])) };
+  }
+  return null;
+}
+
+async function drawHeader(profile) {
+  const top = clear(document.getElementById('top'));
+  const here = location.hash.split('/')[1] ?? '';
+  const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
+  top.append(h('span.brand', 'Planning Tracker'));
+  if (profile) {
+    top.append(h('nav', link('#/orders', 'Orders'), link('#/import', 'Import SO'), link('#/settings', 'Settings')));
+  }
+  top.append(h('span.spacer'));
+  if (db.mode === 'demo') top.append(h('span.badge', { title: 'Data stays in this browser only. Fill src/config.js to share.' }, 'DEMO MODE'));
+  if (profile) {
+    top.append(h('span', profile.name || 'planner'),
+      h('button', { onclick: async () => { await db.signOut(); location.hash = '#/login'; } }, 'Sign out'));
+  }
+}
+
+export async function route() {
+  const el = document.getElementById('app');
+  const profile = await db.currentProfile().catch(() => null);
+  if (!profile && location.hash !== '#/login') { location.hash = '#/login'; return; }
+  if (profile && (location.hash === '' || location.hash === '#/' || location.hash === '#/login')) { location.hash = '#/orders'; return; }
+  const found = match(location.hash) ?? match('#/orders');
+  await drawHeader(profile);
+  clear(el).append(h('p.muted', 'Loading…'));
+  try {
+    const page = await found.load();
+    clear(el);
+    await page.render(el, found.params, profile);
+  } catch (err) {
+    console.error(err);
+    clear(el).append(h('div.error', `Something went wrong: ${err.message ?? err}`));
+  }
+}
+
+window.addEventListener('hashchange', route);
+route();
