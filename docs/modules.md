@@ -50,3 +50,10 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `supabase/updates/` | One-time update scripts for databases created earlier (run in SQL Editor) |
 | `src/lib/flagGroups.js` | Groups checks per PO + color; spots "SAP sizes shifted by one" |
 | `src/lib/allocate.js` | Fill order (priority → IHOD → last country → PO → item) and splitting totals over lines |
+| `src/lib/reports/grid.js` | Shared report helpers: find header rows/columns by text, report date |
+| `src/lib/reports/detect.js` | Recognises fabric received / cutting / printing / embroidery workbook |
+| `src/lib/reports/fabricReceived.js` | Fabric received report → receipts (reversals negative) |
+| `src/lib/reports/cutting.js` | Cutting summary → per color Total Cutting + Total Input |
+| `src/lib/reports/printing.js` | Printing report → per color + part print in/out (also shared part reader) |
+| `src/lib/reports/embroidery.js` | Embroidery report → per color + part emb in/out |
+| `src/lib/dailyMatch.js` | Ties report rows to SOs, styles (name or saved alias) and fabrics |
