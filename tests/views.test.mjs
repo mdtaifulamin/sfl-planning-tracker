@@ -56,3 +56,25 @@ test('shipment rows: one per PO item + color, sorted by IHOD', async () => {
   const dates = rows.map((r) => r.ihod);
   assert.deepEqual(dates, [...dates].sort());
 });
+
+test('fabric rows: received, balance and earliest-week-first coverage', async () => {
+  const { db, order } = await so3525();
+  const f = order.styles.flatMap((s) => s.fabrics).find((x) => x.material === '000000001500090040');   // 002 BLACK KG, 759.26
+  await db.saveReceipts([{ fabric_id: f.id, posting_date: '2026-11-28', batch: 'a', movement: '101', qty: 300 },
+    { fabric_id: f.id, posting_date: '2026-11-29', batch: 'b', movement: '101', qty: 100 }]);
+  const row = buildFabricRows(await db.getOrder('30003525')).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(row.received, 400);
+  assert.equal(row.balance.toFixed(2), '359.26');
+  assert.equal(row.weeks['2026-12-28'].covered.toFixed(3), '304.666');
+  assert.equal(row.weeks['2026-12-28'].short, 0);
+  assert.equal(row.weeks['2027-01-04'].covered.toFixed(3), '95.334');
+  assert.ok(row.weeks['2027-01-04'].short > 359);
+});
+
+test('fabric rows: nothing received gives full balance and no coverage', async () => {
+  const { order } = await so3525();
+  const row = buildFabricRows(order).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(row.received, 0);
+  assert.equal(row.balance, 759.26);
+  assert.equal(row.weeks['2026-12-28'].covered, 0);
+});

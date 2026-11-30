@@ -32,3 +32,14 @@ def check_daily_upload_asks_styles_saves_and_dedupes(page, base, fx):
     page.click('button:has-text("Save today")')
     page.wait_for_selector('#daily-result .notice.ok')
     assert page.inner_text('#daily-result').startswith('0 new figures'), page.inner_text('#daily-result')
+
+def check_fabric_view_shows_received_and_balance(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/daily'); page.wait_for_selector('h1:has-text("Daily uploads")')
+    page.set_input_files('#daily-files-input', [os.path.join(fx, 'fabric-received.xlsx')])
+    page.wait_for_selector('#daily-summary')
+    page.click('button:has-text("Save today")'); page.wait_for_selector('#daily-result .notice.ok')
+    page.goto(base + '#/so/30003525/fabric')
+    row = page.locator('tr[data-material="000000001500080821"]'); row.wait_for()
+    assert row.locator('td.received').inner_text() == '150', row.inner_text()
+    assert row.locator('td.balance').inner_text() != '—'

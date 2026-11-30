@@ -30,7 +30,16 @@ export function buildFabricRows(order) {
         }
       }
       for (const w of Object.values(weeks)) w.required = requiredForShipment(w.qty, orderQty, totalReq);
-      rows.push({ id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
+      // received fabric covers the earliest shipment week first
+      const received = (f.fabric_receipts ?? []).reduce((t, r) => t + Number(r.qty), 0);
+      let left = Math.max(0, received);
+      for (const w of Object.keys(weeks).sort()) {
+        const c = Math.min(weeks[w].required, left);
+        left -= c;
+        Object.assign(weeks[w], { covered: c, short: Math.max(0, weeks[w].required - c) });
+      }
+      const balance = Math.max(0, Math.round((totalReq - received) * 1000) / 1000);
+      rows.push({ received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
         linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required), excess: Number(f.excess),
         leftover: Number(f.leftover), totalReq, weeks });
     }
