@@ -78,3 +78,23 @@ test('fabric rows: nothing received gives full balance and no coverage', async (
   assert.equal(row.balance, 759.26);
   assert.equal(row.weeks['2026-12-28'].covered, 0);
 });
+
+test('shipment rows: production allocated in fill order, Germany last, SAP rows for POs without PDF', async () => {
+  const { db, order } = await so3525({ pdfs: ['po-91.pdf'] });
+  const s = order.styles.find((x) => x.sap_name === 'PADDY PRO-9102');
+  await db.saveProgress([{ style_id: s.id, color_code: '002', day: '2026-11-29', cut_total: 2616, sew_input_report: 0, print_in: 765, print_out: 765, parts: {} }]);
+  await db.setSewInput(s.id, '002', '2026-11-29', 1000, 'manual');
+  const rows = buildShipmentRows(await db.getOrder('30003525')).filter((r) => r.styleName === 'PADDY PRO-9102' && r.colorCode === '002');
+  const by = (c) => rows.find((r) => r.country === c);
+  assert.deepEqual(['Canada', 'USA', 'UK', 'Germany'].map((c) => by(c).cut), [40, 1100, 271, 1205]);
+  assert.equal(by('Germany').cutBalance.toFixed(2), (1430 * 1.04 - 1205).toFixed(2));
+  assert.deepEqual(['Canada', 'USA', 'UK', 'Germany'].map((c) => by(c).sew), [40, 960, 0, 0]);
+  assert.equal(by('Canada').status, 'covered');
+  assert.equal(by('USA').status, 'short by 140');
+  assert.equal(by('UK').status, 'short by 271');
+  assert.equal(by('Canada').printOut, 40);
+  const natural = buildShipmentRows(await db.getOrder('30003525')).find((r) => r.poNo === '4901981183');
+  assert.equal(natural.fromSap, true);
+  assert.equal(natural.qty, 104);
+  assert.equal(natural.status, 'not started');
+});

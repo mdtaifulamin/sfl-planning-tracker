@@ -43,7 +43,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/soNav.js` | Menu on every SO screen (PO PDFs · Colors · Fabric · Shipment) |
 | `src/browser/pages/flagsPanel.js` | Grouped checks for an SO: one mark-checked + note per group, checked ones folded |
 | `src/browser/pages/fabricView.js` | Fabric screen (like the Fabric sheet): leftover editable, received, balance, week coverage colours |
-| `src/browser/pages/shipmentView.js` | Shipment & production screen (like the Sewing sheet), priority + allowances editable |
+| `src/browser/pages/shipmentView.js` | Shipment & production screen: lines (PDF or SAP*), priority, production split in fill order, sewing input panel, allowances |
 | `src/browser/pages/settings.js` | Buyers (last country, address map) and users |
 | `tools/package.sh` | Builds `dist/planning-tracker-site.zip` for upload to Cloudflare Pages |
 | `src/lib/shipLines.js` | Shipment lines of a style + color, PDF first (SAP only for POs without a PDF) |

@@ -26,10 +26,11 @@ def check_shipment_view_priority_and_flag_checked(page, base, fx):
     _with_po91(page, base, fx)
     page.goto(base + '#/so/30003525/shipment')
     page.wait_for_selector('table#shipment')
-    rows = page.locator('table#shipment tbody tr')
+    rows = page.locator('table#shipment tbody tr', has_text='4901977291')
     assert rows.count() == 11, rows.count()
-    first = rows.first.inner_text()
+    first = page.locator('table#shipment tbody tr').first.inner_text()
     assert 'Canada' in first or 'USA' in first, first
+    assert page.locator('table#shipment tbody tr', has_text='4901981183*').count() == 1      # no PDF yet -> SAP row
     pr = page.locator('table#shipment input.priority').first
     pr.fill('1'); pr.dispatch_event('change')
     page.wait_for_timeout(200)

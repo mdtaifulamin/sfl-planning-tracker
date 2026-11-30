@@ -43,3 +43,25 @@ def check_fabric_view_shows_received_and_balance(page, base, fx):
     row = page.locator('tr[data-material="000000001500080821"]'); row.wait_for()
     assert row.locator('td.received').inner_text() == '150', row.inner_text()
     assert row.locator('td.balance').inner_text() != '—'
+
+def check_shipment_production_and_sewing_input(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/daily'); page.wait_for_selector('h1:has-text("Daily uploads")')
+    page.set_input_files('#daily-files-input', [os.path.join(fx, 'cutting.xls')])
+    page.wait_for_selector('#daily-summary')
+    page.click('button:has-text("Save today")'); page.wait_for_selector('#daily-result .notice.ok')
+    page.goto(base + '#/so/30003525/shipment')
+    page.wait_for_selector('table#shipment')
+    cut = sum(int(t.replace(',', '') or 0) for t in page.locator('table#shipment tbody tr', has_text='PADDY PRO-9102').filter(has_text='002 ').locator('td.cut').all_inner_texts())
+    assert cut == 2616, cut
+    row = page.locator('table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"]')
+    row.locator('input.sew').fill('1200'); row.locator('input.sew').dispatch_event('change')
+    page.wait_for_selector('table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"] .source:has-text("manual")')
+    page.reload(); page.wait_for_selector('table#shipment')
+    row = page.locator('table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"]')
+    assert row.locator('input.sew').input_value() == '1200'
+    sew = sum(int(t.replace(',', '') or 0) for t in page.locator('table#shipment tbody tr', has_text='PADDY PRO-9102').filter(has_text='002 ').locator('td.sew').all_inner_texts())
+    assert sew == 1200, sew
+    row.locator('button:has-text("Use")').click()
+    page.wait_for_selector('table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"] .source:has-text("cutting report")')
+    assert row.locator('input.sew').input_value() == '0'
