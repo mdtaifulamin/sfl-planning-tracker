@@ -1,0 +1,166 @@
+// dbDemo.js — the "demo mode" data store: same functions as dbSupabase.js, kept in browser memory
+// (and in localStorage when available). Used when src/config.js has no Supabase URL, and by tests.
+// Anyone can sign in; data stays on this one computer. Depends on: lib/checks (flagKey).
+
+import { flagKey } from '../lib/checks.js';
+
+const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
+const STORE_KEY = 'planning-tracker-demo';
+
+function emptyData() {
+  return {
+    buyers: [{ id: uid(), name: 'HUGO BOSS', last_country: 'Germany', address_map: {} }],
+    sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
+    color_links: [], flags: [], profiles: [],
+  };
+}
+
+/** @param {{admin?:boolean, persist?:boolean}} [opts] */
+export function createDemoDb({ admin = true, persist = false } = {}) {
+  let data = emptyData();
+  if (persist) {
+    try { const saved = localStorage.getItem(STORE_KEY); if (saved) data = JSON.parse(saved); } catch { /* no storage */ }
+  }
+  let user = null;
+  const save = () => { if (persist) { try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch { /* ignore */ } } };
+  const stamp = (row) => Object.assign(row, { updated_by: user?.user_id ?? null, updated_at: new Date().toISOString() });
+  const need = () => { if (!user) throw new Error('Please sign in'); };
+  /** insert or update the row matching `match`, returns the stored row */
+  const upsert = (table, match, values) => {
+    let row = data[table].find((r) => Object.entries(match).every(([k, v]) => r[k] === v));
+    if (row) Object.assign(row, values); else { row = { id: uid(), ...match, ...values }; data[table].push(row); }
+    return stamp(row);
+  };
+  const soByNo = (soNo) => data.sales_orders.find((s) => s.so_no === soNo);
+
+  const api = {
+    mode: 'demo',
+    async signIn(email) {
+      user = data.profiles.find((p) => p.name === email);
+      if (!user) { user = { user_id: uid(), name: email, is_admin: admin }; data.profiles.push(user); }
+      save();
+      return { user };
+    },
+    async signOut() { user = null; },
+    async currentProfile() { return user; },
+
+    async listOrders() {
+      need();
+      return data.sales_orders.map((so) => {
+        const styles = data.styles.filter((s) => s.so_id === so.id);
+        const sIds = new Set(styles.map((s) => s.id));
+        const poIds = new Set(data.pos.filter((p) => sIds.has(p.style_id)).map((p) => p.id));
+        const ihods = data.po_items.filter((i) => poIds.has(i.po_id)).map((i) => i.ihod).filter(Boolean).sort();
+        return {
+          id: so.id, so_no: so.so_no, status: so.status,
+          buyer: data.buyers.find((b) => b.id === so.buyer_id)?.name ?? '',
+          styles: styles.map((s) => s.sap_name).sort().join(', '),
+          total_qty: data.sap_lines.filter((l) => sIds.has(l.style_id)).reduce((t, l) => t + (l.qty ?? 0), 0),
+          nearest_ihod: ihods[0] ?? null,
+          open_flags: data.flags.filter((f) => f.so_id === so.id && !f.checked).length,
+        };
+      });
+    },
+
+    async getOrder(soNo) {
+      need();
+      const so = soByNo(soNo);
+      if (!so) return null;
+      const clone = (x) => JSON.parse(JSON.stringify(x));
+      return clone({
+        ...so,
+        buyer: data.buyers.find((b) => b.id === so.buyer_id) ?? null,
+        flags: data.flags.filter((f) => f.so_id === so.id),
+        styles: data.styles.filter((s) => s.so_id === so.id).map((s) => ({
+          ...s,
+          sap_lines: data.sap_lines.filter((l) => l.style_id === s.id),
+          fabrics: data.fabrics.filter((f) => f.style_id === s.id),
+          color_links: data.color_links.filter((c) => c.style_id === s.id),
+          pos: data.pos.filter((p) => p.style_id === s.id).map((p) => ({
+            ...p,
+            po_items: data.po_items.filter((i) => i.po_id === p.id).map((i) => ({
+              ...i, po_item_qty: data.po_item_qty.filter((q) => q.po_item_id === i.id),
+            })),
+          })),
+        })),
+      });
+    },
+
+    async saveImport(group, buyerName = 'HUGO BOSS') {
+      need();
+      const buyer = data.buyers.find((b) => b.name === buyerName);
+      const so = upsert('sales_orders', { so_no: group.so }, { buyer_id: buyer?.id ?? null, status: soByNo(group.so)?.status ?? 'active' });
+      for (const st of group.styles) {
+        const style = upsert('styles', { so_id: so.id, sap_name: st.sapName }, {});
+        if (style.cut_pct === undefined) Object.assign(style, { cut_pct: 4, sew_pct: 3 });
+        const keep = new Set(st.lines.map((l) => l.sap_item));
+        data.sap_lines = data.sap_lines.filter((l) => l.style_id !== style.id || keep.has(l.sap_item));
+        for (const l of st.lines) upsert('sap_lines', { style_id: style.id, sap_item: l.sap_item }, { ...l });
+        for (const f of st.fabrics) {
+          const row = upsert('fabrics', { style_id: style.id, material: f.material }, { ...f });
+          if (row.leftover === undefined) row.leftover = 0;
+        }
+      }
+      save();
+      return so.id;
+    },
+
+    async savePo(styleId, rows) {
+      need();
+      const po = upsert('pos', { po_no: rows.po.po_no }, { ...rows.po, style_id: styleId });
+      for (const it of rows.items) {
+        const { qty, ...itemValues } = it;
+        const item = upsert('po_items', { po_id: po.id, item_no: it.item_no }, itemValues);
+        if (item.priority === undefined) item.priority = null;
+        for (const q of qty) upsert('po_item_qty', { po_item_id: item.id, color_code: q.color_code, size: q.size }, { ...q });
+      }
+      save();
+      return po.id;
+    },
+
+    async saveColorLinks(styleId, links) {
+      need();
+      data.color_links = data.color_links.filter((c) => c.style_id !== styleId);
+      for (const l of links) {
+        data.color_links.push(stamp({ id: uid(), style_id: styleId, sap_color_code: l.sapColorCode,
+          target_kind: l.targetKind, target_ref: l.targetId, auto: !!l.auto }));
+      }
+      save();
+    },
+
+    async setPriority(poItemId, priority) { need(); stamp(Object.assign(data.po_items.find((i) => i.id === poItemId), { priority })); save(); },
+    async updateFabric(fabricId, values) { need(); stamp(Object.assign(data.fabrics.find((f) => f.id === fabricId), values)); save(); },
+
+    async saveFlags(soId, flags) {
+      need();
+      const keys = new Set(flags.map(flagKey));
+      data.flags = data.flags.filter((f) => f.so_id !== soId || keys.has(f.flag_key));
+      for (const f of flags) upsert('flags', { so_id: soId, flag_key: flagKey(f) }, { kind: f.kind, detail: f });
+      for (const f of data.flags) if (f.checked === undefined) Object.assign(f, { checked: false, note: null });
+      save();
+    },
+    async setFlagChecked(flagId, checked, note) { need(); stamp(Object.assign(data.flags.find((f) => f.id === flagId), { checked, note })); save(); },
+
+    async getSettings() { need(); return JSON.parse(JSON.stringify({ buyers: data.buyers, profiles: data.profiles })); },
+    async saveBuyer(b) { need(); stamp(Object.assign(data.buyers.find((x) => x.id === b.id), { last_country: b.last_country, address_map: b.address_map })); save(); },
+    async saveStyleAllowances(styleId, cut, sew) { need(); stamp(Object.assign(data.styles.find((s) => s.id === styleId), { cut_pct: cut, sew_pct: sew })); save(); },
+
+    async deleteOrder(soNo) {
+      need();
+      if (!user.is_admin) throw new Error('Only an admin can delete an order');
+      const so = soByNo(soNo);
+      const sIds = new Set(data.styles.filter((s) => s.so_id === so.id).map((s) => s.id));
+      const poIds = new Set(data.pos.filter((p) => sIds.has(p.style_id)).map((p) => p.id));
+      const itIds = new Set(data.po_items.filter((i) => poIds.has(i.po_id)).map((i) => i.id));
+      data.po_item_qty = data.po_item_qty.filter((q) => !itIds.has(q.po_item_id));
+      data.po_items = data.po_items.filter((i) => !poIds.has(i.po_id));
+      data.pos = data.pos.filter((p) => !sIds.has(p.style_id));
+      for (const t of ['sap_lines', 'fabrics', 'color_links']) data[t] = data[t].filter((r) => !sIds.has(r.style_id));
+      data.styles = data.styles.filter((s) => !sIds.has(s.id));
+      data.flags = data.flags.filter((f) => f.so_id !== so.id);
+      data.sales_orders = data.sales_orders.filter((s) => s.id !== so.id);
+      save();
+    },
+  };
+  return api;
+}

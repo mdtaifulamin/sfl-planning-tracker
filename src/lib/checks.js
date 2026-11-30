@@ -59,3 +59,8 @@ export function findMismatches({ sapLines, priceLines, poDocs }) {
   }
   return flags;
 }
+
+/** Stable identity of a flag, so a planner's "checked" survives re-running the checks. */
+export function flagKey(f) {
+  return [f.kind, f.poNo ?? '', f.colorCode ?? '', f.size ?? ''].join('|');
+}

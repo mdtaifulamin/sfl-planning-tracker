@@ -16,3 +16,11 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/checks.js` | SAP vs price file vs PO PDF: missing POs, size qty differences, date differences |
 | `src/lib/fabricCalc.js` | Total required, fabric order qty, fabric per shipment, week buckets |
 | `src/lib/autoMatch.js` | First-pass color links by exact 3-digit code; lists unmatched items |
+| `src/lib/importRows.js` | Parsed files → database row shapes (SO/styles/lines/fabrics; PO items with corrections) |
+| `src/config.js` | Supabase URL + key. Empty = demo mode |
+| `src/browser/db.js` | The one data door for all pages; picks Supabase or demo store |
+| `src/browser/dbSupabase.js` | Real shared store (Supabase) |
+| `src/browser/dbDemo.js` | Demo store in this browser; same functions as dbSupabase.js |
+| `supabase/schema.sql` | All tables, permissions, change log, orders summary view |
+| `supabase/test/run.sh` | Tests schema.sql on a temporary local Postgres |
+| `docs/setup.md` | One-time setup steps for the owner |

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# run.sh — tests supabase/schema.sql on a throwaway local Postgres (needs Postgres 15+ binaries).
+# Usage: bash supabase/test/run.sh   → prints "ALL SCHEMA CHECKS PASSED" or the failing check.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BIN="$(ls -d /usr/lib/postgresql/*/bin | tail -1)"
+DIR="$(mktemp -d)"
+RUNAS=""
+if [ "$(id -u)" = "0" ]; then chown -R postgres "$DIR"; RUNAS="sudo -u postgres"; fi
+$RUNAS "$BIN/initdb" -D "$DIR/data" -A trust -U postgres >/dev/null
+$RUNAS "$BIN/pg_ctl" -D "$DIR/data" -o "-k $DIR -p 54329 -c listen_addresses=''" -l "$DIR/log" start -w >/dev/null
+trap '$RUNAS "$BIN/pg_ctl" -D "$DIR/data" stop -m fast >/dev/null; rm -rf "$DIR"' EXIT
+PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
+"${PSQL[@]}" -c "create database t" >/dev/null
+"${PSQL[@]}" -d t -f "$HERE/stub_supabase.sql" >/dev/null
+"${PSQL[@]}" -d t -f "$HERE/../schema.sql" >/dev/null
+"${PSQL[@]}" -d t -At -f "$HERE/schema_test.sql"

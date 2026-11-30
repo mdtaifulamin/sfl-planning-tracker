@@ -1,0 +1,105 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createDemoDb } from '../src/browser/dbDemo.js';
+
+const group = () => ({
+  so: '30003525',
+  styles: [{
+    sapName: 'PADDY PROX6736',
+    lines: [
+      { sap_item: '1', color_code: '001', size: 'S', po_no: '4901977294', qty: 10, delivery_date: '2026-12-29', net_price: 10.25 },
+      { sap_item: '2', color_code: '001', size: 'M', po_no: '4901977294', qty: 20, delivery_date: '2026-12-29', net_price: 10.25 },
+    ],
+    fabrics: [{ material: 'M1', description: 'SD PIQUE (001 BLACK)', unit: 'KG', required: 100, excess: 0, color_code: '001' }],
+  }],
+});
+const poRowsFixture = (qtyS = 10, read = 10) => ({
+  po: { po_no: '4901977294', created_on: '2026-10-30', season: 'S27SU', total_qty: 30, total_value: 307.5 },
+  items: [{ item_no: '00010', address: 'DC Filderstadt', country: 'Germany', ihod: '2026-12-29',
+    qty: [{ color_code: '001', color_desc: 'Black', size: 'S', qty: qtyS, read_qty: read, price: 10.25 }] }],
+});
+
+test('sign in, import, list and read an order', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  assert.equal((await db.currentProfile()).is_admin, true);
+  await db.saveImport(group(), 'HUGO BOSS');
+  const list = await db.listOrders();
+  assert.deepEqual(list.map((o) => [o.so_no, o.buyer, o.total_qty]), [['30003525', 'HUGO BOSS', 30]]);
+  const o = await db.getOrder('30003525');
+  assert.equal(o.styles[0].sap_lines.length, 2);
+  assert.equal(o.styles[0].fabrics[0].leftover, 0);
+});
+
+test('re-import updates in place, removes deleted lines, keeps leftover', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  let o = await db.getOrder('30003525');
+  await db.updateFabric(o.styles[0].fabrics[0].id, { leftover: 7 });
+  const g = group();
+  g.styles[0].lines = [{ ...g.styles[0].lines[0], qty: 12 }];
+  await db.saveImport(g, 'HUGO BOSS');
+  o = await db.getOrder('30003525');
+  assert.equal(o.styles[0].sap_lines.length, 1);
+  assert.equal(o.styles[0].sap_lines[0].qty, 12);
+  assert.equal(o.styles[0].fabrics.length, 1);
+  assert.equal(o.styles[0].fabrics[0].leftover, 7);
+});
+
+test('savePo upserts items and quantities without duplicates; priority survives', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  const styleId = (await db.getOrder('30003525')).styles[0].id;
+  await db.savePo(styleId, poRowsFixture(12, 10));
+  let item = (await db.getOrder('30003525')).styles[0].pos[0].po_items[0];
+  await db.setPriority(item.id, 1);
+  await db.savePo(styleId, poRowsFixture(12, 10));
+  const pos = (await db.getOrder('30003525')).styles[0].pos;
+  assert.equal(pos.length, 1);
+  item = pos[0].po_items[0];
+  assert.equal(pos[0].po_items.length, 1);
+  assert.equal(item.priority, 1);
+  assert.deepEqual(item.po_item_qty.map((q) => [q.size, q.qty, q.read_qty]), [['S', 12, 10]]);
+});
+
+test('flags keep checked state across re-checks and vanish when resolved', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  const soId = await db.saveImport(group(), 'HUGO BOSS');
+  await db.saveFlags(soId, [{ kind: 'qty_differs', poNo: 'P', colorCode: '001', size: 'S', message: 'm' },
+    { kind: 'po_missing_pdf', poNo: 'Q', message: 'n' }]);
+  let flags = (await db.getOrder('30003525')).flags;
+  await db.setFlagChecked(flags.find((f) => f.kind === 'qty_differs').id, true, 'ok per merch');
+  await db.saveFlags(soId, [{ kind: 'qty_differs', poNo: 'P', colorCode: '001', size: 'S', message: 'm2' }]);
+  flags = (await db.getOrder('30003525')).flags;
+  assert.equal(flags.length, 1);
+  assert.equal(flags[0].checked, true);
+  assert.equal(flags[0].note, 'ok per merch');
+  assert.equal((await db.listOrders())[0].open_flags, 0);
+});
+
+test('color links are replaced per style; settings save', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  const st = (await db.getOrder('30003525')).styles[0];
+  await db.saveColorLinks(st.id, [{ sapColorCode: '001', targetKind: 'fabric', targetId: 'a', auto: true }]);
+  await db.saveColorLinks(st.id, [{ sapColorCode: '001', targetKind: 'po', targetId: '4901977294|001', auto: false }]);
+  const links = (await db.getOrder('30003525')).styles[0].color_links;
+  assert.deepEqual(links.map((l) => [l.target_kind, l.target_ref, l.auto]), [['po', '4901977294|001', false]]);
+  const { buyers } = await db.getSettings();
+  await db.saveBuyer({ ...buyers[0], address_map: { Milano: 'Italy' } });
+  assert.deepEqual((await db.getSettings()).buyers[0].address_map, { Milano: 'Italy' });
+  await db.saveStyleAllowances(st.id, 5, 2);
+  const s2 = (await db.getOrder('30003525')).styles[0];
+  assert.deepEqual([s2.cut_pct, s2.sew_pct], [5, 2]);
+});
+
+test('deleting an order needs admin', async () => {
+  const db = createDemoDb({ admin: false });
+  await db.signIn('p@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  await assert.rejects(db.deleteOrder('30003525'), /admin/i);
+});
