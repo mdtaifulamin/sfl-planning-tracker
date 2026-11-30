@@ -151,3 +151,30 @@ test('orders total uses PDF qty for POs with a PDF, SAP for the rest', async () 
   await db.savePo(styleId, poRowsFixture(12, 10));           // PDF: 12
   assert.equal((await db.listOrders())[0].total_qty, 12);
 });
+
+test('daily data: match context, receipts replace by posting date, progress merge, aliases, sewing input', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  const soId = await db.saveImport(group(), 'HUGO BOSS');
+  const ctx = await db.getMatchContext();
+  const o = ctx.orders[0];
+  assert.equal(o.soNo, '30003525');
+  assert.equal(o.styles[0].sapName, 'PADDY PROX6736');
+  const fabricId = o.fabrics[0].id;
+  await db.saveReceipts([{ fabric_id: fabricId, posting_date: '2026-11-29', batch: 'b1', movement: '101', qty: 100 },
+    { fabric_id: fabricId, posting_date: '2026-11-28', batch: 'b0', movement: '101', qty: 7 }]);
+  await db.saveReceipts([{ fabric_id: fabricId, posting_date: '2026-11-29', batch: 'b1', movement: '101', qty: 120 }]);
+  const fab = (await db.getOrder('30003525')).styles[0].fabrics[0];
+  assert.deepEqual(fab.fabric_receipts.map((r) => r.qty).sort((a, b) => a - b), [7, 120]);
+
+  const styleId = o.styles[0].id;
+  await db.saveProgress([{ style_id: styleId, color_code: '001', day: '2026-11-29', cut_total: 10, parts: {} }]);
+  await db.saveProgress([{ style_id: styleId, color_code: '001', day: '2026-11-29', print_in: 4, parts: { print: { A: { in: 4, out: 0 } } } }]);
+  await db.setSewInput(styleId, '001', '2026-11-29', 3, 'manual');
+  const p = (await db.listProgress([styleId]))[0];
+  assert.deepEqual([p.cut_total, p.print_in, p.sew_input, p.sew_source], [10, 4, 3, 'manual']);
+  assert.equal((await db.getOrder('30003525')).styles[0].daily_progress.length, 1);
+
+  await db.saveAlias(soId, 'embroidery', 'Paddy X', styleId);
+  assert.deepEqual((await db.getMatchContext()).orders[0].aliases, [{ source: 'embroidery', alias: 'Paddy X', styleId }]);
+});

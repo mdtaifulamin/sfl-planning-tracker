@@ -57,3 +57,4 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/reports/printing.js` | Printing report → per color + part print in/out (also shared part reader) |
 | `src/lib/reports/embroidery.js` | Embroidery report → per color + part emb in/out |
 | `src/lib/dailyMatch.js` | Ties report rows to SOs, styles (name or saved alias) and fabrics |
+| `src/lib/progress.js` | Report rows → daily figures per style + color + day (lowest part, only changes stored) |

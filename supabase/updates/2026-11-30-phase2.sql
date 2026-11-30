@@ -1,6 +1,8 @@
 -- Update for databases created before Phase 2 (run once in Supabase → SQL Editor → Run).
 -- Safe to run again. New installs get the same thing from schema.sql.
 
+alter table daily_progress add column if not exists sew_input_report numeric;
+
 -- Orders list in one cheap query (respects the caller's permissions).
 create or replace view order_summary with (security_invoker = true) as
 select so.id, so.so_no, so.status, b.name as buyer,

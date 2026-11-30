@@ -195,6 +195,7 @@ create table daily_progress (
   emb_in     numeric,
   emb_out    numeric,
   sew_input  numeric,
+  sew_input_report numeric,                       -- cutting report's Total Input (helper for 'Use ▸')
   sew_source text,                                -- 'manual' or 'cutting report <date>'
   parts      jsonb not null default '{}',         -- per-part print/emb figures for hover
   updated_by uuid default auth.uid(),

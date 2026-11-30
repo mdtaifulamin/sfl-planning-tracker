@@ -40,7 +40,7 @@ export function createSupabaseDb(url, key) {
 
     async getOrder(soNo) {
       const rows = ok(await sb.from('sales_orders')
-        .select('*, buyer:buyers(*), flags(*), styles(*, sap_lines(*), fabrics(*), color_links(*), pos(*, po_items(*, po_item_qty(*))))')
+        .select('*, buyer:buyers(*), flags(*), styles(*, sap_lines(*), fabrics(*, fabric_receipts(*)), color_links(*), daily_progress(*), pos(*, po_items(*, po_item_qty(*))))')
         .eq('so_no', soNo));
       return rows[0] ?? null;
     },
@@ -105,6 +105,42 @@ export function createSupabaseDb(url, key) {
     },
     async saveBuyer(b) { ok(await sb.from('buyers').update({ last_country: b.last_country, address_map: b.address_map }).eq('id', b.id)); },
     async saveStyleAllowances(styleId, cut, sew) { ok(await sb.from('styles').update({ cut_pct: cut, sew_pct: sew }).eq('id', styleId)); },
+
+    async getMatchContext() {
+      const sos = ok(await sb.from('sales_orders').select('id, so_no, styles(id, sap_name, fabrics(id, material)), style_aliases(source, alias, style_id)').eq('status', 'active'));
+      return { orders: sos.map((so) => ({ soNo: so.so_no, soId: so.id,
+        styles: so.styles.map((s) => ({ id: s.id, sapName: s.sap_name })),
+        aliases: so.style_aliases.map((a) => ({ source: a.source, alias: a.alias, styleId: a.style_id })),
+        fabrics: so.styles.flatMap((s) => s.fabrics.map((f) => ({ id: f.id, styleId: s.id, material: f.material }))) })) };
+    },
+    async listProgress(styleIds) {
+      const out = [];
+      for (const part of chunks(styleIds, 100)) out.push(...ok(await sb.from('daily_progress').select('*').in('style_id', part)));
+      return out;
+    },
+    async saveReceipts(rows) {
+      const pairs = [...new Set(rows.map((r) => `${r.fabric_id}|${r.posting_date}`))];
+      for (const pair of pairs) {
+        const [fabricId, day] = pair.split('|');
+        ok(await sb.from('fabric_receipts').delete().eq('fabric_id', fabricId).eq('posting_date', day));
+      }
+      for (const part of chunks(rows)) ok(await sb.from('fabric_receipts').insert(part));
+    },
+    async saveProgress(rows) {
+      // merge parts with what is already stored for that day, then upsert only the given figures
+      const existing = rows.length ? await this.listProgress([...new Set(rows.map((r) => r.style_id))]) : [];
+      const prev = new Map(existing.map((r) => [`${r.style_id}|${r.color_code}|${r.day}`, r]));
+      for (const r of rows) {
+        const p = prev.get(`${r.style_id}|${r.color_code}|${r.day}`);
+        ok(await sb.from('daily_progress').upsert({ ...r, parts: { ...(p?.parts ?? {}), ...(r.parts ?? {}) } }, { onConflict: 'style_id,color_code,day' }));
+      }
+    },
+    async saveAlias(soId, source, alias, styleId) {
+      ok(await sb.from('style_aliases').upsert({ so_id: soId, source, alias, style_id: styleId }, { onConflict: 'so_id,source,alias' }));
+    },
+    async setSewInput(styleId, colorCode, day, value, source) {
+      ok(await sb.from('daily_progress').upsert({ style_id: styleId, color_code: colorCode, day, sew_input: value, sew_source: source }, { onConflict: 'style_id,color_code,day' }));
+    },
 
     async deleteOrder(soNo) {
       const deleted = ok(await sb.from('sales_orders').delete().eq('so_no', soNo).select('id'));
