@@ -15,7 +15,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 def app():
     httpd = socketserver.TCPServer(('127.0.0.1', 0), partial(Quiet, directory=ROOT))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    base = f'http://127.0.0.1:{httpd.server_address[1]}/index.html'
+    base = f'http://127.0.0.1:{httpd.server_address[1]}/index.html?demo=1'
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         try:
