@@ -22,20 +22,24 @@ export async function render(el, { soNo }) {
     const head2 = h('tr', weeks.flatMap(() => [h('th.num', 'Qty'), h('th.num', 'Required')]));
     let lastStyle = null;
     const body = rows.map((r) => {
-      const leftover = h('input.cell.leftover', { type: 'number', min: 0, step: 'any', value: String(r.leftover),
-        onchange: async () => {
-          const v = Number(leftover.value);
-          if (Number.isNaN(v) || v < 0) { leftover.value = String(r.leftover); return; }
-          await db.updateFabric(r.id, { leftover: v });
-          order.styles.flatMap((s) => s.fabrics).find((f) => f.id === r.id).leftover = v;
-          draw();
-        } });
+      // Excess and leftover are typed by the planner (not taken from SAP); a re-import keeps them.
+      const manual = (field) => {
+        const input = h(`input.cell.${field}`, { type: 'number', min: 0, step: 'any', value: String(r[field]),
+          onchange: async () => {
+            const v = Number(input.value);
+            if (Number.isNaN(v) || v < 0) { input.value = String(r[field]); return; }
+            await db.updateFabric(r.id, { [field]: v });
+            order.styles.flatMap((s) => s.fabrics).find((f) => f.id === r.id)[field] = v;
+            draw();
+          } });
+        return input;
+      };
       const styleCell = h('td', r.styleName === lastStyle ? '' : r.styleName);
       lastStyle = r.styleName;
       return h('tr', { 'data-material': r.material }, styleCell, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description),
         h('td.colors', r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link') : r.linkedCodes.join(', ')),
-        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', fmt.dec(r.required)), h('td.num', fmt.dec(r.excess)),
-        h('td.num', leftover), h('td.num', h('strong', fmt.dec(r.totalReq))), h('td.num.received', fmt.dec(r.received)), h('td.num.balance', r.balance ? h('span.warn-mark', fmt.dec(r.balance)) : h('span.pill.ok', '0')),
+        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', fmt.dec(r.required)), h('td.num', manual('excess')),
+        h('td.num', manual('leftover')), h('td.num', h('strong', fmt.dec(r.totalReq))), h('td.num.received', fmt.dec(r.received)), h('td.num.balance', r.balance ? h('span.warn-mark', fmt.dec(r.balance)) : h('span.pill.ok', '0')),
         weeks.flatMap((w) => {
           const c = r.weeks[w];
           const cls = !c ? '' : c.short <= 0.0005 ? 'cov-ok' : c.covered > 0 ? 'cov-part' : 'cov-none';

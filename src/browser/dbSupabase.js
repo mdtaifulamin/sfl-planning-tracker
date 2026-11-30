@@ -55,7 +55,12 @@ export function createSupabaseDb(url, key) {
         const gone = existing.filter((l) => !keep.has(l.sap_item)).map((l) => l.id);
         for (const part of chunks(gone)) ok(await sb.from('sap_lines').delete().in('id', part));
         await upsertRows('sap_lines', st.lines.map((l) => ({ ...l, style_id: style.id })), 'style_id,sap_item');
-        await upsertRows('fabrics', st.fabrics.map((f) => ({ ...f, style_id: style.id })), 'style_id,material');
+        // SAP's excess fills a new fabric line once; after that the planner's own excess is never overwritten.
+        const have = new Set(ok(await sb.from('fabrics').select('material').eq('style_id', style.id)).map((f) => f.material));
+        const fresh = st.fabrics.filter((f) => !have.has(f.material)).map((f) => ({ ...f, style_id: style.id }));
+        const known = st.fabrics.filter((f) => have.has(f.material)).map(({ excess, ...f }) => ({ ...f, style_id: style.id }));
+        await upsertRows('fabrics', fresh, 'style_id,material');
+        await upsertRows('fabrics', known, 'style_id,material');
       }
       return so.id;
     },

@@ -47,6 +47,20 @@ test('re-import updates in place, removes deleted lines, keeps leftover', async 
   assert.equal(o.styles[0].fabrics[0].leftover, 7);
 });
 
+test('re-import keeps a planner-entered excess but SAP excess fills new lines', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  const first = group(); first.styles[0].fabrics[0].excess = 3;
+  await db.saveImport(first, 'HUGO BOSS');
+  let o = await db.getOrder('30003525');
+  assert.equal(o.styles[0].fabrics[0].excess, 3);
+  await db.updateFabric(o.styles[0].fabrics[0].id, { excess: 9 });
+  const again = group(); again.styles[0].fabrics[0].excess = 5;
+  await db.saveImport(again, 'HUGO BOSS');
+  o = await db.getOrder('30003525');
+  assert.equal(o.styles[0].fabrics[0].excess, 9);
+});
+
 test('savePo upserts items and quantities without duplicates; priority survives', async () => {
   const db = createDemoDb();
   await db.signIn('me@sfl', 'x');

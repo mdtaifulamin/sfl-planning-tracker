@@ -107,7 +107,10 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
         data.sap_lines = data.sap_lines.filter((l) => l.style_id !== style.id || keep.has(l.sap_item));
         for (const l of st.lines) upsert('sap_lines', { style_id: style.id, sap_item: l.sap_item }, { ...l });
         for (const f of st.fabrics) {
-          const row = upsert('fabrics', { style_id: style.id, material: f.material }, { ...f });
+          // SAP's excess fills a new fabric line once; the planner's own excess is never overwritten.
+          const isNew = !data.fabrics.some((x) => x.style_id === style.id && x.material === f.material);
+          const { excess, ...rest } = f;
+          const row = upsert('fabrics', { style_id: style.id, material: f.material }, isNew ? { ...f } : rest);
           if (row.leftover === undefined) row.leftover = 0;
         }
       }

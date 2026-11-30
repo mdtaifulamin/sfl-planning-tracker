@@ -34,6 +34,15 @@ test('fabric rows: leftover lowers total and week values scale', async () => {
   assert.equal(black.weeks['2026-12-28'].required.toFixed(3), (1140 / 2841 * 749.26).toFixed(3));
 });
 
+test('fabric rows: planner-entered excess raises the total', async () => {
+  const { db, order } = await so3525();
+  const f = order.styles.flatMap((s) => s.fabrics).find((x) => x.material === '000000001500090040');
+  await db.updateFabric(f.id, { excess: 20, leftover: 10 });
+  const black = buildFabricRows(await db.getOrder('30003525')).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(black.excess, 20);
+  assert.equal(black.totalReq, 769.26);
+});
+
 test('fabric rows: without PO PDFs the SAP dates are used and marked', async () => {
   const { order } = await so3525({ pdfs: [] });
   const black = buildFabricRows(order).rows.find((r) => r.material === '000000001500090040');
