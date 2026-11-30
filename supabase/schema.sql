@@ -102,6 +102,8 @@ create table pos (
   total_qty   numeric,
   total_value numeric,
   terms       text,
+  style_no    text,                               -- buyer style number from the PDF (e.g. 50566736)
+  form_name   text,                               -- buyer form name from the PDF (e.g. Paddy Pro X)
   updated_by  uuid default auth.uid(),
   updated_at  timestamptz not null default now()
 );

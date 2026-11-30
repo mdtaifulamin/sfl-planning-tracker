@@ -6,6 +6,7 @@ import { db } from '../db.js';
 import { readPdfItems } from '../files.js';
 import { h, fmt, clear, showError, dropZone } from '../ui.js';
 import { itemBlock } from './poGrid.js';
+import { soNav } from './soNav.js';
 import { parsePoPdf } from '../../lib/parsePoPdf.js';
 import { DEFAULT_ADDRESS_MAP, countryFromAddress } from '../../lib/countries.js';
 import { poRows } from '../../lib/importRows.js';
@@ -25,8 +26,8 @@ export async function render(el, { soNo }) {
   const reviewBox = h('div');
   const input = h('input', { type: 'file', id: 'po-files', multiple: true, accept: '.pdf' });
 
-  el.append(h('h1', `PO PDFs — SO ${soNo}`),
-    h('div.row', h('a', { href: `#/so/${encodeURIComponent(soNo)}/colors` }, 'Next: link colors →'), h('a', { href: `#/so/${encodeURIComponent(soNo)}/fabric` }, 'Fabric view'), h('a', { href: `#/so/${encodeURIComponent(soNo)}/shipment` }, 'Shipment view')),
+  el.append(soNav(soNo, 'po'), h('h1', `PO PDFs — SO ${soNo}`),
+    h('p', h('a', { href: `#/so/${encodeURIComponent(soNo)}/colors` }, 'Next: link colors →')),
     savedBox,
     h('div.card', dropZone('Drop PO PDFs here', 'One or several; each is checked before saving', input, (fs) => add(fs)), queueBox, err),
     reviewBox);

@@ -34,7 +34,8 @@ export function groupImport({ sapLines, priceLines, fabrics }) {
 /** @param {object} doc PoDoc @param {Record<string, number>} [corrections] key "<itemNo>|<colorCode>|<size>" */
 export function poRows(doc, corrections = {}) {
   return {
-    po: { po_no: doc.poNo, created_on: doc.createdOn, season: doc.season, total_qty: doc.totalQty, total_value: doc.totalValue },
+    po: { po_no: doc.poNo, created_on: doc.createdOn, season: doc.season, total_qty: doc.totalQty, total_value: doc.totalValue,
+      style_no: doc.items[0]?.styleNo ?? null, form_name: doc.formName || null },
     items: doc.items.map((it) => ({
       item_no: it.itemNo, address: it.address, country: it.country, ihod: it.ihod,
       qty: it.colors.flatMap((c) => Object.entries(c.sizes).map(([size, readQty]) => {

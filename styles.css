@@ -61,3 +61,8 @@ input.cell { width: 64px; text-align: right; padding: 2px 4px; }
 .link-grid .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--brand); flex: none; cursor: crosshair; touch-action: none; }
 .link-grid .col:first-child .item { flex-direction: row-reverse; text-align: right; }
 .link-grid .item.sap::after { content: ''; position: absolute; right: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--brand); }
+nav.so-nav { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+nav.so-nav a.active { font-weight: 700; text-decoration: none; color: var(--ink); }
+.flag .row { margin-top: 4px; } .flag input.note { width: 260px; }
+#fabric td:nth-child(3) { min-width: 300px; } #fabric td:nth-child(1) { white-space: nowrap; }
+#shipment td { white-space: nowrap; }

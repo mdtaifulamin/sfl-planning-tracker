@@ -5,6 +5,7 @@
 import { db } from '../db.js';
 import { h, fmt, clear } from '../ui.js';
 import { autoLink, linkStatus } from '../../lib/autoMatch.js';
+import { soNav } from './soNav.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -34,7 +35,7 @@ export async function render(el, { soNo }) {
   if (!order) { el.append(h('div.error', `SO ${soNo} not found`)); return; }
   let selectedLine = null;   // { section, key }
   const removeBtn = h('button', { disabled: true, onclick: () => selectedLine?.remove() }, 'Remove selected link');
-  el.append(h('div.row', h('h1', `Link colors — SO ${soNo}`), removeBtn),
+  el.append(soNav(soNo, 'colors'), h('div.row', h('h1', 'Link colors'), removeBtn),
     h('p.muted', 'Drag from a dot to a dot to link (or click one dot, then the other). Click a line to select it, then remove it. One fabric may serve several colors.'));
 
   for (const style of order.styles) {

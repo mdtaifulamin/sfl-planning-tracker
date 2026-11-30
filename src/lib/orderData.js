@@ -16,7 +16,7 @@ export function orderToParsed(order) {
     }
     for (const p of s.pos) {
       poDocs.push({
-        poNo: p.po_no, createdOn: p.created_on, season: p.season, formName: s.form_name ?? '', totalQty: p.total_qty, totalValue: p.total_value,
+        poNo: p.po_no, createdOn: p.created_on, season: p.season, formName: p.form_name ?? s.form_name ?? '', totalQty: p.total_qty, totalValue: p.total_value,
         styleName: s.sap_name, warnings: [],
         items: [...p.po_items].sort((a, b) => a.item_no.localeCompare(b.item_no)).map((it) => {
           const colors = new Map();

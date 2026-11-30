@@ -39,3 +39,9 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/poReview.js` | PO PDFs screen: saved/missing POs, upload, banner vs PDF totals and SAP, confirm/cancel |
 | `src/browser/pages/poGrid.js` | One PO item block: country, IHOD, editable color × size grid with totals |
 | `src/browser/pages/colorMatch.js` | Colors screen: fabrics · SAP colors · PO colors with drag-to-link lines |
+| `src/lib/views.js` | Numbers for Fabric view (per fabric, per IHOD week) and Shipment view (per PO item + color) |
+| `src/browser/pages/soNav.js` | Menu on every SO screen (PO PDFs · Colors · Fabric · Shipment) |
+| `src/browser/pages/flagsPanel.js` | List of checks for an SO, mark checked with a note |
+| `src/browser/pages/fabricView.js` | Fabric screen (like the Fabric sheet), leftover editable |
+| `src/browser/pages/shipmentView.js` | Shipment & production screen (like the Sewing sheet), priority + allowances editable |
+| `src/browser/pages/settings.js` | Buyers (last country, address map) and users |
