@@ -76,6 +76,11 @@ their monthly credits.)
 **Updating the app later:** make a new zip (step 1), then Cloudflare → your project →
 **Create new deployment** → drop the zip. Planners just refresh the page.
 
+## Updating an existing database (do this when Claude says an update script is needed)
+
+- **Phase 2 (daily reports):** Supabase → SQL Editor → New query → paste all of `supabase/updates/2026-11-30-phase2.sql` → Run.
+  Safe to run more than once. Then upload the new site zip to Cloudflare as in step 6.
+
 ## Everyday notes
 
 - **Pausing:** a free project pauses after 7 days with no use (e.g. long Eid holidays). Supabase
