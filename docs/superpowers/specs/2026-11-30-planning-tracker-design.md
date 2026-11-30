@@ -44,6 +44,7 @@ That file works, but it is slow to build, dates in the SAP Excel are sometimes w
 - **Free to run.** Supabase Free plan (500 MB database per project, 2 active projects, paused after 7 days without activity, no automatic backups) + free static hosting for the page.
 - Maintained by a non-programmer through chat with Claude, so it should be simple: one front-end codebase, plain tables, no build server.
 - Runs in a normal browser on office PCs.
+- **Modular:** one file per job (each parser, each calculation, each screen in its own file), with a header comment stating what it does and what it depends on, and a module map (`docs/modules.md`), so any change can be made in one file without touching the rest.
 - PDFs and Excel files are read in the browser; original files are not stored (keeps storage small).
 
 ## 5. Approaches considered
@@ -81,8 +82,11 @@ Plus: daily fabric receipts (date, style, material, qty, uploaded by), productio
 | SAP price Excel | net price per line | SO line |
 | Fabric booking Excel | material, grey material, description, dia, UN, required, excess, inhouse/issue/stock | SO + style + material |
 | Buyer PO PDF | PO no, item no, delivery address → country, IHOD, style no, form name, quality, color code + description, size qty, unit price, season, terms | PO item × color × size |
-| Daily fabric receive Excel | received qty | style + material — **format to be provided** |
-| Production report Excel | cutting, print in/out, emb in/out, sewing | style + color total — **format to be provided** |
+| Daily fabric receive Excel | received qty per posting date | SO + material (see §7a) |
+| Cutting summary report (.xls) | total cutting; total sewing input (helper only) | SO + style + color (see §7a) |
+| Printing report | print in (received total), print out (delivery total) | SO + style + color + part (see §7a) |
+| Embroidery report | emb in (input total), emb out (delivery total) | SO + style + color + part (see §7a) |
+| Sewing input | **entered by planner in the app** | style + color running total |
 
 **PO PDF check & correction step (required).** After a PO PDF is read, the planner sees an editable review grid before anything is saved:
 - Header: PO no, created date, season, terms, buyer contact.
@@ -95,6 +99,27 @@ Rules:
 - **PO PDF is the source of truth for shipment date, country and PO-item qty.** SAP Excel is kept and compared, never silently overwritten.
 - Re-importing a file updates in place; anything removed or changed is listed for the planner to accept.
 - Country is derived from the delivery address (Filderstadt → Germany, Biggleswade → UK, Toronto → Canada, Savannah → USA, Shanghai → China, Hong Kong → Hong Kong); unknown addresses are asked once and remembered.
+
+## 7a. Daily report formats (received 30 Nov 2026; used as-is, no department changes needed)
+
+**Common rules**
+- Reports cover all buyers; only rows whose SO exists in the app are stored.
+- Production reports give **running totals**; the app stores the total per day and derives daily figures, so missed or repeated uploads are harmless. A row is stored only when a total changed since the last stored value (keeps the database small).
+- Color codes are normalized to 3 digits (`59` → `059`, `002-BLACK` → `002`, `100 - WHITE` → `100`, `17 NORDIC BLUE` → `017`).
+- **Style aliases:** a report style name not yet known for that SO (e.g. embroidery `Paule X ` for SAP `PAULE X(4210`) is shown to the planner once to pick the matching style; the choice is remembered per SO. Exact SAP names match automatically.
+- Subtotal / total / blank rows are skipped.
+
+**Fabric received** (`Fabric_Received_at_<date>.xlsx`, Sheet1): columns `Sales order`, `Sales order item`, `STYLE`, `Material`, `Material Description`, `Batch`, `Unit of Entry`, `Qty in unit of entry`, `Movement Type`, `Posting Date`. Match to booking on SO + material (ignore leading zeros: `1500080844` = `000000001500080844`). Movement `101` = receipt; any reversal movement (e.g. `102`) counts negative. Uploading a file **replaces** stored receipts for the posting dates it contains.
+
+**Cutting summary** (`.xls`, first sheet): header rows 4–5; data from row 6. SO, buyer and style are filled only on the first row of a block (carry down). SO is shown as the last digits (`3525`, `02258`) — match against the end of the app's SO number. Columns used: `Color`, `Order Qty`, `Total Cutting`, `Total Input` (sewing input, helper only). Its print/embroidery columns are not used (often empty).
+
+**Printing** (first sheet, header rows 3–4): `Sales Order`, `Buyer`, `Pro. Area`, `Style` (SAP name), `MPO`, `Color & Code`, `Order Quantity`, Received `Total` → print in, Delivery `Total` → print out. The part name appears on the `Sub Total` row (`Front`, `Moon`, `L Slv`); a style + color can have several parts.
+
+**Embroidery** (sheet `29-Nov-26`/date sheet; header rows 3–4): `SO`, `Buyer`, `Style` (short name — alias needed), `Emb Part`, `Fabric colour & code`, `Order qty(c/w)`, Input `Total` → emb in, Delivery `Total` → emb out. Part name on the `Sub Total` row.
+
+**Several parts on one color:** print in/out and emb in/out for a style + color = the **lowest** part's figure (the garment is not ready until every part is done). Each part's own figure is shown on hover.
+
+**Sewing input:** typed by the planner as the running total per style + color. Next to each color the app shows the latest cutting-report `Total Input` with a **Use ▸** button, plus **Fill all from cutting report** per style. Nothing is copied automatically. Each value records its source (manual / cutting report + date), user and time.
 
 ## 8. Color matching screen
 
@@ -182,7 +207,6 @@ Each flag links to the rows involved; a planner can mark it "checked" with a not
 
 ## 14. Open items (to settle before or during build)
 
-1. Daily fabric receive file format (user to provide).
-2. Production report file format (user to provide).
+None. (Report formats received 30 Nov 2026 — §7a.)
 
-**Decided 30 Nov 2026:** fabric per shipment uses Total required (§9); all planners can edit everything, one admin adds and removes users; PO PDF review/correction step added (§7).
+**Decided 30 Nov 2026:** fabric per shipment uses Total required (§9); all planners can edit everything, one admin adds and removes users; PO PDF review/correction step added (§7); daily report formats, lowest-part rule and planner-entered sewing input (§7a); modular structure (§4).
