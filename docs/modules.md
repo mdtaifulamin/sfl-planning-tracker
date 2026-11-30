@@ -24,3 +24,10 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `supabase/schema.sql` | All tables, permissions, change log, orders summary view |
 | `supabase/test/run.sh` | Tests schema.sql on a temporary local Postgres |
 | `docs/setup.md` | One-time setup steps for the owner |
+| `index.html`, `styles.css` | The single page and the whole look |
+| `vendor/` | Copied libraries: Supabase, SheetJS, pdf.js (no CDN needed) |
+| `src/browser/ui.js` | Shared screen helpers: h() element builder, number/date formatting, error box |
+| `src/browser/app.js` | Router (#/address → page), top bar, sign-in guard |
+| `src/browser/pages/login.js` | Sign-in screen |
+| `src/browser/pages/orders.js` | Orders list (start page) |
+| `tests/e2e/` | Browser checks in headless Chrome, demo mode (`npm run e2e`) |

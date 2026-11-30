@@ -1,15 +1,14 @@
 // dbSupabase.js — the real shared data store: same functions as dbDemo.js, backed by Supabase.
 // Every function maps to one or a few table calls; the database stamps who/when and logs changes.
-// Depends on: @supabase/supabase-js (CDN), lib/checks (flagKey). Used by: db.js when config has a URL.
+// Depends on: vendor/supabase.umd.js (loaded by index.html as window.supabase), lib/checks. Used by: db.js.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { flagKey } from '../lib/checks.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const chunks = (rows, n = 500) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
 
 export function createSupabaseDb(url, key) {
-  const sb = createClient(url, key);
+  const sb = globalThis.supabase.createClient(url, key);
   let profile = null;
 
   const upsertRows = async (table, rows, onConflict) => {
