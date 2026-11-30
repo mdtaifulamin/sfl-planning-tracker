@@ -24,7 +24,8 @@ export function readParts(rows, ix, source, day, values) {
     const colorText = text(r[ix.color]);
     if (/^sub ?total/i.test(colorText)) {
       const name = text(r[ix.mpo]);
-      for (const p of pending) p.partName = name || null;
+      // the part is job no. + name: two parts can share one job no. (e.g. Front and Back)
+      for (const p of pending) { p.partName = name || null; if (name) p.part = `${p.part ?? ''} ${name}`.trim(); }
       pending = [];
       continue;
     }

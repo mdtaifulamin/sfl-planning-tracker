@@ -57,7 +57,7 @@ test('printing', () => {
   const b = find(recs, '30003525', 'PADDY PRO-9102', '002');
   assert.equal(b.day, '2026-11-29');
   assert.deepEqual(b.values, { print_in: 765, print_out: 765 });
-  assert.equal(b.part, '76182');
+  assert.equal(b.part, '76182 Moon');
   assert.equal(b.partName, 'Moon');
   assert.deepEqual(find(recs, '30003525', 'PADDY PRO-9102', '100').values, { print_in: 365, print_out: 351 });
   assert.equal(recs.filter((r) => r.colorCode === null).length, 0);
@@ -68,5 +68,7 @@ test('embroidery', () => {
   const c = find(recs, '30003525', 'Paddy Pro 9102', '002');
   assert.equal(c.day, '2026-11-29');
   assert.deepEqual(c.values, { emb_in: 2511, emb_out: 2506 });
-  assert.equal(c.part, '76182');
+  // Front and Back share job no. 76182 — they must stay two parts
+  const parts = recs.filter((r) => r.so === '30003525' && r.styleName === 'Paddy Pro 9102' && r.colorCode === '002').map((r) => r.part).sort();
+  assert.deepEqual(parts, ['76182 Back', '76182 Front']);
 });
