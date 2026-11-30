@@ -11,7 +11,7 @@ function emptyData() {
   return {
     buyers: [{ id: uid(), name: 'HUGO BOSS', last_country: 'Germany', address_map: {} }],
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
-    color_links: [], flags: [], profiles: [],
+    color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [],
   };
 }
 
@@ -58,7 +58,13 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
           id: so.id, so_no: so.so_no, status: so.status,
           buyer: data.buyers.find((b) => b.id === so.buyer_id)?.name ?? '',
           styles: styles.map((s) => s.sap_name).sort().join(', '),
-          total_qty: data.sap_lines.filter((l) => sIds.has(l.style_id)).reduce((t, l) => t + (l.qty ?? 0), 0),
+          // PDF first: saved PO quantities, SAP only for POs without a PDF (same rule as the Supabase view)
+          total_qty: (() => {
+            const itemIds = new Set(data.po_items.filter((i) => poIds.has(i.po_id)).map((i) => i.id));
+            const pdfPos = new Set(data.pos.filter((p) => data.po_items.some((i) => i.po_id === p.id)).map((p) => p.po_no));
+            return data.po_item_qty.filter((q) => itemIds.has(q.po_item_id)).reduce((t, q) => t + Number(q.qty), 0)
+              + data.sap_lines.filter((l) => sIds.has(l.style_id) && !pdfPos.has(l.po_no)).reduce((t, l) => t + (l.qty ?? 0), 0);
+          })(),
           nearest_ihod: ihods[0] ?? null,
           open_flags: data.flags.filter((f) => f.so_id === so.id && !f.checked).length,
         };
@@ -77,7 +83,8 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
         styles: data.styles.filter((s) => s.so_id === so.id).map((s) => ({
           ...s,
           sap_lines: data.sap_lines.filter((l) => l.style_id === s.id),
-          fabrics: data.fabrics.filter((f) => f.style_id === s.id),
+          fabrics: data.fabrics.filter((f) => f.style_id === s.id).map((f) => ({ ...f, fabric_receipts: (data.fabric_receipts ?? []).filter((r) => r.fabric_id === f.id) })),
+          daily_progress: (data.daily_progress ?? []).filter((p) => p.style_id === s.id),
           color_links: data.color_links.filter((c) => c.style_id === s.id),
           pos: data.pos.filter((p) => p.style_id === s.id).map((p) => ({
             ...p,
@@ -149,11 +156,62 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       for (const f of data.flags) if (f.checked === undefined) Object.assign(f, { checked: false, note: null });
       save();
     },
+    async setFlagsChecked(flagIds, checked, note) {
+      need();
+      for (const f of data.flags) if (flagIds.includes(f.id)) stamp(Object.assign(f, { checked, note }));
+      save();
+    },
     async setFlagChecked(flagId, checked, note) { need(); stamp(Object.assign(data.flags.find((f) => f.id === flagId), { checked, note })); save(); },
 
     async getSettings() { need(); return JSON.parse(JSON.stringify({ buyers: data.buyers, profiles: data.profiles })); },
     async saveBuyer(b) { need(); stamp(Object.assign(data.buyers.find((x) => x.id === b.id), { last_country: b.last_country, address_map: b.address_map })); save(); },
     async saveStyleAllowances(styleId, cut, sew) { need(); stamp(Object.assign(data.styles.find((s) => s.id === styleId), { cut_pct: cut, sew_pct: sew })); save(); },
+
+    async getMatchContext() {
+      need();
+      return { orders: data.sales_orders.map((so) => {
+        const styles = data.styles.filter((s) => s.so_id === so.id);
+        const ids = new Set(styles.map((s) => s.id));
+        return { soNo: so.so_no, soId: so.id, styles: styles.map((s) => ({ id: s.id, sapName: s.sap_name })),
+          aliases: (data.style_aliases ?? []).filter((a) => a.so_id === so.id).map((a) => ({ source: a.source, alias: a.alias, styleId: a.style_id })),
+          fabrics: data.fabrics.filter((f) => ids.has(f.style_id)).map((f) => ({ id: f.id, styleId: f.style_id, material: f.material })) };
+      }) };
+    },
+    async listProgress(styleIds) {
+      need();
+      const ids = new Set(styleIds);
+      return JSON.parse(JSON.stringify((data.daily_progress ?? []).filter((p) => ids.has(p.style_id))));
+    },
+    async saveReceipts(rows) {
+      need();
+      data.fabric_receipts ??= [];
+      const replace = new Set(rows.map((r) => `${r.fabric_id}|${r.posting_date}`));
+      data.fabric_receipts = data.fabric_receipts.filter((r) => !replace.has(`${r.fabric_id}|${r.posting_date}`));
+      for (const r of rows) data.fabric_receipts.push(stamp({ id: uid(), ...r }));
+      save();
+    },
+    async saveProgress(rows) {
+      need();
+      data.daily_progress ??= [];
+      for (const r of rows) {
+        const row = upsert('daily_progress', { style_id: r.style_id, color_code: r.color_code, day: r.day }, {});
+        Object.assign(row, { ...r, parts: { ...(row.parts ?? {}), ...(r.parts ?? {}) } });
+      }
+      save();
+    },
+    async saveAlias(soId, source, alias, styleId) {
+      need();
+      data.style_aliases ??= [];
+      upsert('style_aliases', { so_id: soId, source, alias }, { style_id: styleId });
+      save();
+    },
+    async setSewInput(styleId, colorCode, day, value, source) {
+      need();
+      data.daily_progress ??= [];
+      const row = upsert('daily_progress', { style_id: styleId, color_code: colorCode, day }, { sew_input: value, sew_source: source });
+      row.parts ??= {};
+      save();
+    },
 
     async deleteOrder(soNo) {
       need();
@@ -165,7 +223,10 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       data.po_item_qty = data.po_item_qty.filter((q) => !itIds.has(q.po_item_id));
       data.po_items = data.po_items.filter((i) => !poIds.has(i.po_id));
       data.pos = data.pos.filter((p) => !sIds.has(p.style_id));
-      for (const t of ['sap_lines', 'fabrics', 'color_links']) data[t] = data[t].filter((r) => !sIds.has(r.style_id));
+      const fIds = new Set(data.fabrics.filter((f) => sIds.has(f.style_id)).map((f) => f.id));
+      data.fabric_receipts = (data.fabric_receipts ?? []).filter((r) => !fIds.has(r.fabric_id));
+      for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
+      data.style_aliases = (data.style_aliases ?? []).filter((a) => a.so_id !== so.id);
       data.styles = data.styles.filter((s) => !sIds.has(s.id));
       data.flags = data.flags.filter((f) => f.so_id !== so.id);
       data.sales_orders = data.sales_orders.filter((s) => s.id !== so.id);

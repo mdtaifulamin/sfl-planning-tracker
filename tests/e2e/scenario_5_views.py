@@ -19,17 +19,18 @@ def check_fabric_view_totals_weeks_and_leftover(page, base, fx):
     row.locator('input.leftover').fill('10'); row.locator('input.leftover').dispatch_event('change')
     page.wait_for_function("document.querySelector('tr[data-material=\"000000001500090040\"]').innerText.includes('749.26')")
     assert '300.65' in page.locator('tr[data-material="000000001500090040"]').inner_text()
-    assert page.locator('tr[data-material="000000001500090041"] .warn-mark').count() == 1     # 493 not linked
+    assert page.locator('tr[data-material="000000001500090041"] td.colors .warn-mark').count() == 1     # 493 not linked
     assert '4901981183' in page.inner_text('#flags')
 
 def check_shipment_view_priority_and_flag_checked(page, base, fx):
     _with_po91(page, base, fx)
     page.goto(base + '#/so/30003525/shipment')
     page.wait_for_selector('table#shipment')
-    rows = page.locator('table#shipment tbody tr')
+    rows = page.locator('table#shipment tbody tr', has_text='4901977291')
     assert rows.count() == 11, rows.count()
-    first = rows.first.inner_text()
+    first = page.locator('table#shipment tbody tr').first.inner_text()
     assert 'Canada' in first or 'USA' in first, first
+    assert page.locator('table#shipment tbody tr', has_text='4901981183*').count() == 1      # no PDF yet -> SAP row
     pr = page.locator('table#shipment input.priority').first
     pr.fill('1'); pr.dispatch_event('change')
     page.wait_for_timeout(200)
@@ -40,7 +41,9 @@ def check_shipment_view_priority_and_flag_checked(page, base, fx):
     flag = page.locator('#flags .flag', has_text='4901981183').first
     flag.locator('input.note').fill('merch will resend price file')
     flag.locator('button:has-text("Mark checked")').click()
-    page.wait_for_function("document.querySelector('#flags').innerText.includes('merch will resend price file')")
+    page.wait_for_selector('#flags details.checked-flags')
+    page.locator('#flags details.checked-flags summary').click()
+    assert 'merch will resend price file' in page.inner_text('#flags details.checked-flags')
     page.goto(base + '#/orders'); page.wait_for_selector('table#orders')
 
 def check_settings_buyer_and_allowance(page, base, fx):
@@ -58,3 +61,22 @@ def check_settings_buyer_and_allowance(page, base, fx):
     cut.fill('5'); cut.dispatch_event('change')
     page.wait_for_timeout(200); page.reload(); page.wait_for_selector('table#allowances')
     assert page.locator('table#allowances input.cut').first.input_value() == '5'
+
+def check_grouped_flags_one_click_and_collapse(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-1183.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901981183")')
+    page.goto(base + '#/so/30003525/fabric')
+    group = page.locator('#flags .flag', has_text='color 103')
+    group.wait_for()
+    assert group.count() == 1
+    assert 'shifted by one' in group.inner_text()
+    group.locator('button:has-text("show sizes")').click()
+    assert group.locator('.size-line').count() == 10
+    group.locator('input.note').fill('SAP wrong, merch informed')
+    group.locator('button:has-text("Mark checked")').click()
+    page.wait_for_selector('#flags details.checked-flags')
+    assert 'color 103' not in page.locator('#flags > .flag').all_inner_texts().__str__()
+    page.locator('#flags details.checked-flags summary').click()
+    assert 'SAP wrong, merch informed' in page.inner_text('#flags details.checked-flags')

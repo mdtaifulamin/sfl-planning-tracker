@@ -142,6 +142,8 @@ Rules:
 
 **Production per shipment** — each stage's color total is allocated to PO items in the same fill order. Each PO item shows cut / sewn vs its qty, and a status: covered · short by X · not started.
 
+**PDF first (owner decision 30 Nov 2026):** for a PO with a saved PDF, the PDF quantities (with the planner's corrections) are used everywhere — fabric order qty, week requirement, orders total, production allocation. SAP quantities are used only for POs with no PDF yet, marked `*`.
+
 **Fill order** (fabric and production):
 1. Manual priority set by a planner on a PO item (overrides everything).
 2. Earliest IHOD first.
@@ -169,6 +171,8 @@ Rules:
 - Unmatched colors or fabrics.
 
 Each flag links to the rows involved; a planner can mark it "checked" with a note.
+
+**Grouped (owner decision 30 Nov 2026):** checks are grouped per PO + color — one line, one note, one "Mark checked" per group, sizes shown on demand; checked groups fold away; when totals match but every size is one step off, the group says "SAP sizes look shifted by one".
 
 ## 12. Backup and running cost
 

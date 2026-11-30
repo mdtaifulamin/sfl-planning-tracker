@@ -8,32 +8,7 @@ import { parsePoPdf } from '../src/lib/parsePoPdf.js';
 import { groupImport, poRows } from '../src/lib/importRows.js';
 import { autoLink } from '../src/lib/autoMatch.js';
 import { buildFabricRows, buildShipmentRows } from '../src/lib/views.js';
-import { createDemoDb } from '../src/browser/dbDemo.js';
-
-async function so3525({ pdfs = ['po-91.pdf'], link = true } = {}) {
-  const db = createDemoDb();
-  await db.signIn('a@b', 'x');
-  await db.saveImport(groupImport({
-    sapLines: parseShipDates(loadSheetRows('ship.xlsx', 'Sheet1')),
-    priceLines: parsePrices(loadSheetRows('price.xlsx', 'Sheet1')),
-    fabrics: parseFabricBooking(loadSheetRows('fabric.xlsx', 'Sheet1')),
-  }));
-  let order = await db.getOrder('30003525');
-  for (const f of pdfs) {
-    const doc = parsePoPdf(await loadPdfItems(f));
-    const style = order.styles.find((s) => s.sap_lines.some((l) => l.po_no === doc.poNo));
-    await db.savePo(style.id, poRows(doc));
-  }
-  order = await db.getOrder('30003525');
-  if (link) {
-    for (const s of order.styles) {
-      const sapColors = [...new Set(s.sap_lines.map((l) => l.color_code))].map((code) => ({ code }));
-      const poColors = s.pos.flatMap((p) => [...new Set(p.po_items.flatMap((i) => i.po_item_qty.map((q) => q.color_code)))].map((code) => ({ id: `${p.po_no}|${code}`, code })));
-      await db.saveColorLinks(s.id, autoLink({ sapColors, fabrics: s.fabrics.map((f) => ({ id: f.id, colorCode: f.color_code })), poColors }).links);
-    }
-  }
-  return { db, order: await db.getOrder('30003525') };
-}
+import { so3525 } from './so3525.mjs';
 
 test('fabric rows: totals and per-week requirement from PO PDF quantities', async () => {
   const { order } = await so3525();
@@ -80,4 +55,46 @@ test('shipment rows: one per PO item + color, sorted by IHOD', async () => {
   assert.equal(rows.filter((r) => r.poNo === '4901977294').reduce((t, r) => t + r.qty, 0), 12439);
   const dates = rows.map((r) => r.ihod);
   assert.deepEqual(dates, [...dates].sort());
+});
+
+test('fabric rows: received, balance and earliest-week-first coverage', async () => {
+  const { db, order } = await so3525();
+  const f = order.styles.flatMap((s) => s.fabrics).find((x) => x.material === '000000001500090040');   // 002 BLACK KG, 759.26
+  await db.saveReceipts([{ fabric_id: f.id, posting_date: '2026-11-28', batch: 'a', movement: '101', qty: 300 },
+    { fabric_id: f.id, posting_date: '2026-11-29', batch: 'b', movement: '101', qty: 100 }]);
+  const row = buildFabricRows(await db.getOrder('30003525')).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(row.received, 400);
+  assert.equal(row.balance.toFixed(2), '359.26');
+  assert.equal(row.weeks['2026-12-28'].covered.toFixed(3), '304.666');
+  assert.equal(row.weeks['2026-12-28'].short, 0);
+  assert.equal(row.weeks['2027-01-04'].covered.toFixed(3), '95.334');
+  assert.ok(row.weeks['2027-01-04'].short > 359);
+});
+
+test('fabric rows: nothing received gives full balance and no coverage', async () => {
+  const { order } = await so3525();
+  const row = buildFabricRows(order).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(row.received, 0);
+  assert.equal(row.balance, 759.26);
+  assert.equal(row.weeks['2026-12-28'].covered, 0);
+});
+
+test('shipment rows: production allocated in fill order, Germany last, SAP rows for POs without PDF', async () => {
+  const { db, order } = await so3525({ pdfs: ['po-91.pdf'] });
+  const s = order.styles.find((x) => x.sap_name === 'PADDY PRO-9102');
+  await db.saveProgress([{ style_id: s.id, color_code: '002', day: '2026-11-29', cut_total: 2616, sew_input_report: 0, print_in: 765, print_out: 765, parts: {} }]);
+  await db.setSewInput(s.id, '002', '2026-11-29', 1000, 'manual');
+  const rows = buildShipmentRows(await db.getOrder('30003525')).filter((r) => r.styleName === 'PADDY PRO-9102' && r.colorCode === '002');
+  const by = (c) => rows.find((r) => r.country === c);
+  assert.deepEqual(['Canada', 'USA', 'UK', 'Germany'].map((c) => by(c).cut), [40, 1100, 271, 1205]);
+  assert.equal(by('Germany').cutBalance.toFixed(2), (1430 * 1.04 - 1205).toFixed(2));
+  assert.deepEqual(['Canada', 'USA', 'UK', 'Germany'].map((c) => by(c).sew), [40, 960, 0, 0]);
+  assert.equal(by('Canada').status, 'covered');
+  assert.equal(by('USA').status, 'short by 140');
+  assert.equal(by('UK').status, 'short by 271');
+  assert.equal(by('Canada').printOut, 40);
+  const natural = buildShipmentRows(await db.getOrder('30003525')).find((r) => r.poNo === '4901981183');
+  assert.equal(natural.fromSap, true);
+  assert.equal(natural.qty, 104);
+  assert.equal(natural.status, 'not started');
 });
