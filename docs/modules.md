@@ -49,3 +49,4 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/shipLines.js` | Shipment lines of a style + color, PDF first (SAP only for POs without a PDF) |
 | `supabase/updates/` | One-time update scripts for databases created earlier (run in SQL Editor) |
 | `src/lib/flagGroups.js` | Groups checks per PO + color; spots "SAP sizes shifted by one" |
+| `src/lib/allocate.js` | Fill order (priority → IHOD → last country → PO → item) and splitting totals over lines |
