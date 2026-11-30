@@ -58,9 +58,23 @@ The admin is the only person who can archive (delete) a finished SO.
    The anon key is safe to put on a website: the database rules decide what each logged-in
    planner can do, and people without a login can do nothing.
 
-## 6. Put the website online
+## 6. Put the website online (Cloudflare Pages, free)
 
-See "Hosting" below (filled in during the last build step).
+Why Cloudflare Pages: free plan with no traffic limit that pauses the site, up to 500 uploads a month,
+and you can upload by drag and drop, with no programming tools needed. (Netlify's free plan pauses sites that use up
+their monthly credits.)
+
+1. After step 5, make the upload file: run `bash tools/package.sh` (or ask Claude to make it).
+   It creates `dist/planning-tracker-site.zip` (about 1 MB).
+2. Go to <https://dash.cloudflare.com> → sign up free → left menu **Workers & Pages** →
+   **Create application** → **Pages** → **Upload assets** (Drag and drop your files).
+3. Project name: `sfl-planning` (this becomes `https://sfl-planning.pages.dev`).
+4. Drop the zip file → **Deploy site**. After about a minute the link works.
+5. Back in **Supabase → Authentication → URL Configuration**, set **Site URL** to that link.
+6. Send the link to the planners. They log in with the email and password you created in step 3.
+
+**Updating the app later:** make a new zip (step 1), then Cloudflare → your project →
+**Create new deployment** → drop the zip. Planners just refresh the page.
 
 ## Everyday notes
 

@@ -45,3 +45,4 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/fabricView.js` | Fabric screen (like the Fabric sheet), leftover editable |
 | `src/browser/pages/shipmentView.js` | Shipment & production screen (like the Sewing sheet), priority + allowances editable |
 | `src/browser/pages/settings.js` | Buyers (last country, address map) and users |
+| `tools/package.sh` | Builds `dist/planning-tracker-site.zip` for upload to Cloudflare Pages |
