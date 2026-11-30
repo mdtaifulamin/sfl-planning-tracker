@@ -29,3 +29,13 @@ test('normalizeSo strips leading zeros', () => {
   assert.equal(normalizeSo(30003525), '30003525');
   assert.equal(normalizeSo(3525.0), '3525');
 });
+
+import { normalizeSize } from '../src/lib/normalize.js';
+test('normalizeSize maps number-style names to letter names', () => {
+  assert.equal(normalizeSize('3XL'), 'XXXL');
+  assert.equal(normalizeSize('2XL'), 'XXL');
+  assert.equal(normalizeSize(' xxxl '), 'XXXL');
+  assert.equal(normalizeSize('3XLA'), '3XLA');
+  assert.equal(normalizeSize('4XL'), '4XL');
+  assert.equal(normalizeSize('M'), 'M');
+});

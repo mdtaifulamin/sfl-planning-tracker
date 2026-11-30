@@ -1,6 +1,6 @@
 // normalize.js — turns numbers, dates and SO numbers from any source into one format.
 // German numbers ("1.390", "10,75") -> Number; dates (Excel serial, Date, "DD.MM.YYYY") -> "YYYY-MM-DD";
-// SO numbers ("0030003525", 3525.0) -> string without leading zeros.
+// SO numbers ("0030003525", 3525.0) -> string without leading zeros; sizes "3XL" -> "XXXL".
 // Depends on: nothing. Used by: every parser in src/lib.
 
 /** @param {string|number|null|undefined} s @returns {number|null} */
@@ -42,4 +42,11 @@ export function toIsoDate(v) {
 export function normalizeSo(v) {
   const s = typeof v === 'number' ? String(Math.trunc(v)) : String(v ?? '').trim();
   return s.replace(/^0+(?=\d)/, '');
+}
+
+const SIZE_ALIASES = { '2XL': 'XXL', '3XL': 'XXXL' };
+/** One name per size across SAP and PDFs ("3XL" and "XXXL" are the same size). */
+export function normalizeSize(s) {
+  const t = String(s ?? '').trim().toUpperCase();
+  return SIZE_ALIASES[t] ?? t;
 }

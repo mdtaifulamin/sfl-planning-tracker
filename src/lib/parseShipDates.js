@@ -2,7 +2,7 @@
 // One row per SO line (style + color + size + PO + delivery date). Rows without a PO are skipped.
 // Depends on: normalize, colorCode, columns. Used by: import wizard, checks.
 
-import { normalizeSo, toIsoDate, parseDeNumber } from './normalize.js';
+import { normalizeSo, toIsoDate, parseDeNumber, normalizeSize } from './normalize.js';
 import { extractColorCode } from './colorCode.js';
 import { requireColumns, cell, text } from './columns.js';
 
@@ -24,7 +24,7 @@ export function parseShipDates(rows) {
       material: text(cell(r, 'Material')),
       colorLabel: text(cell(r, 'Color')),
       colorCode: extractColorCode(text(cell(r, 'Color'))),
-      size: text(cell(r, 'Size')),
+      size: normalizeSize(text(cell(r, 'Size'))),
       poNo: text(cell(r, 'PO')),
       qty: parseDeNumber(cell(r, 'Order Quantity')) ?? 0,
       deliveryDate: toIsoDate(cell(r, 'Delivery Date')),

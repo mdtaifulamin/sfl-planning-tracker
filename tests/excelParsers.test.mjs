@@ -41,3 +41,8 @@ test('missing column is reported by name', () => {
   assert.throws(() => parseShipDates([{ Style: 'x' }]), /Missing column/);
   assert.throws(() => parsePrices([{ Plant: 'x' }]), /Missing column/);
 });
+
+test('SAP sizes are normalized (3XL -> XXXL)', () => {
+  const ship = parseShipDates(loadSheetRows('ship.xlsx', 'Sheet1'));
+  assert.ok(!ship.some((l) => l.size === '3XL'));
+});

@@ -6,7 +6,7 @@
 // An item continuing on the next page is merged. Problems become warnings, never exceptions.
 // Depends on: normalize, countries. Used by: PO review page, checks.
 
-import { parseDeNumber, parseDeDate } from './normalize.js';
+import { parseDeNumber, parseDeDate, normalizeSize } from './normalize.js';
 import { countryFromAddress } from './countries.js';
 
 /**
@@ -98,7 +98,7 @@ function parseItemPage(rows, addressMap) {
     else if (lab === 'Total') { put(row, (col, s) => { col.total = parseDeNumber(s); }); inSizes = false; }
     else if (lab === 'Price per unit') put(row, (col, s) => { col.price = parseDeNumber(s); });
     else if (inSizes && lab) {
-      const size = lab.replace(/^Size\s+/, '');
+      const size = normalizeSize(lab.replace(/^Size\s+/, ''));
       put(row, (col, s) => { col.sizes[size] = parseDeNumber(s); });
     }
   }
