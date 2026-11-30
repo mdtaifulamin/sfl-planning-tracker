@@ -12,3 +12,4 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/parseShipDates.js` | SAP ship-date export → order lines (style, color, size, PO, qty, date) |
 | `src/lib/parsePrices.js` | SAP price export → price lines |
 | `src/lib/parseFabricBooking.js` | Fabric booking → fabric rows with color code |
+| `src/lib/parsePoPdf.js` | HUGO BOSS PO PDF → PO header + items (country, IHOD) + color × size grid, with warnings |

@@ -1,6 +1,6 @@
 // Test helpers: load fixture files into the same plain shapes the browser produces.
 // loadSheetRows -> array of row objects (SheetJS sheet_to_json, cellDates, defval null)
-// loadPdfItems  -> one array per page of {x, y, str} text items
+// loadPdfItems  -> one array per page of {x, y, str, w} text items (w = text width)
 // Used by: every parser test. Depends on: xlsx, pdfjs-dist (dev only).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,7 +31,7 @@ export async function loadPdfItems(file) {
     const tc = await (await doc.getPage(p)).getTextContent();
     pages.push(tc.items
       .filter((it) => it.str && it.str.trim())
-      .map((it) => ({ x: Math.round(it.transform[4]), y: Math.round(it.transform[5]), str: it.str })));
+      .map((it) => ({ x: Math.round(it.transform[4]), y: Math.round(it.transform[5]), str: it.str, w: Math.round(it.width) })));
   }
   return pages;
 }
