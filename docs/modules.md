@@ -46,3 +46,5 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/shipmentView.js` | Shipment & production screen (like the Sewing sheet), priority + allowances editable |
 | `src/browser/pages/settings.js` | Buyers (last country, address map) and users |
 | `tools/package.sh` | Builds `dist/planning-tracker-site.zip` for upload to Cloudflare Pages |
+| `src/lib/shipLines.js` | Shipment lines of a style + color, PDF first (SAP only for POs without a PDF) |
+| `supabase/updates/` | One-time update scripts for databases created earlier (run in SQL Editor) |

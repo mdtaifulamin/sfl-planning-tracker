@@ -23,11 +23,15 @@ do $$ begin
     raise exception 'old value not logged'; end if;
 end $$;
 
-insert into sap_lines (style_id, sap_item, qty) select id, '1', 186 from styles;
-insert into sap_lines (style_id, sap_item, qty) select id, '2', 121 from styles;
+insert into sap_lines (style_id, sap_item, qty, po_no) select id, '1', 186, 'P1' from styles;
+insert into sap_lines (style_id, sap_item, qty, po_no) select id, '2', 121, 'P2' from styles;
+-- PO P1 has a saved PDF with 300 pcs: the PDF counts for P1, SAP still counts for P2
+insert into pos (style_id, po_no) select id, 'P1' from styles;
+insert into po_items (po_id, item_no) select id, '00010' from pos;
+insert into po_item_qty (po_item_id, color_code, size, qty) select id, '001', 'S', 300 from po_items;
 insert into flags (so_id, flag_key, kind) select id, 'k1', 'qty_differs' from sales_orders;
 do $$ begin
-  if (select total_qty from order_summary where so_no = '30003525') <> 307 then raise exception 'order_summary total_qty wrong'; end if;
+  if (select total_qty from order_summary where so_no = '30003525') <> 421 then raise exception 'order_summary total_qty wrong'; end if;
   if (select open_flags from order_summary where so_no = '30003525') <> 1 then raise exception 'order_summary open_flags wrong'; end if;
   if (select buyer from order_summary) <> 'HUGO BOSS' then raise exception 'order_summary buyer wrong'; end if;
 end $$;

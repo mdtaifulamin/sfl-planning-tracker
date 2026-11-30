@@ -1,39 +1,32 @@
 // views.js — the numbers behind the Fabric view and the Shipment view, built from a saved order.
 // Fabric: per style + fabric → linked colors, order qty, total required, and per IHOD week the qty and
-//   fabric required (PO PDF quantities through the color links; SAP dates when no PDF is linked yet).
+//   fabric required, from the PDF-first ship lines (shipLines.js; SAP dates, marked, only for POs without a PDF).
 // Shipment: one row per PO item + color with country, IHOD, price, qty and priority, sorted by IHOD.
 // Depends on: fabricCalc, orderData. Used by: fabricView.js, shipmentView.js.
-import { totalRequired, fabricOrderQty, requiredForShipment, weekStart } from './fabricCalc.js';
-import { orderToParsed } from './orderData.js';
+import { totalRequired, requiredForShipment, weekStart } from './fabricCalc.js';
+import { shipLinesForColor } from './shipLines.js';
 
 export function buildFabricRows(order) {
-  const { sapLines } = orderToParsed(order);
   const rows = [];
   const allWeeks = new Set();
   for (const s of order.styles) {
     const links = s.color_links ?? [];
-    const poIdsFor = (code) => new Set(links.filter((l) => l.target_kind === 'po' && l.sap_color_code === code).map((l) => l.target_ref));
+    const linesFor = new Map();
+    const shipLines = (code) => { if (!linesFor.has(code)) linesFor.set(code, shipLinesForColor(s, code)); return linesFor.get(code); };
     for (const f of s.fabrics) {
       const codes = [...new Set(links.filter((l) => l.target_kind === 'fabric' && l.target_ref === f.id).map((l) => l.sap_color_code))].sort();
-      const orderQty = fabricOrderQty(codes, sapLines, s.sap_name);
       const totalReq = totalRequired({ required: Number(f.required), excess: Number(f.excess), leftover: Number(f.leftover) });
       const weeks = {};
-      const add = (ihod, qty, fromSap) => {
-        if (!ihod || !qty) return;
-        const w = weekStart(ihod);
-        allWeeks.add(w);
-        weeks[w] ??= { qty: 0, required: 0, fromSap: false };
-        weeks[w].qty += qty;
-        weeks[w].fromSap ||= fromSap;
-      };
+      let orderQty = 0;
       for (const code of codes) {
-        const ids = poIdsFor(code);
-        if (ids.size) {
-          for (const p of s.pos) for (const it of p.po_items) for (const q of it.po_item_qty) {
-            if (ids.has(`${p.po_no}|${q.color_code}`)) add(it.ihod, Number(q.qty), false);
-          }
-        } else {
-          for (const l of sapLines) if (l.styleName === s.sap_name && l.colorCode === code) add(l.deliveryDate, l.qty, true);
+        for (const l of shipLines(code)) {
+          orderQty += l.qty;
+          if (!l.ihod) continue;
+          const w = weekStart(l.ihod);
+          allWeeks.add(w);
+          weeks[w] ??= { qty: 0, required: 0, fromSap: false };
+          weeks[w].qty += l.qty;
+          weeks[w].fromSap ||= l.fromSap;
         }
       }
       for (const w of Object.values(weeks)) w.required = requiredForShipment(w.qty, orderQty, totalReq);

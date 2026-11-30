@@ -142,3 +142,12 @@ test('re-uploaded PO drops items and cells the buyer removed', async () => {
   assert.deepEqual(po.po_items.map((i) => i.item_no), ['00010']);
   assert.deepEqual(po.po_items[0].po_item_qty.map((q) => q.size), ['S']);
 });
+
+test('orders total uses PDF qty for POs with a PDF, SAP for the rest', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');                 // SAP: PO 4901977294 = 30
+  const styleId = (await db.getOrder('30003525')).styles[0].id;
+  await db.savePo(styleId, poRowsFixture(12, 10));           // PDF: 12
+  assert.equal((await db.listOrders())[0].total_qty, 12);
+});

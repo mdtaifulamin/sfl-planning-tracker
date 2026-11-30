@@ -58,7 +58,13 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
           id: so.id, so_no: so.so_no, status: so.status,
           buyer: data.buyers.find((b) => b.id === so.buyer_id)?.name ?? '',
           styles: styles.map((s) => s.sap_name).sort().join(', '),
-          total_qty: data.sap_lines.filter((l) => sIds.has(l.style_id)).reduce((t, l) => t + (l.qty ?? 0), 0),
+          // PDF first: saved PO quantities, SAP only for POs without a PDF (same rule as the Supabase view)
+          total_qty: (() => {
+            const itemIds = new Set(data.po_items.filter((i) => poIds.has(i.po_id)).map((i) => i.id));
+            const pdfPos = new Set(data.pos.filter((p) => data.po_items.some((i) => i.po_id === p.id)).map((p) => p.po_no));
+            return data.po_item_qty.filter((q) => itemIds.has(q.po_item_id)).reduce((t, q) => t + Number(q.qty), 0)
+              + data.sap_lines.filter((l) => sIds.has(l.style_id) && !pdfPos.has(l.po_no)).reduce((t, l) => t + (l.qty ?? 0), 0);
+          })(),
           nearest_ihod: ihods[0] ?? null,
           open_flags: data.flags.filter((f) => f.so_id === so.id && !f.checked).length,
         };

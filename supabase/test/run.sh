@@ -15,3 +15,5 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d t -f "$HERE/stub_supabase.sql" >/dev/null
 "${PSQL[@]}" -d t -f "$HERE/../schema.sql" >/dev/null
 "${PSQL[@]}" -d t -At -f "$HERE/schema_test.sql"
+# the Phase 2 update script must also apply cleanly on top of the schema
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-11-30-phase2.sql" >/dev/null && echo "UPDATE SCRIPT OK"
