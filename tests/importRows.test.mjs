@@ -42,3 +42,8 @@ test('poRows applies corrections and keeps the PDF value as read_qty', async () 
   assert.equal(r.items[0].country, 'Germany');
   assert.equal(r.items[0].ihod, '2026-12-29');
 });
+
+test('without a price file, lines carry no net_price (so saved prices are not wiped)', () => {
+  const g = groupImport({ sapLines, priceLines: [], fabrics });
+  assert.ok(g.styles.every((s) => s.lines.every((l) => !('net_price' in l))));
+});

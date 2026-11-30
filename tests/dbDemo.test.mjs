@@ -117,3 +117,28 @@ test('persisted demo store keeps the signed-in user across reloads', async () =>
     assert.equal(await createDemoDb({ persist: true }).currentProfile(), null);
   } finally { delete globalThis.localStorage; delete globalThis.sessionStorage; }
 });
+
+test('re-import without prices keeps saved prices', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  const g = group();
+  for (const l of g.styles[0].lines) delete l.net_price;
+  await db.saveImport(g, 'HUGO BOSS');
+  assert.equal((await db.getOrder('30003525')).styles[0].sap_lines[0].net_price, 10.25);
+});
+
+test('re-uploaded PO drops items and cells the buyer removed', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  const styleId = (await db.getOrder('30003525')).styles[0].id;
+  const two = poRowsFixture();
+  two.items[0].qty.push({ color_code: '001', color_desc: 'Black', size: 'M', qty: 20, read_qty: 20, price: 10.25 });
+  two.items.push({ item_no: '00020', address: 'UK', country: 'UK', ihod: '2026-12-29', qty: [{ color_code: '001', color_desc: 'Black', size: 'S', qty: 5, read_qty: 5, price: 10.25 }] });
+  await db.savePo(styleId, two);
+  await db.savePo(styleId, poRowsFixture());          // buyer cancelled item 00020 and size M
+  const po = (await db.getOrder('30003525')).styles[0].pos[0];
+  assert.deepEqual(po.po_items.map((i) => i.item_no), ['00010']);
+  assert.deepEqual(po.po_items[0].po_item_qty.map((q) => q.size), ['S']);
+});

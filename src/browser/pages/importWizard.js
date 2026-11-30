@@ -81,12 +81,13 @@ export async function render(el) {
       const key = (styleName) => (l) => `${styleName}|${l.sap_item}`;
       const saved = existing.styles.flatMap((s) => s.sap_lines.map((l) => ({ ...l, _k: key(s.sap_name)(l) })));
       const incoming = group.styles.flatMap((s) => s.lines.map((l) => ({ ...l, _k: key(s.sapName)(l) })));
-      const d = diffImport(saved, incoming, (l) => l._k, LINE_FIELDS);
+      const fields = files.price ? LINE_FIELDS : LINE_FIELDS.filter((f) => f !== 'net_price');
+      const d = diffImport(saved, incoming, (l) => l._k, fields);
       changes = d.added.length + d.removed.length + d.changed.length;
       diffBox.append(h('h3', `SO ${group.so} is already saved`),
         changes ? h('div.notice.warn', `${d.added.length} new lines, ${d.removed.length} removed lines, ${d.changed.length} changed lines. Review and accept to update.`)
           : h('div.notice.ok', 'No changes compared with what is saved.'),
-        d.changed.slice(0, 50).map((c) => h('div.small', `${c.after._k}: ${LINE_FIELDS.filter((f) => String(c.before[f] ?? '') !== String(c.after[f] ?? '')).map((f) => `${f} ${c.before[f]} → ${c.after[f]}`).join(', ')}`)));
+        d.changed.slice(0, 50).map((c) => h('div.small', `${c.after._k}: ${fields.filter((f) => String(c.before[f] ?? '') !== String(c.after[f] ?? '')).map((f) => `${f} ${c.before[f]} → ${c.after[f]}`).join(', ')}`)));
       result.append(diffBox);
     }
 

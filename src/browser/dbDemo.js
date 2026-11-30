@@ -111,10 +111,17 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     async savePo(styleId, rows) {
       need();
       const po = upsert('pos', { po_no: rows.po.po_no }, { ...rows.po, style_id: styleId });
+      // items / cells the buyer removed from the PO are removed here too
+      const keepItems = new Set(rows.items.map((i) => i.item_no));
+      const dropItems = new Set(data.po_items.filter((i) => i.po_id === po.id && !keepItems.has(i.item_no)).map((i) => i.id));
+      data.po_item_qty = data.po_item_qty.filter((q) => !dropItems.has(q.po_item_id));
+      data.po_items = data.po_items.filter((i) => !dropItems.has(i.id));
       for (const it of rows.items) {
         const { qty, ...itemValues } = it;
         const item = upsert('po_items', { po_id: po.id, item_no: it.item_no }, itemValues);
         if (item.priority === undefined) item.priority = null;
+        const keepCells = new Set(qty.map((q) => `${q.color_code}|${q.size}`));
+        data.po_item_qty = data.po_item_qty.filter((q) => q.po_item_id !== item.id || keepCells.has(`${q.color_code}|${q.size}`));
         for (const q of qty) upsert('po_item_qty', { po_item_id: item.id, color_code: q.color_code, size: q.size }, { ...q });
       }
       save();

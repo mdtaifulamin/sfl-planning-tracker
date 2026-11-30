@@ -18,7 +18,8 @@ export function groupImport({ sapLines, priceLines, fabrics }) {
     styleOf(l.styleName).lines.push({
       sap_item: l.sapItem, material: l.material, color_label: l.colorLabel, color_code: l.colorCode,
       size: l.size, po_no: l.poNo, qty: l.qty, delivery_date: l.deliveryDate,
-      net_price: price.get(`${l.so}|${l.sapItem}`) ?? null,
+      // no price file this time -> leave saved prices untouched (no net_price key at all)
+      ...(priceLines.length ? { net_price: price.get(`${l.so}|${l.sapItem}`) ?? null } : {}),
     });
   }
   for (const f of fabrics) {

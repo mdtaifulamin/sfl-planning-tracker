@@ -62,9 +62,18 @@ export function createSupabaseDb(url, key) {
 
     async savePo(styleId, rows) {
       const [po] = await upsertRows('pos', [{ ...rows.po, style_id: styleId }], 'po_no');
+      // items / cells the buyer removed from the PO are removed here too
+      const savedItems = ok(await sb.from('po_items').select('id, item_no').eq('po_id', po.id));
+      const keepItems = new Set(rows.items.map((i) => i.item_no));
+      const dropItems = savedItems.filter((i) => !keepItems.has(i.item_no)).map((i) => i.id);
+      if (dropItems.length) ok(await sb.from('po_items').delete().in('id', dropItems));
       for (const it of rows.items) {
         const { qty, ...itemValues } = it;
         const [item] = await upsertRows('po_items', [{ ...itemValues, po_id: po.id }], 'po_id,item_no');
+        const savedCells = ok(await sb.from('po_item_qty').select('id, color_code, size').eq('po_item_id', item.id));
+        const keepCells = new Set(qty.map((q) => `${q.color_code}|${q.size}`));
+        const dropCells = savedCells.filter((c) => !keepCells.has(`${c.color_code}|${c.size}`)).map((c) => c.id);
+        for (const part of chunks(dropCells)) ok(await sb.from('po_item_qty').delete().in('id', part));
         await upsertRows('po_item_qty', qty.map((q) => ({ ...q, po_item_id: item.id })), 'po_item_id,color_code,size');
       }
       return po.id;
