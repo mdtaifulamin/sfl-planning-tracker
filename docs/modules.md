@@ -41,10 +41,11 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/colorMatch.js` | Colors screen: fabrics · SAP colors · PO colors with drag-to-link lines |
 | `src/lib/views.js` | Numbers for Fabric view (per fabric, per IHOD week) and Shipment view (per PO item + color) |
 | `src/browser/pages/soNav.js` | Menu on every SO screen (PO PDFs · Colors · Fabric · Shipment) |
-| `src/browser/pages/flagsPanel.js` | List of checks for an SO, mark checked with a note |
+| `src/browser/pages/flagsPanel.js` | Grouped checks for an SO: one mark-checked + note per group, checked ones folded |
 | `src/browser/pages/fabricView.js` | Fabric screen (like the Fabric sheet), leftover editable |
 | `src/browser/pages/shipmentView.js` | Shipment & production screen (like the Sewing sheet), priority + allowances editable |
 | `src/browser/pages/settings.js` | Buyers (last country, address map) and users |
 | `tools/package.sh` | Builds `dist/planning-tracker-site.zip` for upload to Cloudflare Pages |
 | `src/lib/shipLines.js` | Shipment lines of a style + color, PDF first (SAP only for POs without a PDF) |
 | `supabase/updates/` | One-time update scripts for databases created earlier (run in SQL Editor) |
+| `src/lib/flagGroups.js` | Groups checks per PO + color; spots "SAP sizes shifted by one" |

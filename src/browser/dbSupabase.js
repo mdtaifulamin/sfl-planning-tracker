@@ -97,6 +97,7 @@ export function createSupabaseDb(url, key) {
       if (gone.length) ok(await sb.from('flags').delete().in('id', gone));
       if (flags.length) await upsertRows('flags', flags.map((f) => ({ so_id: soId, flag_key: flagKey(f), kind: f.kind, detail: f })), 'so_id,flag_key');
     },
+    async setFlagsChecked(flagIds, checked, note) { ok(await sb.from('flags').update({ checked, note }).in('id', flagIds)); },
     async setFlagChecked(flagId, checked, note) { ok(await sb.from('flags').update({ checked, note }).eq('id', flagId)); },
 
     async getSettings() {

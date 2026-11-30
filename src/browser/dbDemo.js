@@ -155,6 +155,11 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       for (const f of data.flags) if (f.checked === undefined) Object.assign(f, { checked: false, note: null });
       save();
     },
+    async setFlagsChecked(flagIds, checked, note) {
+      need();
+      for (const f of data.flags) if (flagIds.includes(f.id)) stamp(Object.assign(f, { checked, note }));
+      save();
+    },
     async setFlagChecked(flagId, checked, note) { need(); stamp(Object.assign(data.flags.find((f) => f.id === flagId), { checked, note })); save(); },
 
     async getSettings() { need(); return JSON.parse(JSON.stringify({ buyers: data.buyers, profiles: data.profiles })); },
