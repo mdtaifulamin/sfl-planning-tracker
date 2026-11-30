@@ -1,0 +1,7 @@
+{
+  "name": "planning-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "devDependencies": { "pdfjs-dist": "^4.10.38", "xlsx": "0.18.5" }
+}
