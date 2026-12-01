@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { lineFabricFacts, lineCutFacts, isTrim } from '../src/lib/lineFacts.js';
+import { miniOrder } from './helpers.mjs';
+
+const cut = (n, day = '2026-11-20') => [{ style_id: 's1', color_code: '001', day, cut_total: n }];
+
+test('one fabric of one line: quantities, received and cut as of a day', () => {
+  const facts = lineFabricFacts(miniOrder({ cutDay: cut(900) }), '2026-11-25').get('P1|00010');
+  assert.equal(facts.length, 1);
+  assert.deepEqual({ ...facts[0], expected: undefined }, { fabricId: 'F1', material: 'M1', description: 'SD PIQUE (001 BLACK)', unit: 'KG', isTrim: false, color: '001',
+    colorQty: 1000, fabricQty: 1000, received: 995, cutQty: 900, expected: undefined, itemType: 'Polo' });
+});
+
+test('as of a day before any receipt or cutting day: received 0, cut 0', () => {
+  const [f] = lineFabricFacts(miniOrder({ cutDay: cut(900) }), '2026-01-01').get('P1|00010');
+  assert.deepEqual([f.received, f.cutQty], [0, 0]);
+});
+
+test('received fabric covers the earliest line first', () => {
+  const o = miniOrder({ received: [{ qty: 400, posting_date: '2026-11-20' }] });
+  const st = o.styles[0];
+  st.sap_lines.push({ po_no: 'P1', color_code: '001', color_label: '001-BLACK', qty: 1000, delivery_date: '2026-12-22' });
+  st.fabrics[0].required = 2000;
+  st.pos[0].po_items.push({ id: 'i2', item_no: '00020', country: 'UK', ihod: '2026-12-22', priority: null, po_item_qty: [{ color_code: '001', color_desc: 'Black', size: 'M', qty: 1000, price: 10 }] });
+  const m = lineFabricFacts(o, '2026-11-25');
+  assert.equal(m.get('P1|00010')[0].received, 400);
+  assert.equal(m.get('P1|00020')[0].received, 0);
+});
+
+test('a fabric linked to two colors gives a fact per color, split by each color\'s share', () => {
+  const o = miniOrder();
+  const st = o.styles[0];
+  st.sap_lines.push({ po_no: 'P1', color_code: '002', color_label: '002-WHITE', qty: 500, delivery_date: '2026-12-08' });
+  st.pos[0].po_items[0].po_item_qty.push({ color_code: '002', color_desc: 'White', size: 'M', qty: 500, price: 10 });
+  st.color_links.push({ target_kind: 'po', sap_color_code: '002', target_ref: 'P1|002' }, { target_kind: 'fabric', sap_color_code: '002', target_ref: 'F1' });
+  st.fabrics[0].required = 1500;
+  const facts = lineFabricFacts(o, null).get('P1|00010');
+  assert.deepEqual(facts.map((f) => [f.color, f.colorQty, f.fabricQty]), [['001', 1000, 1000], ['002', 500, 500]]);
+});
+
+test('line cut facts: order qty, cut qty and cutting allowance per PO item', () => {
+  const c = lineCutFacts(miniOrder({ cutDay: cut(800) }), null).get('P1|00010');
+  assert.deepEqual([c.qty, c.cut, c.cutPct], [1000, 800, 4]);
+});
+
+test('isTrim: Pc and Pcs are trims, Kg is not', () => {
+  assert.deepEqual(['Pcs', 'PC', 'piece', 'Kg', '', null].map(isTrim), [true, true, true, false, false, false]);
+});

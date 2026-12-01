@@ -1,24 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shipmentRisk } from '../src/lib/shipmentRisk.js';
+import { miniOrder as order } from './helpers.mjs';
 
-// One style, one color (001), one PO (P1) with one PDF item (00010, IHOD 2026-12-08), 1,000 pcs.
-// Fabric F1 needs 1,000 kg; receipts 995 kg on 11-20 and 5 kg more on 11-30 (so 5 kg is still open on 11-25).
-function order({ itemType, cutDay = [], expected = null, received = [{ qty: 995, posting_date: '2026-11-20' }, { qty: 5, posting_date: '2026-11-30' }] } = {}) {
-  return {
-    so_no: '30003525', buyer: { last_country: 'Germany' },
-    styles: [{
-      id: 's1', sap_name: 'PADDY PRO', cut_pct: 4, sew_pct: 3, item_type: itemType,
-      sap_lines: [{ po_no: 'P1', color_code: '001', color_label: '001-BLACK', qty: 1000, delivery_date: '2026-12-08' }],
-      pos: [{ id: 'p1', po_no: 'P1', po_items: [{ id: 'i1', item_no: '00010', country: 'Germany', ihod: '2026-12-08', priority: null,
-        po_item_qty: [{ color_code: '001', color_desc: 'Black', size: 'M', qty: 1000, price: 10 }] }] }],
-      color_links: [{ target_kind: 'po', sap_color_code: '001', target_ref: 'P1|001' }, { target_kind: 'fabric', sap_color_code: '001', target_ref: 'F1' }],
-      fabrics: [{ id: 'F1', material: 'M1', description: 'SD PIQUE (001 BLACK)', unit: 'KG', required: 1000, excess: 0, leftover: 0, color_code: '001',
-        expected_delivery: expected, fabric_receipts: received }],
-      daily_progress: cutDay,
-    }],
-  };
-}
 const line = (o = {}) => ({ poNo: 'P1', itemNo: '00010', seq: 1, soNo: '30003525', orderQty: 1000, actualIhod: '2026-12-08', proposedIhod: '2026-12-08', exfactoryDate: null, ...o });
 const cut = (n, day = '2026-11-20') => [{ style_id: 's1', color_code: '001', day, cut_total: n }];
 
