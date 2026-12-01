@@ -82,6 +82,9 @@ their monthly credits.)
   Safe to run more than once. Then upload the new site zip to Cloudflare as in step 6.
 - **Phase 3 (archive):** same way with `supabase/updates/2026-12-01-phase3.sql`. Run it **after** the Phase 2 script (never run the
   Phase 2 script again afterwards). Safe to run more than once. Then upload the new site zip.
+- **Shipments screen:** same way with `supabase/updates/2026-12-02-shipments.sql` (also `dist/shipments-database-update.sql`).
+  Run it **after** the Phase 3 script. Safe to run more than once. Then upload the new site zip. Until it is run, the Shipments
+  screen and the Item type / Expected delivery boxes on the Fabric screen cannot save.
 
 ## Everyday notes
 

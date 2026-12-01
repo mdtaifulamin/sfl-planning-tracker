@@ -1,0 +1,54 @@
+# Shipments (step 1): upload the buyer plan, weeks by Proposed IHOD, at-risk list, moved by buyer, as-of date,
+# month view, basis switch; item type and expected delivery on the Fabric screen.
+import datetime, os, tempfile
+from openpyxl import Workbook
+from common import save_so, upload_pdfs
+
+HEAD = ['SEASON', 'SO NO', 'PO No', 'Destination', 'Style No', 'Material description', 'Style Name', 'Order Qty', 'Actual IHOD', 'Proposed IHOD', 'Ex-factory date', 'TR & SHO NO', 'Remarks', 'Comments']
+
+def _plan_file(canada_proposed):
+    wb = Workbook(); ws = wb.active; ws.title = 'Ex-factory for all SFL'; ws.append(HEAD)
+    d = datetime.datetime
+    ws.append(['S27SU', 'SO-3525', 4901977291, 'CAN Sea 40', 50566736, 1, 'Paddy Pro X', 45, d(2026, 12, 29), canada_proposed, None, None, None, None])
+    ws.append(['S27SU', 'SO-3398', 4901938851, 'H.Kong Sea 40', 50579175, 1, 'PL_GOC Goal Bodymap', 1348, d(2026, 12, 29), d(2026, 12, 29), None, None, None, None])
+    path = os.path.join(tempfile.mkdtemp(), 'Ex-factory plan.xlsx'); wb.save(path)
+    return path
+
+def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-91.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977291")')
+    page.goto(base + '#/so/30003525/colors'); page.wait_for_selector('.style-links .link-status')
+    # item type and expected delivery are typed on the Fabric screen and survive a reload
+    page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('select.item-type')
+    page.select_option('select.item-type >> nth=0', 'Jacket')
+    page.fill('input.expected >> nth=0', '2026-11-25'); page.dispatch_event('input.expected >> nth=0', 'change')
+    page.wait_for_timeout(200); page.reload(); page.wait_for_selector('select.item-type')
+    assert page.input_value('select.item-type >> nth=0') == 'Jacket'
+    assert page.input_value('input.expected >> nth=0') == '2026-11-25'
+
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file(datetime.datetime(2026, 12, 29)))
+    page.wait_for_selector('#weeks section[data-week="2026-12-28"]')          # Tue 29 Dec -> Monday 28 Dec
+    assert '4901977291' in page.inner_text('#weeks section[data-week="2026-12-28"]')
+    assert page.locator('#weeks tr.not-in-app').count() == 1                  # SO-3398 is not in the app
+    assert '4901977291' in page.inner_text('#risk-list')                      # no fabric received yet
+    assert '4901938851' not in page.inner_text('#risk-list')
+    assert 'Saved 2 lines' in page.inner_text('#plan-result')
+
+    page.set_input_files('#plan-file', _plan_file(datetime.datetime(2027, 1, 4)))
+    page.wait_for_selector('#weeks section[data-week="2027-01-04"]')           # moved to a later week
+    moved = page.inner_text('#moved-list')
+    assert '4901977291' in moved and 'Proposed IHOD' in moved, moved
+
+    page.fill('#as-of', '2026-01-01'); page.dispatch_event('#as-of', 'change')          # before any data: no error
+    assert page.inner_text('.error').strip() == ''
+    assert '4901977291' in page.inner_text('#risk-list')
+
+    page.select_option('#view-mode', 'month')
+    page.wait_for_selector('#weeks section[data-month="2026-12"]')
+    page.select_option('#view-mode', 'week')
+    page.select_option('#basis', 'actual')                                       # Actual IHOD is still 29 Dec for both lines
+    page.wait_for_selector('#weeks section[data-week="2026-12-28"]')
+    assert '4901977291' in page.inner_text('#weeks section[data-week="2026-12-28"]')

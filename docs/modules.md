@@ -65,3 +65,10 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/archiveSo.js` | Archive SO screen: ready status, admin mark, two downloads, typed delete |
 | `src/browser/pages/archived.js` | Archived log and admin restore from a restore file |
 | `src/browser/pages/styleFilter.js` | Style search + drop-down used on Fabric and Shipment screens |
+| `src/lib/shipmentWeeks.js` | Shipment week (Monday; Mon–Thu that week, Fri–Sun the Monday before), month, and the date a line is grouped by |
+| `src/lib/leadDays.js` | Item types and fabric lead days (10; Jacket and Trouser 15) |
+| `src/lib/parseBuyerPlan.js` | Reads the buyer ex-factory plan file into shipment lines (PO + item + seq) |
+| `src/lib/shipmentDiff.js` | What the buyer changed between two uploads (moved dates, qty, added, removed) |
+| `src/lib/planRows.js` | Buyer-plan line ⇄ database row, shared by both data stores |
+| `src/lib/shipmentRisk.js` | At-risk rules per shipment line (fabric open, fabric late, cut behind), as of a day |
+| `src/browser/pages/shipments.js` | Shipments screen: upload, At risk, Moved by buyer, shipments by week/month, as-of date |
