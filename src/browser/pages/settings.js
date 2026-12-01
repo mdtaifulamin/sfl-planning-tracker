@@ -9,6 +9,13 @@ export async function render(el) {
   const { buyers, profiles } = await db.getSettings();
   const countries = [...new Set([...Object.values(DEFAULT_ADDRESS_MAP), ...buyers.flatMap((b) => Object.values(b.address_map ?? {}))])].sort();
   el.append(h('h1', 'Settings'));
+  const size = await db.getDatabaseSize();
+  const pct = Math.min(100, (size.bytes / size.limitBytes) * 100);
+  const mb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+  el.append(h('div.card', { id: 'db-size' }, h('h2', 'Database size'),
+    h('div.bar', h('div', { className: `fill ${pct < 70 ? 'ok' : pct < 90 ? 'warn' : 'bad'}`, style: { width: `${Math.max(1, pct)}%` } })),
+    h('p', `${mb(size.bytes)} used of ${mb(size.limitBytes)} free space (${pct.toFixed(1)}%). `,
+      h('span.muted.small', pct >= 70 ? 'Archive finished SOs to free space.' : 'Plenty of room; archive finished SOs from time to time.'))));
   const box = h('div.card', { id: 'buyers' }, h('h2', 'Buyers'));
   for (const b of buyers) {
     const last = h('select.last-country', h('option', { value: '' }, '— none —'), countries.map((c) => h('option', { value: c, selected: c === b.last_country }, c)));
