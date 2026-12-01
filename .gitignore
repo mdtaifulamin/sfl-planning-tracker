@@ -2,3 +2,4 @@ node_modules/
 tests/fixtures/
 .superpowers/
 dist/
+__pycache__/
