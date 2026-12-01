@@ -67,3 +67,5 @@ nav.so-nav a.active { font-weight: 700; text-decoration: none; color: var(--ink)
 #fabric td:nth-child(3) { min-width: 300px; } #fabric td:nth-child(1) { white-space: nowrap; }
 #shipment td { white-space: nowrap; }
 td.cov-ok { background: var(--ok-bg); } td.cov-part { background: var(--warn-bg); } td.cov-none { background: var(--bad-bg); }
+
+#fabric tr.color-group td { background: #e8eef6; color: #1f4e79; padding: 6px 8px; }

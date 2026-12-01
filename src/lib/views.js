@@ -41,10 +41,17 @@ export function buildFabricRows(order) {
         Object.assign(weeks[w], { covered: c, short: Math.max(0, weeks[w].required - c) });
       }
       const balance = Math.max(0, Math.round((totalReq - received) * 1000) / 1000);
-      rows.push({ received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
+      const group = codes.length === 1 ? codes[0] : 'other';        // one color → that color; trims / shared / unlinked → other
+      const label = (s.sap_lines ?? []).find((l) => l.color_code === group)?.color_label;
+      rows.push({ group, groupLabel: group === 'other' ? 'Other fabrics & trims (shared or not linked to one color)' : (label ? `${group} ${label}` : group),
+        received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
         linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required), excess: Number(f.excess),
         leftover: Number(f.leftover), totalReq, weeks });
     }
+    // within a style: color groups in code order, "other" last, then material number
+    const mine = rows.splice(rows.findIndex((r) => r.styleName === s.sap_name) === -1 ? rows.length : rows.findIndex((r) => r.styleName === s.sap_name));
+    mine.sort((a, b) => (a.group === 'other') - (b.group === 'other') || a.group.localeCompare(b.group) || a.material.localeCompare(b.material));
+    rows.push(...mine);
   }
   return { rows, weeks: [...allWeeks].sort() };
 }

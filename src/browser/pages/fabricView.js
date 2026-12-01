@@ -20,8 +20,8 @@ export async function render(el, { soNo }) {
     const head1 = h('tr', ['Style', 'Material', 'Description', 'Colors', 'Unit', 'Order qty', 'Required', 'Excess', 'Leftover', 'Total req', 'Received', 'Balance'].map((t) => h('th', { rowSpan: 2 }, t)),
       weeks.map((w) => h('th', { colSpan: 2, className: 'num' }, `Ship wk ${fmt.date(w)}`)));
     const head2 = h('tr', weeks.flatMap(() => [h('th.num', 'Qty'), h('th.num', 'Required')]));
-    let lastStyle = null;
-    const body = rows.map((r) => {
+    let lastStyle = null, lastGroup = null;
+    const body = rows.flatMap((r) => {
       // Excess and leftover are typed by the planner (not taken from SAP); a re-import keeps them.
       const manual = (field) => {
         const input = h(`input.cell.${field}`, { type: 'number', min: 0, step: 'any', value: String(r[field]),
@@ -35,8 +35,10 @@ export async function render(el, { soNo }) {
         return input;
       };
       const styleCell = h('td', r.styleName === lastStyle ? '' : r.styleName);
-      lastStyle = r.styleName;
-      return h('tr', { 'data-material': r.material }, styleCell, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description),
+      const newGroup = r.styleName !== lastStyle || r.group !== lastGroup;
+      lastStyle = r.styleName; lastGroup = r.group;
+      const header = newGroup ? [h('tr.color-group', h('td', { colSpan: 12 + weeks.length * 2 }, h('strong', r.groupLabel)))] : [];
+      return [...header, h('tr', { 'data-material': r.material }, styleCell, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description),
         h('td.colors', r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link') : r.linkedCodes.join(', ')),
         h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', fmt.dec(r.required)), h('td.num', manual('excess')),
         h('td.num', manual('leftover')), h('td.num', h('strong', fmt.dec(r.totalReq))), h('td.num.received', fmt.dec(r.received)), h('td.num.balance', r.balance ? h('span.warn-mark', fmt.dec(r.balance)) : h('span.pill.ok', '0')),
@@ -45,7 +47,7 @@ export async function render(el, { soNo }) {
           const cls = !c ? '' : c.short <= 0.0005 ? 'cov-ok' : c.covered > 0 ? 'cov-part' : 'cov-none';
           return [h('td.num', c ? `${fmt.qty(c.qty)}${c.fromSap ? '*' : ''}` : ''),
             h(`td.num${cls ? `.${cls}` : ''}`, { title: c ? `covered ${fmt.dec(c.covered)}, short ${fmt.dec(c.short)}` : '' }, c ? fmt.dec(c.required) : '')];
-        }));
+        }))];
     });
     tableBox.replaceChildren(h('table', { id: 'fabric' }, h('thead', head1, head2), h('tbody', body)));
   };

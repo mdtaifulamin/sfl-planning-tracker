@@ -107,3 +107,15 @@ test('shipment rows: production allocated in fill order, Germany last, SAP rows 
   assert.equal(natural.qty, 104);
   assert.equal(natural.status, 'not started');
 });
+
+test('fabric rows: grouped by color (with its label), multi-color or unlinked trims last, material order inside', async () => {
+  const { order } = await so3525();
+  const rows = buildFabricRows(order).rows.filter((r) => r.styleName === 'PADDY PRO-9102');
+  const groups = rows.map((r) => r.group);
+  const colorGroups = groups.filter((g) => g !== 'other');
+  assert.deepEqual(colorGroups, [...colorGroups].sort());
+  assert.equal(groups.indexOf('other') === -1 || groups.indexOf('other') > groups.lastIndexOf(colorGroups.at(-1)), true);
+  assert.equal(rows.find((r) => r.group === '002').groupLabel.startsWith('002'), true);
+  const g002 = rows.filter((r) => r.group === '002').map((r) => r.material);
+  assert.deepEqual(g002, [...g002].sort());
+});
