@@ -1,7 +1,8 @@
 // weekSheet.js — draws one shipment week as the owner's "24-Nov" sheet: per style a block with, for every shipment line, a
 // header row (typed Scan qty, Short Qty, TR, Line Number, Remarks) and its fabric rows (typed cutting status, a "Correct" button),
 // then a Total row (typed merchandiser name). It only draws and reports what the planner typed: saving is done by `handlers`.
-// handlers: line(line, values), fabric(line, fabricId, values), merchandiser(block, name), correct(line, row, {field,value,reason}|null)
+// A style's fabric rows are cumulative (all its countries/PO items added up), listed after its lines.
+// handlers: line(line, values), fabric(row, values), merchandiser(block, name), correct(row, {field,value,reason}|null)
 // Depends on: ui.js. Used by: pages/shipments.js.
 import { h, fmt, clear } from '../ui.js';
 
@@ -16,7 +17,7 @@ const blanks = (n) => Array.from({ length: n }, () => h('td'));
 const numberOrNull = (s) => (s.trim() === '' ? null : Number(s));
 const typed = (cls, value, onchange, type = 'text') => h(`input.${cls}`, { type, value: value ?? '', step: type === 'number' ? 'any' : undefined, onchange });
 
-function correctForm(line, row, handlers, close) {
+function correctForm(row, handlers, close) {
   const msg = h('p.small.error');
   const startField = row.corrected?.field ?? 'received';
   const fields = Object.keys(FIELD_LABEL).filter((f) => !(row.isTrim && f === 'cutQty'));
@@ -28,7 +29,7 @@ function correctForm(line, row, handlers, close) {
     fields.map((f) => h('option', { value: f, selected: f === startField }, FIELD_LABEL[f])));
   const showHint = () => { hint.textContent = ` App value: ${fmt.dec(appValue(field.value))}`; };
   showHint();
-  const run = async (c) => { try { await handlers.correct(line, row, c); } catch (ex) { msg.textContent = ex.message ?? String(ex); } };
+  const run = async (c) => { try { await handlers.correct(row, c); } catch (ex) { msg.textContent = ex.message ?? String(ex); } };
   return h('div.correct-form', h('strong', 'Correct '), field, hint, ' to ', value, ' ', reason, ' ',
     h('button.corr-save', { type: 'button', onclick: () => {
       if (value.value.trim() === '' || !Number.isFinite(Number(value.value))) { msg.textContent = 'Type the corrected number.'; return; }
@@ -40,7 +41,7 @@ function correctForm(line, row, handlers, close) {
     h('p.small.muted', 'One correction per fabric row: a new one replaces the old one. Clear it to go back to the app\'s number.'), msg);
 }
 
-function fabricRow(line, row, handlers) {
+function fabricRow(row, handlers) {
   const mark = (field, v) => {
     const c = row.corrected?.field === field ? row.corrected : null;
     return num(field, v, c ? { class: 'num corrected', title: `Corrected from ${fmt.dec(c.appValue)}: ${c.reason}` } : {});
@@ -48,18 +49,18 @@ function fabricRow(line, row, handlers) {
   const tr = h('tr.fabric-row', ...blanks(11), h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material),
     num('consumption', row.consumption), mark('fabricQty', row.fabricQty), mark('received', row.received), num('deliBal', row.deliBal), num('colorQty', row.colorQty),
     mark('cutQty', row.cutQty), num('cutBal', row.cutBal),
-    h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(line, row.fabricId, { cuttingStatus: e.target.value }))),
+    h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(row, { cuttingStatus: e.target.value }))),
     h('td', { 'data-col': 'expected' }, fmt.date(row.expected)), h('td', { 'data-col': 'itemType' }, row.itemType),
     h('td', h('button.correct', { type: 'button', title: 'Correct a number (with a reason)', onclick: () => {
       const open = tr.nextElementSibling?.classList.contains('correct-form-row');
       if (open) { tr.nextElementSibling.remove(); return; }
-      const formRow = h('tr.correct-form-row', h('td', { colSpan: HEAD.length }, correctForm(line, row, handlers, () => formRow.remove())));
+      const formRow = h('tr.correct-form-row', h('td', { colSpan: HEAD.length }, correctForm(row, handlers, () => formRow.remove())));
       tr.after(formRow);
     } }, '✎')));
   return tr;
 }
 
-function lineRows(lb, handlers) {
+function lineRow(lb, handlers) {
   const l = lb.line, n = lb.note;
   const head = h(`tr.line-row${lb.inApp ? '' : '.not-in-app'}`, { 'data-po': l.poNo },
     h('td', l.soNo), h('td', l.styleName), h('td', l.poNo), h('td', l.destination), h('td', l.styleNo), num('orderQty', l.orderQty),
@@ -69,7 +70,7 @@ function lineRows(lb, handlers) {
     h('td', typed('line-no', n.lineNumber, (e) => handlers.line(l, { lineNumber: e.target.value }))),
     h('td', typed('line-remarks', n.remarks, (e) => handlers.line(l, { remarks: e.target.value }))),
     lb.inApp ? blanks(13) : [h('td.muted.small', { colSpan: 13 }, 'Not in app (SO or PO)')]);
-  return [head, ...lb.fabrics.map((row) => fabricRow(l, row, handlers))];
+  return head;
 }
 
 /** One style block: a <tbody> of its lines, their fabric rows and the Total row. */
@@ -77,7 +78,7 @@ export function drawBlock(block, handlers) {
   const total = h('tr.style-total', h('td'), h('td', `${block.styleName} Total`), h('td'),
     h('td', block.styleId ? typed('merchandiser', block.merchandiser, (e) => handlers.merchandiser(block, e.target.value.trim())) : ''),
     h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, block.total[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => num(c, block.total[c])), ...blanks(4));
-  return h('tbody', { 'data-style': blockKey(block) }, block.lines.flatMap((lb) => lineRows(lb, handlers)), total);
+  return h('tbody', { 'data-style': blockKey(block) }, block.lines.map((lb) => lineRow(lb, handlers)), block.fabrics.map((row) => fabricRow(row, handlers)), total);
 }
 
 /** Draws the whole sheet into `box` (a message when there is nothing to show). */

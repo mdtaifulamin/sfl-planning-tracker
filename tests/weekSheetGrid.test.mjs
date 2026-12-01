@@ -19,7 +19,7 @@ test('main grid: title, header, line row, fabric row, style total with merchandi
   assert.deepEqual(grid[1].slice(0, 8), ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty']);
   assert.deepEqual(grid[2].slice(0, 11), [3525, 'PADDY PRO', 'P1', 'AG Sea 10', '50566736', 1000, 40, '', 'T1', '7', 'hold']);
   const f = grid[3];
-  assert.deepEqual([f[0], f[2], f[11], f[12], f[14], f[15], f[16], f[17], f[18], f[19]], [3525, 'P1', 'KG', 'SD PIQUE (001 BLACK)', 1000, 995, 5, 1000, 0, 1000]);
+  assert.deepEqual([f[0], f[2], f[11], f[12], f[14], f[15], f[16], f[17], f[18], f[19]], [3525, '', 'KG', 'SD PIQUE (001 BLACK)', 1000, 995, 5, 1000, 0, 1000]);
   const total = grid[4];
   assert.deepEqual([total[1], total[3], total[5], total[6], total[14], total[16]], ['PADDY PRO Total', 'Mr. Khalil', 1000, 40, 1000, 5]);
 });
@@ -51,3 +51,14 @@ test('a line of an SO not in the app gives a line row only', () => {
   assert.equal(grid.length, 4);   // title, header, line row, total
 });
 function weekSheet0(sheet) { return weekSheetGrid(sheet, '2026-12-07', 'week'); }
+
+test('two countries with one color: both lines listed, ONE cumulative fabric row, then the total', () => {
+  const o = miniOrder({ cutDay: [{ style_id: 's1', color_code: '001', day: '2026-11-20', cut_total: 1500 }] });
+  const st = o.styles[0];
+  st.sap_lines.push({ po_no: 'P1', color_code: '001', color_label: '001-BLACK', qty: 1000, delivery_date: '2026-12-08' });
+  st.fabrics[0].required = 2000;
+  st.pos[0].po_items.push({ id: 'i2', item_no: '00020', country: 'UK', ihod: '2026-12-08', priority: null, po_item_qty: [{ color_code: '001', color_desc: 'Black', size: 'M', qty: 1000, price: 10 }] });
+  const { grid } = weekSheetGrid(make([line(), line({ itemNo: '00020', destination: 'China Sea 20' })], undefined, o), '2026-12-07', 'week');
+  assert.deepEqual(grid.slice(2).map((r) => r[3] || r[12] || r[1]), ['AG Sea 10', 'China Sea 20', 'SD PIQUE (001 BLACK)', 'PADDY PRO Total']);
+  assert.deepEqual([grid[4][14], grid[4][15], grid[4][17], grid[4][18]], [2000, 995, 2000, 1500]);
+});

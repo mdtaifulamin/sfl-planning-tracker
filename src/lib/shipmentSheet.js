@@ -1,6 +1,9 @@
 // shipmentSheet.js — builds one shipment week (or month) as the owner's "24-Nov" sheet from the buyer-plan lines, the saved
-// orders and the values the planner typed. One block per style (SO + style), in it one block per shipment line with its
-// fabric rows (fabrics first, trims after) and a Total per style.
+// orders and the values the planner typed. One block per style (SO + style): its shipment lines (one per country/PO item),
+// then ONE cumulative fabric row per fabric + color for the whole style (fabrics first, trims after), then a Total per style.
+// A fabric row adds up every shipment line of the style in the period (Germany 10 kg + China 15 kg of color 001 = 25 kg); a PO item
+// split in several lines counts once. Each row lists its `parts` (the PO items behind it, with the app's own numbers) so a typed
+// cutting status or a correction can be saved on them.
 // Fabric consumption = Fabric QTY / Colorwise qty x 12 (kg per dozen). Deli. Bal = Fabric QTY - Received. Cut Bal = Colorwise qty - Cut Qty.
 // Totals: Order qty, Scan, Short per line; fabric figures (Fabric QTY, Received, Deli. Bal) of fabric rows only, trims are not added to kg;
 // Colorwise / Cut / Cut Bal once per color. A PO item split in several lines (seq) is counted once in the fabric and cut totals.
@@ -40,6 +43,40 @@ function sheetRow(f) {
     expected: f.expected, cuttingStatus: f.cuttingStatus, corrected: f.corrected };
 }
 
+/** One row per fabric + color for a whole style: the fabric rows of all its lines added up (a PO item split in parts counts once). */
+function cumulativeRows(lines) {
+  const reps = new Map();          // PO|item -> its first line (lowest part)
+  for (const lb of lines) if (!reps.has(`${lb.line.poNo}|${lb.line.itemNo}`)) reps.set(`${lb.line.poNo}|${lb.line.itemNo}`, lb);
+  const rows = new Map();
+  for (const lb of reps.values()) for (const f of lb.fabrics) {
+    const k = `${f.fabricId}|${f.color}`;
+    if (!rows.has(k)) rows.set(k, { ...f, fabricQty: 0, received: 0, colorQty: 0, cutQty: 0, expected: null, cuttingStatus: '', corrected: null, parts: [] });
+    const r = rows.get(k);
+    const app = (field) => (f.corrected?.field === field ? f.corrected.appValue : f[field]) ?? 0;
+    r.parts.push({ poNo: lb.line.poNo, itemNo: lb.line.itemNo, seq: lb.line.seq, fabricId: f.fabricId, counted: true, colorQty: f.colorQty ?? 0, app: { fabricQty: app('fabricQty'), received: app('received'), cutQty: app('cutQty') }, corrected: f.corrected });
+    r.fabricQty += f.fabricQty; r.received += f.received; r.colorQty += f.colorQty ?? 0; r.cutQty += f.cutQty ?? 0;
+    if (f.expected && (!r.expected || f.expected > r.expected)) r.expected = f.expected;
+    if (!r.cuttingStatus && f.cuttingStatus) r.cuttingStatus = f.cuttingStatus;
+  }
+  // the other parts of a split PO item hold no numbers of their own, but a cutting status typed on one of them shows too
+  for (const lb of lines) {
+    if (reps.get(`${lb.line.poNo}|${lb.line.itemNo}`) === lb) continue;
+    for (const f of lb.fabrics) {
+      const r = rows.get(`${f.fabricId}|${f.color}`);
+      if (!r) continue;
+      r.parts.push({ poNo: lb.line.poNo, itemNo: lb.line.itemNo, seq: lb.line.seq, fabricId: f.fabricId, counted: false, app: { fabricQty: 0, received: 0, cutQty: 0 }, corrected: null });
+      if (!r.cuttingStatus && f.cuttingStatus) r.cuttingStatus = f.cuttingStatus;
+    }
+  }
+  return [...rows.values()].map((r) => {
+    const first = r.parts.find((p) => p.corrected);
+    const corrected = first ? { field: first.corrected.field, appValue: r3(r.parts.reduce((t, p) => t + p.app[first.corrected.field], 0)), reason: first.corrected.reason } : null;
+    return { ...r, fabricQty: r3(r.fabricQty), received: r3(r.received), deliBal: r3(r.fabricQty - r.received),
+      consumption: r.isTrim || !r.colorQty ? null : r3((r.fabricQty / r.colorQty) * 12),
+      colorQty: r.isTrim ? null : r3(r.colorQty), cutQty: r.isTrim ? null : r3(r.cutQty), cutBal: r.isTrim ? null : r3(r.colorQty - r.cutQty), corrected };
+  }).sort((a, b) => Number(a.isTrim) - Number(b.isTrim));
+}
+
 /** adds the figures of `rows` to `t`; `seen` holds what an earlier line of the same style already counted */
 function addRows(t, rows, line, seen) {
   for (const r of rows) {
@@ -69,7 +106,7 @@ export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', ba
     const inApp = !!f && (f.cut.has(key) || f.fabric.has(key));
     const rows = inApp ? applyOverrides(f.fabric.get(key) ?? [], notes, line).map(sheetRow).sort((a, b) => Number(a.isTrim) - Number(b.isTrim)) : [];
     const bkey = style ? `${line.soNo}|${style.id}` : `${line.soNo}|${line.styleName}`;
-    if (!blocks.has(bkey)) blocks.set(bkey, { soNo: line.soNo, styleId: style?.id ?? null, styleName: style?.sap_name ?? line.styleName ?? '', merchandiser: style?.merchandiser ?? '', lines: [], total: ZERO(), seen: new Set() });
+    if (!blocks.has(bkey)) blocks.set(bkey, { soNo: line.soNo, styleId: style?.id ?? null, styleName: style?.sap_name ?? line.styleName ?? '', merchandiser: style?.merchandiser ?? '', lines: [], total: ZERO() });
     const b = blocks.get(bkey);
     const note = lineNotes.get(`${key}|${line.seq}`) ?? { poNo: line.poNo, itemNo: line.itemNo, seq: line.seq, scanQty: null, shortQty: null, tr: '', lineNumber: '', remarks: '' };
     const totals = ZERO();
@@ -77,13 +114,45 @@ export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', ba
     addRows(totals, rows, line, new Set());
     b.lines.push({ line, inApp, note, fabrics: rows, totals: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, r3(v)])) });
     Object.assign(b.total, { orderQty: b.total.orderQty + line.orderQty, scanQty: b.total.scanQty + (note.scanQty ?? 0), shortQty: b.total.shortQty + (note.shortQty ?? 0) });
-    addRows(b.total, rows, line, b.seen);
   }
-  const out = [...blocks.values()].sort((a, b) => a.soNo.localeCompare(b.soNo) || a.styleName.localeCompare(b.styleName)).map(({ seen, ...b }) => {
-    b.total = Object.fromEntries(Object.entries(b.total).map(([k, v]) => [k, r3(v)]));
+  const out = [...blocks.values()].sort((a, b) => a.soNo.localeCompare(b.soNo) || a.styleName.localeCompare(b.styleName)).map((b) => {
+    b.fabrics = cumulativeRows(b.lines);
+    const t = b.total;
+    const colors = new Set();
+    for (const r of b.fabrics) {
+      if (r.isTrim) continue;
+      t.fabricQty += r.fabricQty; t.received += r.received; t.deliBal += r.deliBal;
+      if (!colors.has(r.color)) { colors.add(r.color); t.colorQty += r.colorQty; t.cutQty += r.cutQty; t.cutBal += r.cutBal; }
+    }
+    b.total = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, r3(v)]));
     return b;
   });
   const totals = ZERO();
   for (const b of out) addTo(totals, b.total);
   return { blocks: out, totals };
+}
+
+/**
+ * The note saves needed to correct a cumulative fabric row. The typed number is shared between the PO items behind the row in
+ * proportion to their need (Fabric QTY and Received: the item's Fabric QTY; Cut Qty: its color qty; the last item takes the rounding
+ * remainder), so the risk rules (per PO item) and the cumulative row agree. Earlier corrections behind the row are cleared first.
+ * `c` null = clear the correction.
+ * @param {object} row a block.fabrics row @param {{field:string,value:number,reason:string}|null} c
+ * @returns {{poNo:string,itemNo:string,seq:number,fabricId:string,values:object}[]} in the order they must be saved
+ */
+export function correctionWrites(row, c) {
+  const counted = row.parts.filter((p) => p.counted);
+  const at = (p, values) => ({ poNo: p.poNo, itemNo: p.itemNo, seq: p.seq, fabricId: p.fabricId, values });
+  const writes = counted.filter((p) => p.corrected).map((p) => at(p, { overrideField: null }));
+  if (c) {
+    const weight = (p) => (c.field === 'cutQty' ? p.colorQty : p.app.fabricQty);
+    const total = counted.reduce((t, p) => t + weight(p), 0);
+    let left = c.value;
+    counted.forEach((p, i) => {
+      const value = i === counted.length - 1 ? r3(left) : r3((c.value * (total ? weight(p) / total : 1 / counted.length)));
+      left -= value;
+      if (value !== p.app[c.field]) writes.push(at(p, { overrideField: c.field, overrideValue: value, reason: c.reason }));
+    });
+  }
+  return writes;
 }

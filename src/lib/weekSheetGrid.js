@@ -25,10 +25,10 @@ export function weekSheetGrid(sheet, period, mode = 'week') {
     for (const lb of b.lines) {
       const l = lb.line, n = lb.note;
       grid.push([soShort(l.soNo), b.styleName, l.poNo, l.destination, blank(l.styleNo), l.orderQty, blank(n.scanQty), blank(n.shortQty), n.tr, n.lineNumber, n.remarks, ...Array(12).fill('')]);
-      for (const f of lb.fabrics) {
-        grid.push([soShort(l.soNo), b.styleName, l.poNo, '', '', '', '', '', '', '', '', f.unit, f.description || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal,
-          blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType]);
-      }
+    }
+    for (const f of b.fabrics) {   // cumulative per fabric + color for the whole style
+      grid.push([soShort(b.soNo), b.styleName, '', '', '', '', '', '', '', '', '', f.unit, f.description || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal,
+        blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType]);
     }
     const t = b.total;
     grid.push(['', `${b.styleName} Total`, '', b.merchandiser, '', t.orderQty, t.scanQty, t.shortQty, '', '', '', '', '', '', t.fabricQty, t.received, t.deliBal, t.colorQty, t.cutQty, t.cutBal, '', '', '']);
@@ -42,14 +42,10 @@ export function pendingFabricGrid(sheet, period, mode, buyer) {
     : (() => { const { y, m, d } = parts(period); return `Shipment: ${d}-${MON[m]}'${String(y).slice(2)}, Buyer: ${buyer}`; })();
   const sums = new Map();
   for (const b of sheet.blocks) {
-    const seen = new Set();   // a PO item split in several lines is counted once
-    for (const lb of b.lines) for (const f of lb.fabrics) {
+    for (const f of b.fabrics) {   // already cumulative per fabric + color
       if (f.isTrim || f.deliBal <= OPEN_LIMIT) continue;
-      const once = `${lb.line.poNo}|${lb.line.itemNo}|${f.fabricId}|${f.color}`;
-      if (seen.has(once)) continue;
-      seen.add(once);
-      const k = `${lb.line.soNo}|${b.styleName}|${f.description || f.material}`;
-      const e = sums.get(k) ?? { so: soShort(lb.line.soNo), style: b.styleName, fabric: f.description || f.material, qty: 0, due: '' };
+      const k = `${b.soNo}|${b.styleName}|${f.description || f.material}`;
+      const e = sums.get(k) ?? { so: soShort(b.soNo), style: b.styleName, fabric: f.description || f.material, qty: 0, due: '' };
       e.qty += f.deliBal;
       if (f.expected && f.expected > e.due) e.due = f.expected;
       sums.set(k, e);

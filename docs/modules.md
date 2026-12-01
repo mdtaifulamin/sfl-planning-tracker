@@ -72,7 +72,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/planRows.js` | Buyer-plan line ⇄ database row, shared by both data stores |
 | `src/lib/shipmentRisk.js` | At-risk rules per shipment line (fabric open, fabric late, cut behind), as of a day |
 | `src/lib/lineFacts.js` | Fabric and cut facts per shipment line (PO + item) as of a day; `applyOverrides` puts the planner's corrections on them |
-| `src/lib/shipmentSheet.js` | Builds one week (or month) as the owner's sheet: styles, lines, fabric rows, Total per style; `periodsOf` lists the weeks that have lines |
+| `src/lib/shipmentSheet.js` | Builds one week (or month) as the owner's sheet: styles, their lines, ONE cumulative fabric row per fabric + color for the whole style (all countries added up), Total per style; `correctionWrites` shares a typed correction between the PO items behind a row; `periodsOf` lists the weeks that have lines |
 | `src/lib/weekSheetGrid.js` | Rows for the Excel download: main sheet in the owner's layout (named by the Monday) and the pending-fabric sheet |
 | `src/browser/pages/weekSheet.js` | Draws that sheet: typed boxes (scan, short, TR, line no, remarks, cutting status, merchandiser) and the Correct form |
 | `src/browser/pages/shipments.js` | Shipments screen: upload, week picker, At risk and Moved by buyer for that week, the week sheet, as-of date |

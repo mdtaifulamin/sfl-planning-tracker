@@ -9,7 +9,7 @@ import { h, fmt, showError, clear } from '../ui.js';
 import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
-import { buildWeekSheet, periodsOf } from '../../lib/shipmentSheet.js';
+import { buildWeekSheet, periodsOf, correctionWrites } from '../../lib/shipmentSheet.js';
 import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
 import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
 import { drawSheet, replaceBlock, patchTotals, blockKey } from './weekSheet.js';
@@ -124,18 +124,21 @@ export async function render(el) {
   };
   const handlers = {
     line: guard(async (line, values) => { await db.saveLineNote(line.poNo, line.itemNo, line.seq, values); mergeLineNote(line, values); patchTotals(sheetBox, (state.sheet = sheetNow())); }),
-    fabric: guard(async (line, fabricId, values) => { await db.saveFabricNote(line.poNo, line.itemNo, line.seq, fabricId, values); state.notes = await db.getShipmentNotes(); }),
+    // a fabric row is cumulative: its typed cutting status is kept on every PO item behind it
+    fabric: guard(async (row, values) => { for (const p of row.parts) await db.saveFabricNote(p.poNo, p.itemNo, p.seq, p.fabricId, values); state.notes = await db.getShipmentNotes(); }),
     merchandiser: guard(async (block, name) => {
       await db.setMerchandiser(block.styleId, name);
       const style = state.orders.get(block.soNo)?.styles.find((x) => x.id === block.styleId);
       if (style) style.merchandiser = name || null;
     }),
-    correct: async (line, row, c) => {
-      const values = c ? { overrideField: c.field, overrideValue: c.value, reason: c.reason } : { overrideField: null };
-      await db.saveFabricNote(line.poNo, line.itemNo, line.seq, row.fabricId, values);
+    // the number typed on a cumulative row is stored on its first PO item: that item's correction = typed number minus the app's numbers of the others,
+    // so the risk rules (per PO item) and the cumulative row always agree. Any earlier correction behind the row is cleared first.
+    correct: async (row, c) => {
+      for (const w of correctionWrites(row, c)) await db.saveFabricNote(w.poNo, w.itemNo, w.seq, w.fabricId, w.values);
       state.notes = await db.getShipmentNotes();
       state.sheet = sheetNow();
-      const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === line.poNo && lb.line.itemNo === line.itemNo && lb.line.seq === line.seq));
+      const first = row.parts[0];
+      const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === first.poNo && lb.line.itemNo === first.itemNo));
       if (block) replaceBlock(sheetBox, block, handlers);
       patchTotals(sheetBox, state.sheet);
       drawRisk();
