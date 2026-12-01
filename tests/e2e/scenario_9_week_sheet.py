@@ -23,6 +23,7 @@ def check_week_sheet_empty_shows_upload_hint(page, base, fx):
     page.goto(base); from common import sign_in; sign_in(page, base)
     page.goto(base + '#/shipments'); page.wait_for_selector('#sheet')
     assert 'Upload the buyer' in page.inner_text('#sheet')
+    assert page.is_disabled('#download-week')
     assert page.inner_text('.error').strip() == ''
 
 def check_week_sheet_typed_boxes_corrections_and_totals(page, base, fx):
@@ -84,6 +85,18 @@ def check_week_sheet_typed_boxes_corrections_and_totals(page, base, fx):
     page.wait_for_timeout(300)
     page.reload(); _open_week(page, base, '2026-12-28')
     assert page.input_value('#sheet tr.style-total input.merchandiser >> nth=0') == 'Mr. Khalil'
+
+    # download the week as Excel: main sheet named by the Monday, plus the pending-fabric sheet
+    from openpyxl import load_workbook
+    with page.expect_download() as dl:
+        page.click('#download-week')
+    path = os.path.join(tempfile.mkdtemp(), dl.value.suggested_filename); dl.value.save_as(path)
+    assert dl.value.suggested_filename == 'Shipment_2026-12-28.xlsx', dl.value.suggested_filename
+    wb = load_workbook(path)
+    assert wb.sheetnames[0] == '28-Dec' and 'Fabrics' in wb.sheetnames, wb.sheetnames
+    cells = [str(c) for row in wb['28-Dec'].iter_rows(values_only=True) for c in row if c is not None]
+    assert 'Shipment Schedule' in cells and '4901977291' in cells and 'Mr. Khalil' in cells and 'Cutting ok' in cells, cells[:30]
+    assert str(wb['Fabrics']['A1'].value).startswith("Shipment: 28-Dec'26, Buyer: ")
 
     # next week with lines (SO-3398 is not in the app: greyed, no fabric rows)
     page.click('#period-next')

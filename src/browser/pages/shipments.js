@@ -3,14 +3,15 @@
 // Weeks are named by their Monday (Mon–Thu in that week, Fri–Sun in the Monday before). "As of" shows fabric and cutting
 // as they stood on a past day. Lines of SOs or POs that are not in the app are shown greyed. Typed values (scan qty, TR,
 // cutting status, corrections, merchandiser) are saved as they are typed; a correction changes the balances, totals and risk.
-// Depends on: db.js, ui.js, files, weekSheet, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
+// Depends on: db.js, ui.js, files, weekSheet, lib/weekSheetGrid, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
 import { db } from '../db.js';
 import { h, fmt, showError, clear } from '../ui.js';
-import { readWorkbook } from '../files.js';
+import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
 import { buildWeekSheet, periodsOf } from '../../lib/shipmentSheet.js';
 import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
+import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
 import { drawSheet, replaceBlock, patchTotals, blockKey } from './weekSheet.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -26,6 +27,7 @@ export async function render(el) {
   const movedBox = h('div', { id: 'moved-list' });
   const titleBox = h('h2', { id: 'sheet-title' });
   const sheetBox = h('div', { id: 'sheet' });
+  const downloadBtn = h('button', { id: 'download-week', type: 'button', disabled: true, onclick: download }, 'Download this week (Excel)');
   let notesMissing = false;
   const notice = h('p.error', { id: 'notes-missing' });
   const periodSel = h('select', { id: 'period', onchange: (e) => { state.period = e.target.value; draw(); } });
@@ -140,8 +142,16 @@ export async function render(el) {
     },
   };
 
+  const buyerName = () => { const n = [...state.orders.values()].find((o) => o.buyer?.name)?.buyer.name ?? 'Hugo Boss'; return n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()); };
+  function download() {
+    const sheet = sheetNow();
+    const main = weekSheetGrid(sheet, state.period, state.mode), pending = pendingFabricGrid(sheet, state.period, state.mode, buyerName());
+    downloadBlob(`Shipment_${state.period}.xlsx`, workbookBlob({ [main.name]: main.grid, [pending.name]: pending.grid }));
+  }
+
   function drawSheetBox() {
     state.sheet = sheetNow();
+    downloadBtn.disabled = !state.sheet.blocks.length;
     const lines = state.sheet.blocks.flatMap((b) => b.lines);
     const atRisk = rowsNow().filter((r) => r.risk.atRisk).length;
     clear(titleBox).append(state.period ? periodName(state.period) : 'Shipments', state.period ? h('span.muted.small', `  ${lines.length} lines · ${fmt.qty(state.sheet.totals.orderQty)} pcs`) : '', atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : '');
@@ -160,7 +170,7 @@ export async function render(el) {
   const select = (id, opts, key) => h('select', { id, onchange: (e) => { state[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: state[key] === v }, t)));
   el.append(h('h1', 'Shipments'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'),
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn,
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
