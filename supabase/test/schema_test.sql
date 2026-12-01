@@ -23,6 +23,27 @@ do $$ begin
     raise exception 'old value not logged'; end if;
 end $$;
 
+
+-- Shipments (step 1): item type defaults to Polo; planners can write plan lines/uploads/changes but not delete them
+do $$ begin
+  if (select item_type from styles limit 1) <> 'Polo' then raise exception 'item_type default should be Polo'; end if;
+end $$;
+update fabrics set expected_delivery = '2026-11-25' where material = 'M1';
+insert into shipment_uploads (file_name, line_count) values ('plan.xls', 1);
+insert into shipment_plan_lines (po_no, item_no, seq, so_no, order_qty, proposed_ihod, last_upload_id)
+  select 'P1', '00010', 1, '30003525', 100, '2026-12-08', id from shipment_uploads;
+update shipment_plan_lines set removed_at = now() where po_no = 'P1';
+insert into shipment_changes (upload_id, po_no, item_no, seq, field, old_value, new_value)
+  select id, 'P1', '00010', 1, 'proposedIhod', '2026-12-08', '2027-01-04' from shipment_uploads;
+do $$ begin
+  if (select expected_delivery from fabrics where material = 'M1') <> date '2026-11-25' then raise exception 'expected_delivery not saved'; end if;
+  begin
+    delete from shipment_plan_lines;
+    if (select count(*) from shipment_plan_lines) = 0 then raise exception 'planner deleted plan lines'; end if;
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
 insert into sap_lines (style_id, sap_item, qty, po_no) select id, '1', 186, 'P1' from styles;
 insert into sap_lines (style_id, sap_item, qty, po_no) select id, '2', 121, 'P2' from styles;
 -- PO P1 has a saved PDF with 300 pcs: the PDF counts for P1, SAP still counts for P2
@@ -94,6 +115,11 @@ insert into archive_log (so_no, buyer, styles, total_qty, file_name) values ('30
 update archive_log set restored_at = now() where so_no = '30003525';
 do $$ begin
   if (select archived_by from archive_log) <> '00000000-0000-0000-0000-00000000000a' then raise exception 'archived_by not stamped'; end if;
+end $$;
+-- shipments: admin may delete plan lines
+delete from shipment_plan_lines;
+do $$ begin
+  if (select count(*) from shipment_plan_lines) <> 0 then raise exception 'admin could not delete plan lines'; end if;
 end $$;
 update sales_orders set ready_manual = true where so_no = '30003525';
 delete from sales_orders where so_no = '30003525';
