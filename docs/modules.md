@@ -76,3 +76,14 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/weekSheetGrid.js` | Rows for the Excel download: main sheet in the owner's layout (named by the Monday) and the pending-fabric sheet |
 | `src/browser/pages/weekSheet.js` | Draws that sheet (lines down the left, cumulative fabric down the right of the same rows): typed boxes (scan, short, TR, line no, remarks, cutting status, merchandiser) and the Correct form |
 | `src/browser/pages/shipments.js` | Shipments screen: upload, week picker, At risk and Moved by buyer for that week, the week sheet, as-of date |
+| `src/lib/shippedFile.js` | Reads the shipped-quantity Excel file: finds the heading row, guesses which column is date / PO / SO / style / shipped / excess / short from common spellings, remembers nothing itself (signature of the headings), parses rows |
+| `src/lib/shippedMatch.js` | Ties file rows to styles: by PO, then SO + similar style name, then an assigned style name (alias), then an exact style name |
+| `src/lib/shippedGrid.js` | The day-by-day month view of the shipped file (style rows, PO rows under them, unmatched last) and its Excel rows |
+| `src/lib/forecast.js` | The forecast numbers per style: order qty (+ excess), shipped, short, balance, price/pcs, fabric, past due, month and day buckets, flags, corrections |
+| `src/lib/forecastGrid.js` | The forecast table (frozen columns, month blocks with optional days, extra columns, total row) for the screen and the Excel download |
+| `src/lib/formula.js` | The small formula engine of the planner's own columns (`=[Balance]*[Price/pcs]`, SUM IF MIN MAX ROUND ABS AVERAGE) |
+| `src/lib/gridNav.js` | Excel-like keyboard movement and block copy for the grid (pure functions) |
+| `src/browser/allOrders.js` | Reads every active order in full (Forecast and Shipped file tabs) |
+| `src/browser/pages/gridView.js` | The Excel-like grid: sticky header, frozen columns, total row, keys, block select, Ctrl+C, in-place editing of typed columns |
+| `src/browser/pages/shipped.js` | Shipped file tab: upload, column mapping (remembered), matching check, assign style names, save (replaces the file's dates), day-by-day month view, Excel download |
+| `src/browser/pages/forecast.js` | Forecast tab: range, grid, flags and corrections, shared extra columns, Excel download |

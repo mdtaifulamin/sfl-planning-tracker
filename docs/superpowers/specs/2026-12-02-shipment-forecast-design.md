@@ -1,6 +1,6 @@
 # Shipment Forecast tab — design (2 Dec 2026)
 
-Status: waiting for owner approval. Nothing built yet. Builds on the week sheet (`2026-12-02-shipment-week-sheet-design.md`)
+Status: BUILT (4 Dec 2026), owner approved approach A (in-app Excel-like grid) and asked for it to be built unattended. Calls made while the owner slept: first two columns (SO, Style) stay frozen; a month on the Forecast is the month of the shipment Monday (same rule as Shipments) while the Shipped file tab's day grid uses calendar days; Shipped column includes excess; extra Short and Unit columns; Past due and Later/no-date columns; late flag after 14 days. Builds on the week sheet (`2026-12-02-shipment-week-sheet-design.md`)
 and the existing Fabric/Shipment numbers (`views.js`, `fabricCalc.js`, `shipLines.js`, `lineFacts.js`).
 
 ## Intent

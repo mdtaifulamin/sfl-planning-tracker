@@ -9,7 +9,7 @@ const nf = (d) => new Intl.NumberFormat('en-US', { maximumFractionDigits: d });
 const F0 = nf(0), F1 = nf(1), F2 = nf(2);
 export const normName = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const monthTitle = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-const dayLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+const dayLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const shortSo = (so) => (/^3000\d{4}$/.test(so) ? so.slice(4) : so);
 
 const BASE = [

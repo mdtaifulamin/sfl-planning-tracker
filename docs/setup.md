@@ -88,6 +88,9 @@ their monthly credits.)
 - **Shipments week sheet:** same way with `supabase/updates/2026-12-03-shipment-sheet.sql` (also `dist/shipment-sheet-database-update.sql`).
   Run it **after** the Shipments script. Safe to run more than once. Then upload the new site zip. Until it is run, the values you
   type on the week sheet (scan qty, TR, cutting status, corrections, merchandiser) cannot save and the Shipments screen shows an error.
+- **Forecast + Shipped file tabs:** same way with `supabase/updates/2026-12-04-forecast.sql` (also `dist/forecast-database-update.sql`).
+  Run it **after** the Shipments week sheet script. Safe to run more than once. Then upload the new site zip. Until it is run, the Shipped file
+  tab cannot save and the Forecast tab shows Shipped as 0 (it says so at the top); extra columns cannot be added.
 
 ## Everyday notes
 
