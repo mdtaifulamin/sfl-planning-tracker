@@ -59,7 +59,7 @@ export async function render(el) {
   const title = (k) => (k === 'none' ? 'No date' : state.mode === 'month' ? monthName(k) : `Shipment: ${fmt.date(k)}`);
   const lineCells = (r) => [h('td', r.l.poNo), h('td', r.l.itemNo), h('td', r.l.destination), h('td', r.l.styleName), h('td.num', fmt.qty(r.l.orderQty)),
     h('td', fmt.date(r.l.proposedIhod)), h('td', fmt.date(r.l.actualIhod)), h('td', fmt.date(r.l.exfactoryDate)), h('td', r.l.trShoNo), h('td.small', r.l.buyerRemarks)];
-  const riskPill = (r) => (!r.risk.inApp ? h('span.muted.small', 'SO not in app')
+  const riskPill = (r) => (!r.risk.inApp ? h('span.muted.small', 'Not in app (SO or PO)')
     : r.risk.atRisk ? h('span.pill.warn', { title: r.risk.details.join('\n') }, 'At risk') : h('span.pill.ok', 'OK'));
   const HEAD = ['PO', 'Item', 'Destination', 'Style', 'Qty', 'Proposed IHOD', 'Actual IHOD', 'Ex-factory', 'TR & SHO', 'Buyer remarks', 'Status'];
   const table = (rows, extra) => h('div.table-wrap', h('table', h('thead', h('tr', [...HEAD, extra ? 'Why' : ''].map((t) => h('th', t)))),
@@ -98,7 +98,7 @@ export async function render(el) {
   const input = h('input', { type: 'file', id: 'plan-file', accept: '.xls,.xlsx', onchange: () => input.files[0] && onFile(input.files[0]) });
   const select = (id, opts, key) => h('select', { id, onchange: (e) => { state[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: state[key] === v }, t)));
   el.append(h('h1', 'Shipments'),
-    h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs that are not in the app are kept but greyed.'), input, result, err),
+    h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
     h('div.card.row', h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),

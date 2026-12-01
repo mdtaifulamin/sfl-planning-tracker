@@ -80,3 +80,9 @@ test('received fabric covers the earliest shipment first', () => {
   assert.equal(early.flags.fabricOpen, true);       // 400 of 1,000 kg covered
   assert.match(lateLine.details.join(' '), /1000|1,000/); // nothing left for the later item: 1,000 kg open
 });
+
+test('PO that is not in the app (even though its SO is) is not shown as OK', () => {
+  const r = shipmentRisk(line({ poNo: 'P-UNKNOWN' }), order({ cutDay: cut(1000) }), null, '2026-11-25');
+  assert.equal(r.inApp, false);
+  assert.equal(r.atRisk, false);
+});

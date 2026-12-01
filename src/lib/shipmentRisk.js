@@ -86,7 +86,8 @@ export function shipmentRisk(line, order, asOf, today) {
   const ihod = weekBasisDate(line, 'proposed');
   const flags = { fabricOpen: false, fabricLate: false, cutBehind: false };
   if (!order) return { inApp: false, atRisk: false, flags, deadline: ihod ? addDays(ihod, -10) : null, details: [] };
-  const e = indexFor(order, asOf).get(`${line.poNo}|${line.itemNo}`) ?? indexFor(order, asOf).get(`${line.poNo}|`) ?? { fabrics: [], qty: 0, cut: 0, cutPct: 4, itemType: 'Polo' };
+  const e = indexFor(order, asOf).get(`${line.poNo}|${line.itemNo}`) ?? indexFor(order, asOf).get(`${line.poNo}|`);
+  if (!e) return { inApp: false, atRisk: false, flags, deadline: ihod ? addDays(ihod, -10) : null, details: [] };   // the SO is in the app but this PO is not
   const deadline = ihod ? addDays(ihod, -leadDaysFor(e.itemType)) : null;
   const details = [];
   for (const f of e.fabrics.filter((x) => x.balance > OPEN_LIMIT)) {
