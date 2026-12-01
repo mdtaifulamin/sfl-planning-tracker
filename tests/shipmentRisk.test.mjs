@@ -70,3 +70,32 @@ test('PO that is not in the app (even though its SO is) is not shown as OK', () 
   assert.equal(r.inApp, false);
   assert.equal(r.atRisk, false);
 });
+
+// ───────── corrections typed by the planner ─────────
+const fix = (o) => ({ fabrics: [{ poNo: 'P1', itemNo: '00010', seq: 1, fabricId: 'F1', cuttingStatus: '', overrideField: null, overrideValue: null, reason: 'r', ...o }] });
+
+test('correction: received set to what is really there closes the open balance', () => {
+  const o = order({ cutDay: cut(1000) });
+  assert.equal(shipmentRisk(line(), o, '2026-11-25', '2026-11-25').flags.fabricOpen, true);
+  assert.equal(shipmentRisk(line(), o, '2026-11-25', '2026-11-25', fix({ overrideField: 'received', overrideValue: 1000 })).flags.fabricOpen, false);
+});
+
+test('correction: a Fabric QTY of 1,200 opens a balance on a fully received fabric (a correction of 0 also counts)', () => {
+  const o = order({ cutDay: cut(1000), received: [{ qty: 1000, posting_date: '2026-11-20' }] });
+  assert.equal(shipmentRisk(line(), o, '2026-11-25', '2026-11-25').flags.fabricOpen, false);
+  const r = shipmentRisk(line(), o, '2026-11-25', '2026-11-25', fix({ overrideField: 'fabricQty', overrideValue: 1200 }));
+  assert.equal(r.flags.fabricOpen, true);
+  assert.match(r.details.join(' '), /200/);
+  assert.equal(shipmentRisk(line(), o, '2026-11-25', '2026-11-25', fix({ overrideField: 'received', overrideValue: 0 })).flags.fabricOpen, true);
+});
+
+test('correction: a Cut Qty of 1,000 clears "cut behind"', () => {
+  const o = order({ cutDay: cut(800), received: [{ qty: 1000, posting_date: '2026-11-01' }] });
+  assert.equal(shipmentRisk(line(), o, '2026-11-30', '2026-11-30').flags.cutBehind, true);
+  assert.equal(shipmentRisk(line(), o, '2026-11-30', '2026-11-30', fix({ overrideField: 'cutQty', overrideValue: 1000 })).flags.cutBehind, false);
+});
+
+test('correction of another shipment part (seq 2) does not change this line', () => {
+  const o = order({ cutDay: cut(1000) });
+  assert.equal(shipmentRisk(line(), o, '2026-11-25', '2026-11-25', fix({ seq: 2, overrideField: 'received', overrideValue: 1000 })).flags.fabricOpen, true);
+});
