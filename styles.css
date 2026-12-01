@@ -77,3 +77,23 @@ td.cov-ok { background: var(--ok-bg); } td.cov-part { background: var(--warn-bg)
 .bar { background: #e5e9ef; border-radius: 6px; height: 14px; overflow: hidden; }
 .bar .fill { height: 100%; } .bar .fill.ok { background: #3a9d5d; } .bar .fill.warn { background: #e0a030; } .bar .fill.bad { background: #c0392b; }
 button.danger { background: #c0392b; color: #fff; } button.danger:disabled { background: #d9a7a0; }
+
+/* Shipments screen */
+.not-in-app { opacity: .5; }
+section.week { margin: 1rem 0; }
+section.week h3 { margin: .5rem 0; }
+select.item-type { margin-left: .5rem; font-size: .85em; }
+
+/* Shipments week sheet */
+table.sheet { font-size: 12px; border-collapse: collapse; }
+table.sheet th, table.sheet td { padding: 2px 6px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+table.sheet tr.line-row td { background: #f6f8fb; font-weight: 600; border-top: 2px solid var(--line); }
+table.sheet tr.style-total td, table.sheet tfoot td { background: #eef1f5; font-weight: 700; }
+table.sheet input { font-size: 12px; padding: 1px 4px; box-sizing: border-box; }
+table.sheet input.scan, table.sheet input.short { width: 70px; }
+table.sheet input.tr, table.sheet input.line-no { width: 70px; }
+table.sheet input.line-remarks, table.sheet input.cutting, table.sheet input.merchandiser { width: 130px; }
+table.sheet td.corrected { background: #fff3cd; box-shadow: inset 0 0 0 1px #e0b100; }
+table.sheet .correct-form { white-space: normal; padding: .4rem; background: #fffdf3; }
+table.sheet .correct-form input.corr-value { width: 90px; } table.sheet .correct-form input.corr-reason { width: 220px; }
+button.correct { padding: 0 6px; }

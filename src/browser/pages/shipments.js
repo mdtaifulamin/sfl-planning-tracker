@@ -1,14 +1,17 @@
-// shipments.js — the Shipments screen: upload the buyer's ex-factory plan file, then see what is at risk of missing its
-// Proposed IHOD, what the buyer moved since the previous upload, and every shipment by week (or month).
+// shipments.js — the Shipments screen: upload the buyer's ex-factory plan file, pick ONE shipment week (or month) and see it
+// as the owner's "24-Nov" sheet (pages/weekSheet.js), with what is at risk and what the buyer moved for that week.
 // Weeks are named by their Monday (Mon–Thu in that week, Fri–Sun in the Monday before). "As of" shows fabric and cutting
-// as they stood on a past day. Lines of SOs that are not in the app are shown greyed.
-// Depends on: db.js, ui.js, files, lib/parseBuyerPlan, shipmentRisk, shipmentWeeks. Used by: app.js route #/shipments.
+// as they stood on a past day. Lines of SOs or POs that are not in the app are shown greyed. Typed values (scan qty, TR,
+// cutting status, corrections, merchandiser) are saved as they are typed; a correction changes the balances, totals and risk.
+// Depends on: db.js, ui.js, files, weekSheet, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
 import { db } from '../db.js';
 import { h, fmt, showError, clear } from '../ui.js';
 import { readWorkbook } from '../files.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
+import { buildWeekSheet, periodsOf } from '../../lib/shipmentSheet.js';
 import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
+import { drawSheet, replaceBlock, patchTotals, blockKey } from './weekSheet.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const FIELD_LABEL = { proposedIhod: 'Proposed IHOD', actualIhod: 'Actual IHOD', exfactoryDate: 'Ex-factory date', orderQty: 'Order qty', added: 'New line', removed: 'Removed from buyer file' };
@@ -16,16 +19,19 @@ const showValue = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fmt.date(v) : v === ''
 const monthName = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export async function render(el) {
-  const state = { plan: { upload: null, lines: [] }, changes: [], orders: new Map(), asOf: '', basis: 'proposed', mode: 'week' };
+  const state = { plan: { upload: null, lines: [] }, changes: [], orders: new Map(), notes: { lines: [], fabrics: [] }, asOf: '', basis: 'proposed', mode: 'week', period: '', sheet: null };
   const err = h('div.error');
   const result = h('p.muted', { id: 'plan-result' });
   const riskBox = h('div', { id: 'risk-list' });
   const movedBox = h('div', { id: 'moved-list' });
-  const weeksBox = h('div', { id: 'weeks' });
+  const titleBox = h('h2', { id: 'sheet-title' });
+  const sheetBox = h('div', { id: 'sheet' });
+  const periodSel = h('select', { id: 'period', onchange: (e) => { state.period = e.target.value; draw(); } });
 
   async function load() {
     state.plan = await db.getShipmentPlan();
     state.changes = state.plan.upload ? await db.getShipmentChanges(state.plan.upload.id) : [];
+    state.notes = await db.getShipmentNotes();
     state.orders = new Map();
     for (const so of new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))) {
       const order = await db.getOrder(so);
@@ -50,59 +56,111 @@ export async function render(el) {
     } catch (ex) { showError(err, ex); }
   }
 
-  const rowsNow = () => {
-    const asOf = state.asOf || null;
-    const day = asOf || today();
-    return state.plan.lines.map((l) => ({ l, date: weekBasisDate(l, state.basis), risk: shipmentRisk(l, state.orders.get(l.soNo) ?? null, asOf, day) }));
+  // ───────── period (week or month) ─────────
+  const periodOfLine = (l) => { const d = weekBasisDate(l, state.basis); return !d ? null : state.mode === 'month' ? monthOf(d) : weekOf(d); };
+  const periodOfDate = (iso) => (!iso ? null : state.mode === 'month' ? monthOf(iso) : weekOf(iso));
+  const periodName = (k) => (state.mode === 'month' ? monthName(k) : `Shipment: ${fmt.date(k)}`);
+  function fillPeriods() {
+    const periods = periodsOf(state.plan.lines, state.mode, state.basis);
+    if (!periods.includes(state.period)) {
+      const now = periodOfDate(today());
+      state.period = periods.find((p) => p >= now) ?? periods.at(-1) ?? '';
+    }
+    clear(periodSel).append(...periods.map((p) => h('option', { value: p, selected: p === state.period }, periodName(p))));
+    periodSel.disabled = !periods.length;
+    return periods;
+  }
+  const step = (n) => {
+    const periods = periodsOf(state.plan.lines, state.mode, state.basis);
+    const next = periods[periods.indexOf(state.period) + n];
+    if (next) { state.period = next; draw(); }
   };
-  const groupKey = (r) => (!r.date ? 'none' : state.mode === 'month' ? monthOf(r.date) : weekOf(r.date));
-  const title = (k) => (k === 'none' ? 'No date' : state.mode === 'month' ? monthName(k) : `Shipment: ${fmt.date(k)}`);
+
+  // ───────── risk and moved lists (for the chosen period) ─────────
+  const asOfDay = () => state.asOf || today();
+  const rowsNow = () => state.plan.lines.filter((l) => periodOfLine(l) === state.period)
+    .map((l) => ({ l, date: weekBasisDate(l, state.basis), risk: shipmentRisk(l, state.orders.get(l.soNo) ?? null, state.asOf || null, asOfDay(), state.notes) }));
   const lineCells = (r) => [h('td', r.l.poNo), h('td', r.l.itemNo), h('td', r.l.destination), h('td', r.l.styleName), h('td.num', fmt.qty(r.l.orderQty)),
     h('td', fmt.date(r.l.proposedIhod)), h('td', fmt.date(r.l.actualIhod)), h('td', fmt.date(r.l.exfactoryDate)), h('td', r.l.trShoNo), h('td.small', r.l.buyerRemarks)];
   const riskPill = (r) => (!r.risk.inApp ? h('span.muted.small', 'Not in app (SO or PO)')
     : r.risk.atRisk ? h('span.pill.warn', { title: r.risk.details.join('\n') }, 'At risk') : h('span.pill.ok', 'OK'));
-  const HEAD = ['PO', 'Item', 'Destination', 'Style', 'Qty', 'Proposed IHOD', 'Actual IHOD', 'Ex-factory', 'TR & SHO', 'Buyer remarks', 'Status'];
-  const table = (rows, extra) => h('div.table-wrap', h('table', h('thead', h('tr', [...HEAD, extra ? 'Why' : ''].map((t) => h('th', t)))),
-    h('tbody', rows.map((r) => h(`tr${r.risk.inApp ? '' : '.not-in-app'}`, { 'data-po': r.l.poNo }, lineCells(r), h('td', riskPill(r)), extra ? h('td.small', r.risk.details.join('; ')) : '')))));
+  const HEAD = ['PO', 'Item', 'Destination', 'Style', 'Qty', 'Proposed IHOD', 'Actual IHOD', 'Ex-factory', 'TR & SHO', 'Buyer remarks', 'Status', 'Why'];
+  const riskTable = (rows) => h('div.table-wrap', h('table', h('thead', h('tr', HEAD.map((t) => h('th', t)))),
+    h('tbody', rows.map((r) => h(`tr${r.risk.inApp ? '' : '.not-in-app'}`, { 'data-po': r.l.poNo }, lineCells(r), h('td', riskPill(r)), h('td.small', r.risk.details.join('; ')))))));
 
-  function draw() {
-    const rows = rowsNow();
-    const dateOf = (r) => r.date ?? '9999';
-    const risky = rows.filter((r) => r.risk.atRisk).sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
-    clear(riskBox).append(h('h2', `At risk (${risky.length})`),
-      risky.length ? table(risky, true) : h('p.muted', state.plan.upload ? 'Nothing at risk for the SOs in the app.' : 'Upload the buyer file to start.'));
+  function drawRisk() {
+    const risky = rowsNow().filter((r) => r.risk.atRisk).sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
+    clear(riskBox).append(h('h2', `At risk in this ${state.mode} (${risky.length})`),
+      risky.length ? riskTable(risky) : h('p.muted', state.plan.upload ? 'Nothing at risk for the SOs in the app.' : 'Upload the buyer file to start.'));
+  }
 
+  function drawMoved() {
     const key = (c) => `${c.poNo}|${c.itemNo}|${c.seq}`;
     const lineOf = new Map(state.plan.lines.map((l) => [key(l), l]));
-    const shown = state.changes.slice(0, 300);
-    clear(movedBox).append(h('h2', `Moved by buyer since the previous upload (${state.changes.length})`),
-      state.changes.length ? h('ul.small', shown.map((c) => h('li', `PO ${c.poNo} item ${c.itemNo}${c.seq > 1 ? ` (part ${c.seq})` : ''} ${lineOf.get(key(c))?.styleName ?? ''}: `,
+    const DATE_FIELDS = new Set(['proposedIhod', 'actualIhod', 'exfactoryDate']);
+    // a change belongs to this period when the line is in it now, or the moved date was in it before or after; removed lines are always listed
+    const mine = state.changes.filter((c) => c.field === 'removed' || periodOfLine(lineOf.get(key(c)) ?? {}) === state.period
+      || (DATE_FIELDS.has(c.field) && [c.oldValue, c.newValue].some((v) => periodOfDate(v) === state.period)));
+    const shown = mine.slice(0, 300);
+    clear(movedBox).append(h('h2', `Moved by buyer since the previous upload (${mine.length})`),
+      mine.length ? h('ul.small', shown.map((c) => h('li', `PO ${c.poNo} item ${c.itemNo}${c.seq > 1 ? ` (part ${c.seq})` : ''} ${lineOf.get(key(c))?.styleName ?? ''}: `,
         c.field === 'added' || c.field === 'removed' ? FIELD_LABEL[c.field] : `${FIELD_LABEL[c.field]} ${showValue(c.oldValue)} → ${showValue(c.newValue)}`)),
-        state.changes.length > shown.length ? h('li', `… and ${state.changes.length - shown.length} more`) : '')
-        : h('p.muted', state.plan.upload ? 'No changes (or this is the first upload, so there is nothing to compare).' : ''));
+        mine.length > shown.length ? h('li', `… and ${mine.length - shown.length} more`) : '')
+        : h('p.muted', state.plan.upload ? 'No changes for this period (or this is the first upload, so there is nothing to compare).' : ''));
+  }
 
-    const groups = new Map();
-    for (const r of rows) { const k = groupKey(r); (groups.get(k) ?? groups.set(k, []).get(k)).push(r); }
-    const keys = [...groups.keys()].sort((a, b) => (a === 'none') - (b === 'none') || a.localeCompare(b));
-    // native append() turns an array into text, so the sections are spread
-    clear(weeksBox).append(h('h2', state.mode === 'month' ? 'Shipments by month' : 'Shipments by week'),
-      ...(keys.length ? keys.map((k) => {
-        const g = groups.get(k).sort((a, b) => dateOf(a).localeCompare(dateOf(b)) || a.l.poNo.localeCompare(b.l.poNo) || a.l.itemNo.localeCompare(b.l.itemNo));
-        const pcs = g.reduce((t, r) => t + r.l.orderQty, 0);
-        const atRisk = g.filter((r) => r.risk.atRisk).length;
-        return h('section.week', { 'data-group': k, [state.mode === 'month' ? 'data-month' : 'data-week']: k },
-          h('h3', title(k), h('span.muted.small', `  ${g.length} lines · ${fmt.qty(pcs)} pcs`), atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : ''), table(g, false));
-      }) : [h('p.muted', 'No shipment lines yet.')]));
+  // ───────── the sheet ─────────
+  const sheetNow = () => buildWeekSheet({ lines: state.plan.lines, orders: state.orders, notes: state.notes, period: state.period, mode: state.mode, basis: state.basis, asOf: state.asOf || null });
+  const guard = (fn) => async (...a) => { try { showError(err, null); await fn(...a); } catch (ex) { showError(err, ex); } };
+  const mergeLineNote = (line, values) => {
+    let n = state.notes.lines.find((x) => x.poNo === line.poNo && x.itemNo === line.itemNo && x.seq === line.seq);
+    if (!n) state.notes.lines.push(n = { poNo: line.poNo, itemNo: line.itemNo, seq: line.seq, scanQty: null, shortQty: null, tr: '', lineNumber: '', remarks: '' });
+    Object.assign(n, values);
+  };
+  const handlers = {
+    line: guard(async (line, values) => { await db.saveLineNote(line.poNo, line.itemNo, line.seq, values); mergeLineNote(line, values); patchTotals(sheetBox, (state.sheet = sheetNow())); }),
+    fabric: guard(async (line, fabricId, values) => { await db.saveFabricNote(line.poNo, line.itemNo, line.seq, fabricId, values); state.notes = await db.getShipmentNotes(); }),
+    merchandiser: guard(async (block, name) => {
+      await db.setMerchandiser(block.styleId, name);
+      const style = state.orders.get(block.soNo)?.styles.find((x) => x.id === block.styleId);
+      if (style) style.merchandiser = name || null;
+    }),
+    correct: async (line, row, c) => {
+      const values = c ? { overrideField: c.field, overrideValue: c.value, reason: c.reason } : { overrideField: null };
+      await db.saveFabricNote(line.poNo, line.itemNo, line.seq, row.fabricId, values);
+      state.notes = await db.getShipmentNotes();
+      state.sheet = sheetNow();
+      const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === line.poNo && lb.line.itemNo === line.itemNo && lb.line.seq === line.seq));
+      if (block) replaceBlock(sheetBox, block, handlers);
+      patchTotals(sheetBox, state.sheet);
+      drawRisk();
+    },
+  };
+
+  function drawSheetBox() {
+    state.sheet = sheetNow();
+    const lines = state.sheet.blocks.flatMap((b) => b.lines);
+    const atRisk = rowsNow().filter((r) => r.risk.atRisk).length;
+    clear(titleBox).append(state.period ? periodName(state.period) : 'Shipments', state.period ? h('span.muted.small', `  ${lines.length} lines · ${fmt.qty(state.sheet.totals.orderQty)} pcs`) : '', atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : '');
+    drawSheet(sheetBox, state.sheet, handlers, 'No shipment lines yet. Upload the buyer file to start.');
+  }
+
+  function draw() {
+    fillPeriods();
+    drawRisk();
+    drawMoved();
+    drawSheetBox();
   }
 
   const input = h('input', { type: 'file', id: 'plan-file', accept: '.xls,.xlsx', onchange: () => input.files[0] && onFile(input.files[0]) });
   const select = (id, opts, key) => h('select', { id, onchange: (e) => { state[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: state[key] === v }, t)));
   el.append(h('h1', 'Shipments'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'),
+      h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
-    riskBox, movedBox, weeksBox);
+    riskBox, movedBox, titleBox, sheetBox);
   try { await load(); } catch (ex) { showError(err, ex); }
   draw();
 }

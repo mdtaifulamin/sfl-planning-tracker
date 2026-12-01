@@ -85,6 +85,9 @@ their monthly credits.)
 - **Shipments screen:** same way with `supabase/updates/2026-12-02-shipments.sql` (also `dist/shipments-database-update.sql`).
   Run it **after** the Phase 3 script. Safe to run more than once. Then upload the new site zip. Until it is run, the Shipments
   screen and the Item type / Expected delivery boxes on the Fabric screen cannot save.
+- **Shipments week sheet:** same way with `supabase/updates/2026-12-03-shipment-sheet.sql` (also `dist/shipment-sheet-database-update.sql`).
+  Run it **after** the Shipments script. Safe to run more than once. Then upload the new site zip. Until it is run, the values you
+  type on the week sheet (scan qty, TR, cutting status, corrections, merchandiser) cannot save and the Shipments screen shows an error.
 
 ## Everyday notes
 

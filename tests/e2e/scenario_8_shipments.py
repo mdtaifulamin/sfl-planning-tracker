@@ -30,15 +30,17 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
 
     page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
     page.set_input_files('#plan-file', _plan_file(datetime.datetime(2026, 12, 29)))
-    page.wait_for_selector('#weeks section[data-week="2026-12-28"]')          # Tue 29 Dec -> Monday 28 Dec
-    assert '4901977291' in page.inner_text('#weeks section[data-week="2026-12-28"]')
-    assert page.locator('#weeks tr.not-in-app').count() == 1                  # SO-3398 is not in the app
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')     # Tue 29 Dec -> Monday 28 Dec
+    page.select_option('#period', '2026-12-28')
+    assert '4901977291' in page.inner_text('#sheet')
+    assert page.locator('#sheet tr.not-in-app').count() == 1                  # SO-3398 is not in the app
     assert '4901977291' in page.inner_text('#risk-list')                      # no fabric received yet
     assert '4901938851' not in page.inner_text('#risk-list')
     assert 'Saved 2 lines' in page.inner_text('#plan-result')
 
     page.set_input_files('#plan-file', _plan_file(datetime.datetime(2027, 1, 4)))
-    page.wait_for_selector('#weeks section[data-week="2027-01-04"]')           # moved to a later week
+    page.wait_for_selector('#period option[value="2027-01-04"]', state='attached')     # moved to a later week
+    page.select_option('#period', '2027-01-04')
     moved = page.inner_text('#moved-list')
     assert '4901977291' in moved and 'Proposed IHOD' in moved, moved
 
@@ -47,8 +49,9 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
     assert '4901977291' in page.inner_text('#risk-list')
 
     page.select_option('#view-mode', 'month')
-    page.wait_for_selector('#weeks section[data-month="2026-12"]')
+    page.wait_for_selector('#period option[value="2027-01"]', state='attached')        # month of the shipment Monday (4 Jan 2027)
     page.select_option('#view-mode', 'week')
     page.select_option('#basis', 'actual')                                       # Actual IHOD is still 29 Dec for both lines
-    page.wait_for_selector('#weeks section[data-week="2026-12-28"]')
-    assert '4901977291' in page.inner_text('#weeks section[data-week="2026-12-28"]')
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    page.select_option('#period', '2026-12-28')
+    assert '4901977291' in page.inner_text('#sheet')
