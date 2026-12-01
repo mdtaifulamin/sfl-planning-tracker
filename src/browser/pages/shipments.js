@@ -26,12 +26,15 @@ export async function render(el) {
   const movedBox = h('div', { id: 'moved-list' });
   const titleBox = h('h2', { id: 'sheet-title' });
   const sheetBox = h('div', { id: 'sheet' });
+  let notesMissing = false;
+  const notice = h('p.error', { id: 'notes-missing' });
   const periodSel = h('select', { id: 'period', onchange: (e) => { state.period = e.target.value; draw(); } });
 
   async function load() {
     state.plan = await db.getShipmentPlan();
     state.changes = state.plan.upload ? await db.getShipmentChanges(state.plan.upload.id) : [];
-    state.notes = await db.getShipmentNotes();
+    // typed values live in tables from the shipment-sheet SQL update; without them the page still shows the plan (nothing typed can be saved)
+    try { state.notes = await db.getShipmentNotes(); notesMissing = false; } catch { state.notes = { lines: [], fabrics: [] }; notesMissing = true; }
     state.orders = new Map();
     for (const so of new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))) {
       const order = await db.getOrder(so);
@@ -146,6 +149,7 @@ export async function render(el) {
   }
 
   function draw() {
+    notice.textContent = notesMissing ? 'The typed values (scan qty, TR, cutting status, corrections, merchandiser) cannot be loaded or saved yet: run the shipment sheet SQL update (2026-12-03-shipment-sheet.sql) in Supabase.' : '';
     fillPeriods();
     drawRisk();
     drawMoved();
@@ -160,7 +164,7 @@ export async function render(el) {
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
-    riskBox, movedBox, titleBox, sheetBox);
+    notice, riskBox, movedBox, titleBox, sheetBox);
   try { await load(); } catch (ex) { showError(err, ex); }
   draw();
 }
