@@ -376,3 +376,66 @@ test('typed notes functions need sign-in', async () => {
   for (const f of [() => db.getShipmentNotes(), () => db.saveLineNote('P', '1', 1, {}), () => db.saveFabricNote('P', '1', 1, 'f', {}), () => db.setMerchandiser('s', 'x')])
     await assert.rejects(f(), /sign in/i);
 });
+
+// ───────── shipped file + forecast ─────────
+const srow = (o) => ({ rowNo: 2, shipDate: '2026-12-01', poNo: 'P1', soNo: '30003525', fileStyle: 'Paddy Pro', shipped: 100, excess: 0, short: 0, ...o });
+
+test('shipped rows: a new file replaces every row of the dates it contains and keeps other dates', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  const first = await db.saveShippedFile('a.xlsx', [srow({}), srow({ shipDate: '2026-12-02', shipped: 50 })]);
+  assert.deepEqual([first.added, first.replaced], [2, 0]);
+  const second = await db.saveShippedFile('b.xlsx', [srow({ shipped: 120, excess: 5 }), srow({ poNo: 'P2', shipped: 7 })]);
+  assert.deepEqual([second.added, second.replaced], [2, 1]);
+  const rows = await db.getShippedRows();
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.filter((r) => r.shipDate === '2026-12-01').map((r) => [r.poNo, r.shipped, r.excess]).sort(), [['P1', 120, 5], ['P2', 7, 0]]);
+  assert.equal(rows.find((r) => r.shipDate === '2026-12-02').shipped, 50);
+  const meta = await db.getShippedMeta();
+  assert.equal(meta.uploads.length, 2); assert.equal(meta.uploads[0].fileName, 'b.xlsx');
+});
+
+test('column map, style alias and PO correction are remembered', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveShippedMap('date|po|qty', { date: 0, po: 1, shipped: 2 });
+  await db.saveShippedAlias('gbgoal', 'GOAL BODYMAP');
+  await db.saveForecastCorrection('P1', { shippedQty: 1180, excessQty: null, shortQty: 5, reason: 'return counted twice' });
+  let meta = await db.getShippedMeta();
+  assert.deepEqual(meta.maps['date|po|qty'], { date: 0, po: 1, shipped: 2 });
+  assert.equal(meta.aliases.gbgoal, 'GOAL BODYMAP');
+  assert.deepEqual(meta.corrections.P1, { shippedQty: 1180, excessQty: null, shortQty: 5, reason: 'return counted twice' });
+  await db.saveForecastCorrection('P1', { shippedQty: 1000, excessQty: null, shortQty: null, reason: 'again' });
+  assert.equal((await db.getShippedMeta()).corrections.P1.shippedQty, 1000);
+  await db.clearForecastCorrection('P1');
+  meta = await db.getShippedMeta();
+  assert.deepEqual(meta.corrections, {});
+});
+
+test('shared extra columns: text and formula, cells, rename, delete', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  const text = await db.saveForecastColumn({ name: 'Remark', kind: 'text' });
+  const calc = await db.saveForecastColumn({ name: 'Value left', kind: 'formula', formula: '=[Balance]*[Price/pcs]' });
+  await db.saveForecastCell(text.id, 'PADDY PRO', 'hold');
+  await db.saveForecastCell(text.id, 'PADDY PRO', 'ok now');
+  let r = await db.getForecastColumns();
+  assert.deepEqual(r.columns.map((c) => [c.name, c.kind, c.position]), [['Remark', 'text', 1], ['Value left', 'formula', 2]]);
+  assert.deepEqual(r.cells, [{ columnId: text.id, styleName: 'PADDY PRO', value: 'ok now' }]);
+  await db.saveForecastColumn({ id: calc.id, name: 'Value open', kind: 'formula', formula: '=[Balance]*2' });
+  r = await db.getForecastColumns();
+  assert.deepEqual([r.columns[1].name, r.columns[1].formula], ['Value open', '=[Balance]*2']);
+  await db.saveForecastCell(text.id, 'PADDY PRO', '');
+  assert.deepEqual((await db.getForecastColumns()).cells, []);
+  await db.deleteForecastColumn(text.id);
+  r = await db.getForecastColumns();
+  assert.equal(r.columns.length, 1);
+});
+
+test('shipped and forecast functions need sign-in', async () => {
+  const db = createDemoDb();
+  for (const f of [() => db.getShippedRows(), () => db.saveShippedFile('x', []), () => db.getShippedMeta(), () => db.saveShippedMap('s', {}),
+    () => db.saveShippedAlias('a', 'b'), () => db.saveForecastCorrection('P', {}), () => db.clearForecastCorrection('P'),
+    () => db.getForecastColumns(), () => db.saveForecastColumn({ name: 'x', kind: 'text' }), () => db.deleteForecastColumn('x'), () => db.saveForecastCell('c', 's', 'v')])
+    await assert.rejects(f(), /sign in/i);
+});

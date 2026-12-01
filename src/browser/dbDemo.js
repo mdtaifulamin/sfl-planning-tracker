@@ -7,7 +7,8 @@ import { flagKey } from '../lib/checks.js';
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
-import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty } from '../lib/planRows.js';
+import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
+  shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
 const STORE_KEY = 'planning-tracker-demo';
 
@@ -17,6 +18,7 @@ function emptyData() {
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
     shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [],
+    shipped_uploads: [], shipped_qty: [], shipped_column_maps: {}, shipped_style_aliases: {}, forecast_corrections: {}, forecast_columns: [], forecast_cells: [],
   };
 }
 
@@ -348,6 +350,63 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     },
     async setMerchandiser(styleId, name) { need(); stamp(Object.assign(data.styles.find((x) => x.id === styleId), { merchandiser: name || null })); save(); },
 
+    // ───────── Shipped file + forecast ─────────
+    async saveShippedFile(fileName, rows) {
+      need();
+      data.shipped_uploads ??= []; data.shipped_qty ??= [];
+      const dates = new Set(rows.map((r) => r.shipDate));
+      const before = data.shipped_qty.length;
+      data.shipped_qty = data.shipped_qty.filter((r) => !dates.has(r.ship_date));
+      const replaced = before - data.shipped_qty.length;
+      const sorted = [...dates].sort();
+      const upload = { id: uid(), file_name: fileName, date_from: sorted[0] ?? null, date_to: sorted.at(-1) ?? null, row_count: rows.length, uploaded_by: user.user_id, uploaded_at: new Date().toISOString() };
+      data.shipped_uploads.push(upload);
+      for (const r of rows) data.shipped_qty.push({ id: uid(), ...shippedRowToDb(r, upload.id) });
+      save();
+      return { uploadId: upload.id, added: rows.length, replaced };
+    },
+    async getShippedRows() {
+      need();
+      return (data.shipped_qty ?? []).map(shippedRowFromDb).sort((a, b) => a.shipDate.localeCompare(b.shipDate) || a.poNo.localeCompare(b.poNo));
+    },
+    async getShippedMeta() {
+      need();
+      const uploads = [...(data.shipped_uploads ?? [])].reverse().slice(0, 20).map(uploadFromDb); // newest first (they are stored in upload order)
+      const corrections = Object.fromEntries(Object.entries(data.forecast_corrections ?? {}).map(([po, c]) => [po, correctionFromDb(c)]));
+      return JSON.parse(JSON.stringify({ uploads, maps: data.shipped_column_maps ?? {}, aliases: data.shipped_style_aliases ?? {}, corrections }));
+    },
+    async saveShippedMap(signature, mapping) { need(); (data.shipped_column_maps ??= {})[signature] = { ...mapping }; save(); },
+    async saveShippedAlias(fileStyle, styleName) { need(); (data.shipped_style_aliases ??= {})[fileStyle] = styleName; save(); },
+    async saveForecastCorrection(poNo, values) { need(); (data.forecast_corrections ??= {})[poNo] = correctionToDb(poNo, values); save(); },
+    async clearForecastCorrection(poNo) { need(); delete (data.forecast_corrections ??= {})[poNo]; save(); },
+    async getForecastColumns() {
+      need();
+      const columns = [...(data.forecast_columns ?? [])].sort((a, b) => a.position - b.position).map(columnFromDb);
+      const cells = (data.forecast_cells ?? []).map((c) => ({ columnId: c.column_id, styleName: c.style_name, value: c.value }));
+      return JSON.parse(JSON.stringify({ columns, cells }));
+    },
+    async saveForecastColumn({ id, name, kind, formula = null }) {
+      need();
+      data.forecast_columns ??= [];
+      let col = id ? data.forecast_columns.find((c) => c.id === id) : null;
+      if (col) Object.assign(col, { name, kind, formula });
+      else data.forecast_columns.push(col = { id: uid(), name, kind, formula, position: Math.max(0, ...data.forecast_columns.map((c) => c.position)) + 1 });
+      save();
+      return columnFromDb(col);
+    },
+    async deleteForecastColumn(id) {
+      need();
+      data.forecast_columns = (data.forecast_columns ?? []).filter((c) => c.id !== id);
+      data.forecast_cells = (data.forecast_cells ?? []).filter((c) => c.column_id !== id);
+      save();
+    },
+    async saveForecastCell(columnId, styleName, value) {
+      need();
+      data.forecast_cells ??= [];
+      data.forecast_cells = data.forecast_cells.filter((c) => !(c.column_id === columnId && c.style_name === styleName));
+      if (value !== '' && value !== null && value !== undefined) data.forecast_cells.push({ column_id: columnId, style_name: styleName, value: String(value) });
+      save();
+    },
 
     async deleteOrder(soNo) {
       need();

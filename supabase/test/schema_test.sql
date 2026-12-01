@@ -62,6 +62,27 @@ do $$ begin
   if (select count(*) from shipment_line_notes) <> 0 then raise exception 'planner could not delete a line note'; end if;
 end $$;
 
+-- Forecast: planners upload shipped rows (replace by date), keep column maps and style aliases, correct a PO, and add shared columns
+insert into shipped_uploads (file_name, date_from, date_to, row_count) values ('shipped.xlsx', '2026-12-01', '2026-12-02', 2);
+insert into shipped_qty (upload_id, ship_date, po_no, so_no, file_style, shipped_qty, excess_qty, short_qty)
+  select id, '2026-12-01', 'P1', '30003525', 'Paddy Pro', 1200, 20, 0 from shipped_uploads;
+insert into shipped_column_maps (signature, mapping) values ('date|po|qty', '{"date":0,"po":1,"shipped":2}');
+insert into shipped_style_aliases (file_style, style_name) values ('gbgoal', 'GOAL BODYMAP');
+insert into forecast_corrections (po_no, shipped_qty, reason) values ('P1', 1180, 'file counted a return twice');
+insert into forecast_columns (name, kind, formula, position) values ('Value left', 'formula', '=[Balance]*[Price/pcs]', 1), ('Remark', 'text', null, 2);
+insert into forecast_cells (column_id, style_name, value) select id, 'PADDY PRO', 'hold' from forecast_columns where kind = 'text';
+do $$ begin
+  if (select count(*) from shipped_qty) <> 1 then raise exception 'shipped rows not stored'; end if;
+  if (select mapping->>'shipped' from shipped_column_maps) <> '2' then raise exception 'column map not stored'; end if;
+  if (select count(*) from forecast_cells) <> 1 then raise exception 'forecast cell not stored'; end if;
+end $$;
+delete from shipped_qty;
+delete from forecast_columns;
+do $$ begin
+  if (select count(*) from shipped_qty) <> 0 then raise exception 'planner could not replace shipped rows'; end if;
+  if (select count(*) from forecast_cells) <> 0 then raise exception 'cells did not follow their column'; end if;
+end $$;
+
 insert into sap_lines (style_id, sap_item, qty, po_no) select id, '1', 186, 'P1' from styles;
 insert into sap_lines (style_id, sap_item, qty, po_no) select id, '2', 121, 'P2' from styles;
 -- PO P1 has a saved PDF with 300 pcs: the PDF counts for P1, SAP still counts for P2

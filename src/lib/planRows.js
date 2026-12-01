@@ -60,3 +60,20 @@ export function fabricNoteValuesToRow(v) {
 
 /** true when a fabric note row holds nothing (no cutting status, no correction) and can be deleted */
 export const fabricRowIsEmpty = (r) => !r.cutting_status && !r.override_field;
+
+// ───────── shipped file + forecast ─────────
+/** shipped-file row (camelCase, from parseShippedRows) -> database row */
+export const shippedRowToDb = (r, uploadId) => ({ upload_id: uploadId, ship_date: r.shipDate, po_no: r.poNo || null, so_no: r.soNo || null, file_style: r.fileStyle || null, shipped_qty: r.shipped, excess_qty: r.excess, short_qty: r.short });
+
+/** database row -> shipped-file row */
+export const shippedRowFromDb = (d) => ({ shipDate: String(d.ship_date).slice(0, 10), poNo: d.po_no ?? '', soNo: d.so_no ?? '', fileStyle: d.file_style ?? '', shipped: Number(d.shipped_qty ?? 0), excess: Number(d.excess_qty ?? 0), short: Number(d.short_qty ?? 0) });
+
+/** upload log row -> camelCase */
+export const uploadFromDb = (u) => ({ id: u.id, fileName: u.file_name, dateFrom: u.date_from ?? null, dateTo: u.date_to ?? null, rowCount: u.row_count ?? 0, uploadedAt: u.uploaded_at });
+
+/** correction row -> {shippedQty, excessQty, shortQty, reason}; a null field keeps the file's number */
+export const correctionFromDb = (c) => ({ shippedQty: num(c.shipped_qty), excessQty: num(c.excess_qty), shortQty: num(c.short_qty), reason: c.reason ?? '' });
+export const correctionToDb = (poNo, v) => ({ po_no: poNo, shipped_qty: num(v.shippedQty), excess_qty: num(v.excessQty), short_qty: num(v.shortQty), reason: v.reason ?? '' });
+
+/** extra-column row -> camelCase */
+export const columnFromDb = (c) => ({ id: c.id, name: c.name, kind: c.kind, formula: c.formula ?? null, position: c.position ?? 0 });

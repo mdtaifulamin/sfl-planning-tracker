@@ -14,14 +14,14 @@ const REQUIRED = ['SEASON', 'SO NO', 'PO No', 'Destination', 'Style No', 'Style 
  *   trShoNo:string, buyerRemarks:string, buyerComments:string}} PlanLine */
 
 /** "SO-3525" / "SO 3525" / 3525 -> "30003525"; an already full number is kept. */
-function appSoNo(v) {
+export function appSoNo(v) {
   const digits = text(v).replace(/\D/g, '');
   if (!digits) return '';
   return digits.length <= 4 ? `3000${digits.padStart(4, '0')}` : digits.replace(/^0+/, '');
 }
 
 /** "4901977294.0" or 4901977294 -> "4901977294" */
-const poText = (v) => text(v).replace(/\.0+$/, '');
+export const poText = (v) => text(v).replace(/\.0+$/, '');
 
 /** Last word of Destination as a 5-digit item number, '' when it is not a number. */
 function itemOf(destination) {
