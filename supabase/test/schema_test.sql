@@ -44,6 +44,24 @@ do $$ begin
   end;
 end $$;
 
+-- Shipment sheet (part A): planners type notes per shipment line and per fabric row, can clear a correction (delete), and set a merchandiser name
+insert into shipment_line_notes (po_no, item_no, seq, scan_qty, tr, line_number, remarks) values ('P1', '00010', 1, 40, 'TR1', '12', 'hold');
+update shipment_line_notes set short_qty = 5 where po_no = 'P1';
+insert into shipment_fabric_notes (po_no, item_no, seq, fabric_id, cutting_status, override_field, override_value, reason)
+  select 'P1', '00010', 1, id, 'Cutting ok', 'received', 0, 'stock found' from fabrics where material = 'M1';
+update styles set merchandiser = 'Mr. Khalil';
+do $$ begin
+  if (select short_qty from shipment_line_notes where po_no = 'P1') <> 5 then raise exception 'line note update failed'; end if;
+  if (select override_value from shipment_fabric_notes where po_no = 'P1') <> 0 then raise exception 'override 0 not stored'; end if;
+  if (select merchandiser from styles limit 1) <> 'Mr. Khalil' then raise exception 'merchandiser not saved'; end if;
+end $$;
+delete from shipment_fabric_notes;
+delete from shipment_line_notes;
+do $$ begin
+  if (select count(*) from shipment_fabric_notes) <> 0 then raise exception 'planner could not clear a fabric note'; end if;
+  if (select count(*) from shipment_line_notes) <> 0 then raise exception 'planner could not delete a line note'; end if;
+end $$;
+
 insert into sap_lines (style_id, sap_item, qty, po_no) select id, '1', 186, 'P1' from styles;
 insert into sap_lines (style_id, sap_item, qty, po_no) select id, '2', 121, 'P2' from styles;
 -- PO P1 has a saved PDF with 300 pcs: the PDF counts for P1, SAP still counts for P2
