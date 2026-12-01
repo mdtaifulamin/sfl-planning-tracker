@@ -80,3 +80,17 @@ test('PO 4901978576 (two delivery items on ONE page): both items are read, none 
   assert.match(doc.items[0].address, /Filderstadt/);
   assert.match(doc.items[1].address, /Biggleswade/);
 });
+
+test('PO 4901980518: label text split into pieces, one delivery item continued over several pages', async () => {
+  const doc = parsePoPdf(await loadPdfItems('po-0518.pdf'));
+  assert.equal(doc.poNo, '4901980518');
+  assert.deepEqual(doc.items.map((i) => i.itemNo), ['00010', '00020']);
+  assert.deepEqual(doc.items.map((i) => i.country), ['Germany', 'UK']);
+  assert.deepEqual(doc.items.map((i) => i.colors.length), [11, 11]);
+  assert.deepEqual(doc.items.map((i) => i.ihod), ['2026-12-22', '2026-12-22']);   // date printed as pieces "2" "2" ".12.2026"
+  assert.equal(doc.formName, 'C - Parris 80');
+  assert.equal(doc.totalValue, 332968.6);
+  assert.equal(doc.totalQty, 26218);
+  assert.equal(doc.items.flatMap((i) => i.colors).reduce((t, c) => t + c.total, 0), 26218);
+  assert.deepEqual(doc.warnings, []);
+});

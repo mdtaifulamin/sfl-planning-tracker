@@ -48,22 +48,26 @@ function parseHeader(rows) {
     const formHead = rows[brandIdx].items.find((i) => i.str.trim() === 'Form');
     const below = rows[brandIdx + 1]?.items ?? [];
     if (formHead && below.length) {
-      formName = below.reduce((best, i) => (Math.abs(i.x - formHead.x) < Math.abs(best.x - formHead.x) ? i : best)).str.trim();
+      // The name may be one text piece or several ("C" "-" "Parris" "80"): take every piece from the Form column on.
+      const first = below.reduce((best, i) => (Math.abs(i.x - formHead.x) < Math.abs(best.x - formHead.x) ? i : best));
+      formName = below.filter((i) => i.x >= first.x - 2).map((i) => i.str.trim()).join(' ').replace(/\s+-\s+/g, ' - ').trim();
     }
   }
   let totalQty = null, totalValue = null;
   for (const r of rows) {
-    const strs = r.items.map((i) => i.str.trim());
-    const q = strs.indexOf('Total Quantity');
-    if (q >= 0) totalQty = parseDeNumber((strs[q + 1] ?? '').replace(/\s*PC$/, ''));
-    const v = strs.findIndex((s) => s.startsWith('Total Value'));
-    if (v >= 0) totalValue = parseDeNumber((strs[v + 1] ?? '').replace(/\s*USD$/, ''));
+    const line = rowText(r);   // joined, so labels split into several text pieces still match
+    const q = line.match(/Total Quantity\s+([\d.,]+)/);
+    if (q) totalQty = parseDeNumber(q[1]);
+    const v = line.match(/Total Value[^\d]*([\d.]+,\d+)/);
+    if (v) totalValue = parseDeNumber(v[1]);
   }
   return { poNo, createdOn, season, formName, totalQty, totalValue };
 }
 
 function parseItemPage(rows, addressMap) {
-  const startIdx = rows.findIndex((r) => r.items[0]?.str.trim() === 'Delivery address:');
+  // The label may be one text piece or two ("Delivery" + "address:"), so compare the joined row label.
+  const startIdx = rows.findIndex((r) => labelOf(r) === 'Delivery address:');
+  if (startIdx < 0) return { address: '', country: null, columns: [] };
   const addrLines = [];
   let i = startIdx;
   for (; i < rows.length; i++) {
@@ -91,7 +95,7 @@ function parseItemPage(rows, addressMap) {
   for (const row of rows.slice(i)) {
     const lab = labelOf(row);
     if (lab === 'Item') put(row, (col, s) => { col.itemNo = s; });
-    else if (lab === 'IHOD') put(row, (col, s) => { col.ihod = parseDeDate(s); });
+    else if (lab === 'IHOD') put(row, (col, s) => { col.ihodText = (col.ihodText ?? '') + s; col.ihod = parseDeDate(col.ihodText); });   // a date can arrive as pieces: "2" "2" ".12.2026"
     else if (lab === 'Style') put(row, (col, s) => { col.styleNo = s; });
     else if (lab === 'Color') put(row, (col, s) => { col.code = s; });
     else if (lab === 'Color Description') { put(row, (col, s) => { col.desc = col.desc ? `${col.desc} ${s}` : s; }); inSizes = true; }
