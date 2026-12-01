@@ -4,7 +4,7 @@
 
 const SIGNATURES = [
   ['price', ['Net Price', 'Customer Reference']],
-  ['fabric', ['Required Qty', 'Grey Material']],
+  ['fabric', ['Required Qty', 'Material Description']],
   ['ship', ['Order Quantity', 'Delivery Date', 'PO']],
 ];
 

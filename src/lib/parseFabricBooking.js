@@ -1,5 +1,6 @@
 // parseFabricBooking.js — reads the fabric booking export into Fabric rows.
 // One row per SO + style + material. Subtotal rows (no material) are skipped.
+// 'Grey Material' column is optional (SO-3538's export has none).
 // Color code comes from the description, e.g. "(402 DK NAVY)" -> "402"; null when absent.
 // Depends on: normalize, colorCode, columns. Used by: import wizard, fabric view.
 
@@ -9,7 +10,7 @@ import { requireColumns, cell, text } from './columns.js';
 
 /** @typedef {{so:string, styleName:string, material:string, greyMaterial:string, description:string,
  *   dia:string, unit:string, required:number, excess:number, colorCode:string|null}} Fabric */
-const COLS = ['SO', 'Style', 'Material', 'Grey Material', 'Material Description', 'Dia', 'UN', 'Required Qty', 'Excess Req'];
+const COLS = ['SO', 'Style', 'Material', 'Material Description', 'Dia', 'UN', 'Required Qty', 'Excess Req'];
 
 /** @param {object[]} rows @returns {Fabric[]} */
 export function parseFabricBooking(rows) {
