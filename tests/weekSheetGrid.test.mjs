@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { weekSheetGrid, pendingFabricGrid } from '../src/lib/weekSheetGrid.js';
+import { buildWeekSheet } from '../src/lib/shipmentSheet.js';
+import { miniOrder } from './helpers.mjs';
+
+const line = (o = {}) => ({ poNo: 'P1', itemNo: '00010', seq: 1, soNo: '30003525', styleName: 'Paddy Pro X', styleNo: '50566736', destination: 'AG Sea 10', orderQty: 1000,
+  actualIhod: '2026-12-08', proposedIhod: '2026-12-08', exfactoryDate: null, ...o });
+const make = (lines = [line()], notes = { lines: [], fabrics: [] }, order = miniOrder()) =>
+  buildWeekSheet({ lines, orders: new Map([['30003525', order]]), notes, period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: '2026-11-25' });
+
+test('main grid: title, header, line row, fabric row, style total with merchandiser', () => {
+  const o = miniOrder(); o.styles[0].merchandiser = 'Mr. Khalil';
+  const notes = { lines: [{ poNo: 'P1', itemNo: '00010', seq: 1, scanQty: 40, shortQty: null, tr: 'T1', lineNumber: '7', remarks: 'hold' }], fabrics: [] };
+  const { name, grid } = weekSheetGrid(make([line()], notes, o), '2026-12-07', 'week');
+  assert.equal(name, '7-Dec');
+  assert.equal(grid[0][0], 'Shipment Schedule');
+  assert.equal(grid[1].length, 23);
+  assert.deepEqual(grid[1].slice(0, 8), ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty']);
+  assert.deepEqual(grid[2].slice(0, 11), [3525, 'PADDY PRO', 'P1', 'AG Sea 10', '50566736', 1000, 40, '', 'T1', '7', 'hold']);
+  const f = grid[3];
+  assert.deepEqual([f[0], f[2], f[11], f[12], f[14], f[15], f[16], f[17], f[18], f[19]], [3525, 'P1', 'KG', 'SD PIQUE (001 BLACK)', 1000, 995, 5, 1000, 0, 1000]);
+  const total = grid[4];
+  assert.deepEqual([total[1], total[3], total[5], total[6], total[14], total[16]], ['PADDY PRO Total', 'Mr. Khalil', 1000, 40, 1000, 5]);
+});
+
+test('corrections are in the numbers; a month sheet is named by month', () => {
+  const notes = { lines: [], fabrics: [{ poNo: 'P1', itemNo: '00010', seq: 1, fabricId: 'F1', cuttingStatus: 'Cutting ok', overrideField: 'fabricQty', overrideValue: 1200, reason: 'r' }] };
+  const { grid } = weekSheetGrid(make([line()], notes), '2026-12-07', 'week');
+  assert.deepEqual([grid[3][14], grid[3][16], grid[3][20]], [1200, 205, 'Cutting ok']);
+  assert.equal(weekSheetGrid(make(), '2026-12', 'month').name, 'Dec-2026');
+});
+
+test('pending grid: only balances above 0.5, summed per style + fabric, split parts counted once', () => {
+  const lines = [line({ orderQty: 600 }), line({ seq: 2, orderQty: 400 })];
+  const { name, grid } = pendingFabricGrid(make(lines), '2026-12-07', 'week', 'Hugo Boss');
+  assert.equal(name, 'Fabrics');
+  assert.equal(grid[0][0], "Shipment: 7-Dec'26, Buyer: Hugo Boss");
+  assert.deepEqual(grid[1], ['SO', 'Style', 'Fabric color', 'Fabric QTY', 'Del. Date']);
+  assert.deepEqual(grid.slice(2), [[3525, 'PADDY PRO', 'SD PIQUE (001 BLACK)', 5, '']]);
+});
+
+test('pending grid: nothing pending gives only the title and header', () => {
+  const o = miniOrder({ received: [{ qty: 1000, posting_date: '2026-11-20' }] });
+  assert.equal(pendingFabricGrid(make([line()], undefined, o), '2026-12-07', 'week', 'Hugo Boss').grid.length, 2);
+});
+
+test('a line of an SO not in the app gives a line row only', () => {
+  const sheet = buildWeekSheet({ lines: [line()], orders: new Map(), notes: { lines: [], fabrics: [] }, period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: null });
+  const { grid } = weekSheet0(sheet);
+  assert.equal(grid.length, 4);   // title, header, line row, total
+});
+function weekSheet0(sheet) { return weekSheetGrid(sheet, '2026-12-07', 'week'); }
