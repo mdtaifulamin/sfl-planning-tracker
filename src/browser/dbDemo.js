@@ -7,7 +7,7 @@ import { flagKey } from '../lib/checks.js';
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
-import { lineToRow, rowToLine, rowToChange, byKey } from '../lib/planRows.js';
+import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty } from '../lib/planRows.js';
 
 const STORE_KEY = 'planning-tracker-demo';
 
@@ -16,7 +16,7 @@ function emptyData() {
     buyers: [{ id: uid(), name: 'HUGO BOSS', last_country: 'Germany', address_map: {} }],
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
-    shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [],
+    shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [],
   };
 }
 
@@ -321,6 +321,32 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     },
     async setStyleItemType(styleId, itemType) { need(); stamp(Object.assign(data.styles.find((x) => x.id === styleId), { item_type: itemType })); save(); },
     async setFabricExpectedDelivery(fabricId, isoDate) { need(); stamp(Object.assign(data.fabrics.find((f) => f.id === fabricId), { expected_delivery: isoDate || null })); save(); },
+
+    // ───────── Shipments: typed week-sheet values ─────────
+    async getShipmentNotes() {
+      need();
+      const lines = (data.shipment_line_notes ?? []).map(noteRowToLine).sort(byKey);
+      const fabrics = (data.shipment_fabric_notes ?? []).map(noteRowToFabric).sort((a, b) => byKey(a, b) || a.fabricId.localeCompare(b.fabricId));
+      return JSON.parse(JSON.stringify({ lines, fabrics }));
+    },
+    async saveLineNote(poNo, itemNo, seq, values) {
+      need();
+      data.shipment_line_notes ??= [];
+      const match = { po_no: poNo, item_no: itemNo, seq };
+      let row = data.shipment_line_notes.find((r) => r.po_no === poNo && r.item_no === itemNo && r.seq === seq);
+      if (row) Object.assign(row, lineNoteValuesToRow(values)); else data.shipment_line_notes.push(row = { ...match, ...lineNoteValuesToRow(values) });
+      save();
+    },
+    async saveFabricNote(poNo, itemNo, seq, fabricId, values) {
+      need();
+      data.shipment_fabric_notes ??= [];
+      const list = data.shipment_fabric_notes;
+      let row = list.find((r) => r.po_no === poNo && r.item_no === itemNo && r.seq === seq && r.fabric_id === fabricId);
+      if (row) Object.assign(row, fabricNoteValuesToRow(values)); else list.push(row = { po_no: poNo, item_no: itemNo, seq, fabric_id: fabricId, ...fabricNoteValuesToRow(values) });
+      if (fabricRowIsEmpty(row)) list.splice(list.indexOf(row), 1);
+      save();
+    },
+    async setMerchandiser(styleId, name) { need(); stamp(Object.assign(data.styles.find((x) => x.id === styleId), { merchandiser: name || null })); save(); },
 
 
     async deleteOrder(soNo) {

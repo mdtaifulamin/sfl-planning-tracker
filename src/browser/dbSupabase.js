@@ -5,7 +5,7 @@
 import { flagKey } from '../lib/checks.js';
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
-import { lineToRow, rowToLine, rowToChange, byKey } from '../lib/planRows.js';
+import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty } from '../lib/planRows.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const chunks = (rows, n = 500) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
@@ -237,6 +237,20 @@ export function createSupabaseDb(url, key) {
     },
     async setStyleItemType(styleId, itemType) { ok(await sb.from('styles').update({ item_type: itemType }).eq('id', styleId)); },
     async setFabricExpectedDelivery(fabricId, isoDate) { ok(await sb.from('fabrics').update({ expected_delivery: isoDate || null }).eq('id', fabricId)); },
+    // ───────── Shipments: typed week-sheet values ─────────
+    async getShipmentNotes() {
+      const lines = await selectAll(() => sb.from('shipment_line_notes').select('*').order('po_no').order('item_no').order('seq'));
+      const fabrics = await selectAll(() => sb.from('shipment_fabric_notes').select('*').order('po_no').order('item_no').order('seq').order('fabric_id'));
+      return { lines: lines.map(noteRowToLine), fabrics: fabrics.map(noteRowToFabric) };
+    },
+    async saveLineNote(poNo, itemNo, seq, values) {
+      ok(await sb.from('shipment_line_notes').upsert({ po_no: poNo, item_no: itemNo, seq, ...lineNoteValuesToRow(values), updated_at: new Date().toISOString() }, { onConflict: 'po_no,item_no,seq' }));
+    },
+    async saveFabricNote(poNo, itemNo, seq, fabricId, values) {
+      const [row] = ok(await sb.from('shipment_fabric_notes').upsert({ po_no: poNo, item_no: itemNo, seq, fabric_id: fabricId, ...fabricNoteValuesToRow(values), updated_at: new Date().toISOString() }, { onConflict: 'po_no,item_no,seq,fabric_id' }).select());
+      if (row && fabricRowIsEmpty(row)) ok(await sb.from('shipment_fabric_notes').delete().eq('po_no', poNo).eq('item_no', itemNo).eq('seq', seq).eq('fabric_id', fabricId));
+    },
+    async setMerchandiser(styleId, name) { ok(await sb.from('styles').update({ merchandiser: name || null }).eq('id', styleId)); },
 
     async getChangeLog(soNo) {
       const raw = await this.exportOrderRaw(soNo);

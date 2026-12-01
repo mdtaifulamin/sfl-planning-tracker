@@ -1,5 +1,5 @@
 // planRows.js — converts a buyer-plan line (camelCase, as parseBuyerPlan makes it) to a database row and back,
-// so the demo store and the Supabase store save exactly the same fields.
+// so the demo store and the Supabase store save exactly the same fields. Also the typed week-sheet notes (line notes, fabric notes).
 // Depends on: nothing. Used by: dbDemo, dbSupabase.
 
 /** @param {object} l PlanLine @param {string} uploadId */
@@ -25,3 +25,38 @@ export const byKey = (a, b) => `${a.poNo}|${a.itemNo}|${String(a.seq).padStart(4
 
 /** @param {{field:string,old_value?:string,new_value?:string}} c database change row @returns camelCase change */
 export const rowToChange = (c) => ({ poNo: c.po_no, itemNo: c.item_no, seq: c.seq, field: c.field, oldValue: c.old_value ?? '', newValue: c.new_value ?? '' });
+
+// ───────── typed week-sheet notes ─────────
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+/** database row -> LineNote */
+export const noteRowToLine = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, scanQty: num(r.scan_qty), shortQty: num(r.short_qty), tr: r.tr ?? '', lineNumber: r.line_number ?? '', remarks: r.remarks ?? '' });
+
+/** database row -> FabricNote */
+export const noteRowToFabric = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, fabricId: r.fabric_id, cuttingStatus: r.cutting_status ?? '', overrideField: r.override_field ?? null, overrideValue: num(r.override_value), reason: r.reason ?? '' });
+
+/** The given camelCase fields of a line note as database columns (only the fields that were given). */
+export function lineNoteValuesToRow(v) {
+  const m = { scanQty: 'scan_qty', shortQty: 'short_qty', tr: 'tr', lineNumber: 'line_number', remarks: 'remarks' };
+  const out = {};
+  for (const [k, col] of Object.entries(m)) if (k in v) out[col] = k === 'scanQty' || k === 'shortQty' ? num(v[k]) : v[k];
+  return out;
+}
+
+/** The given camelCase fields of a fabric note as database columns; `overrideField: null` also clears value and reason. */
+export function fabricNoteValuesToRow(v) {
+  const out = {};
+  if ('cuttingStatus' in v) out.cutting_status = v.cuttingStatus;
+  if ('overrideField' in v) {
+    out.override_field = v.overrideField;
+    if (v.overrideField === null) Object.assign(out, { override_value: null, reason: null });
+  }
+  if (v.overrideField !== null) {
+    if ('overrideValue' in v) out.override_value = num(v.overrideValue);
+    if ('reason' in v) out.reason = v.reason;
+  }
+  return out;
+}
+
+/** true when a fabric note row holds nothing (no cutting status, no correction) and can be deleted */
+export const fabricRowIsEmpty = (r) => !r.cutting_status && !r.override_field;

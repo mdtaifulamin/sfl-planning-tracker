@@ -335,3 +335,44 @@ test('buyer plan functions need sign-in', async () => {
   const db = createDemoDb();
   await assert.rejects(db.saveBuyerPlan('x.xls', []), /sign in/i);
 });
+
+// ───────── Shipment sheet: typed values ─────────
+test('typed notes: start empty; saving a line note twice with different fields keeps both', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  assert.deepEqual(await db.getShipmentNotes(), { lines: [], fabrics: [] });
+  await db.saveLineNote('P1', '00010', 1, { scanQty: 40 });
+  await db.saveLineNote('P1', '00010', 1, { tr: 'TR1', remarks: 'hold' });
+  const { lines } = await db.getShipmentNotes();
+  assert.deepEqual(lines, [{ poNo: 'P1', itemNo: '00010', seq: 1, scanQty: 40, shortQty: null, tr: 'TR1', lineNumber: '', remarks: 'hold' }]);
+});
+
+test('typed notes: a correction of 0 is stored as 0; clearing removes it, and the row too when no cutting status remains', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveFabricNote('P1', '00010', 1, 'f1', { overrideField: 'received', overrideValue: 0, reason: 'stock found' });
+  let [n] = (await db.getShipmentNotes()).fabrics;
+  assert.deepEqual([n.overrideField, n.overrideValue, n.reason, n.cuttingStatus], ['received', 0, 'stock found', '']);
+  await db.saveFabricNote('P1', '00010', 1, 'f1', { overrideField: null });
+  assert.deepEqual((await db.getShipmentNotes()).fabrics, []);
+  // with a cutting status the row stays after clearing
+  await db.saveFabricNote('P1', '00010', 1, 'f1', { cuttingStatus: 'Cutting ok', overrideField: 'cutQty', overrideValue: 10, reason: 'r' });
+  await db.saveFabricNote('P1', '00010', 1, 'f1', { overrideField: null });
+  [n] = (await db.getShipmentNotes()).fabrics;
+  assert.deepEqual([n.cuttingStatus, n.overrideField, n.overrideValue, n.reason], ['Cutting ok', null, null, '']);
+});
+
+test('merchandiser name shows on the style of getOrder', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group());
+  const order = await db.getOrder('30003525');
+  await db.setMerchandiser(order.styles[0].id, 'Mr. Khalil');
+  assert.equal((await db.getOrder('30003525')).styles[0].merchandiser, 'Mr. Khalil');
+});
+
+test('typed notes functions need sign-in', async () => {
+  const db = createDemoDb();
+  for (const f of [() => db.getShipmentNotes(), () => db.saveLineNote('P', '1', 1, {}), () => db.saveFabricNote('P', '1', 1, 'f', {}), () => db.setMerchandiser('s', 'x')])
+    await assert.rejects(f(), /sign in/i);
+});
