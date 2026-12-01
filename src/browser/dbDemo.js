@@ -5,13 +5,15 @@
 import { flagKey } from '../lib/checks.js';
 
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
+import { RESTORE_TABLES } from '../lib/archiveFile.js';
+
 const STORE_KEY = 'planning-tracker-demo';
 
 function emptyData() {
   return {
     buyers: [{ id: uid(), name: 'HUGO BOSS', last_country: 'Germany', address_map: {} }],
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
-    color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [],
+    color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
   };
 }
 
@@ -67,6 +69,12 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
           })(),
           nearest_ihod: ihods[0] ?? null,
           open_flags: data.flags.filter((f) => f.so_id === so.id && !f.checked).length,
+          // latest PO-PDF ship date, ignoring cancelled items (all quantities 0)
+          last_ihod: data.po_items.filter((i) => poIds.has(i.po_id) && data.po_item_qty.some((q) => q.po_item_id === i.id && Number(q.qty) > 0))
+            .map((i) => i.ihod).filter(Boolean).sort().at(-1) ?? null,
+          pos_without_pdf: new Set(data.sap_lines.filter((l) => sIds.has(l.style_id)
+            && !data.pos.some((p) => p.po_no === l.po_no && data.po_items.some((i) => i.po_id === p.id))).map((l) => l.po_no)).size,
+          ready_manual: !!so.ready_manual,
         };
       });
     },
@@ -215,6 +223,69 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       row.parts ??= {};
       save();
     },
+
+    // ───── Phase 3: archive / restore ─────
+    async exportOrderRaw(soNo) {
+      need();
+      const so = soByNo(soNo);
+      if (!so) throw new Error(`SO ${soNo} not found`);
+      const sIds = new Set(data.styles.filter((s) => s.so_id === so.id).map((s) => s.id));
+      const poIds = new Set(data.pos.filter((p) => sIds.has(p.style_id)).map((p) => p.id));
+      const itIds = new Set(data.po_items.filter((i) => poIds.has(i.po_id)).map((i) => i.id));
+      const fIds = new Set(data.fabrics.filter((f) => sIds.has(f.style_id)).map((f) => f.id));
+      const pick = {
+        sales_orders: (r) => r.id === so.id, styles: (r) => r.so_id === so.id, sap_lines: (r) => sIds.has(r.style_id), fabrics: (r) => sIds.has(r.style_id),
+        fabric_receipts: (r) => fIds.has(r.fabric_id), color_links: (r) => sIds.has(r.style_id), daily_progress: (r) => sIds.has(r.style_id),
+        pos: (r) => sIds.has(r.style_id), po_items: (r) => poIds.has(r.po_id), po_item_qty: (r) => itIds.has(r.po_item_id),
+        flags: (r) => r.so_id === so.id, style_aliases: (r) => r.so_id === so.id,
+      };
+      const tables = Object.fromEntries(RESTORE_TABLES.map((t) => [t, JSON.parse(JSON.stringify((data[t] ?? []).filter(pick[t])))]));
+      return { tables, buyerName: data.buyers.find((b) => b.id === so.buyer_id)?.name ?? null };
+    },
+    async restoreOrderRaw(parsed) {
+      need();
+      if (!user.is_admin) throw new Error('Only an admin can restore an order');
+      if (soByNo(parsed.soNo)) throw new Error(`SO ${parsed.soNo} already exists in the database`);
+      const taken = parsed.tables.pos.find((p) => data.pos.some((x) => x.po_no === p.po_no));
+      if (taken) throw new Error(`PO ${taken.po_no} already exists in the database (in another SO)`);
+      const buyer = data.buyers.find((b) => b.name === parsed.buyerName);
+      for (const t of RESTORE_TABLES) {
+        data[t] ??= [];
+        for (const row of parsed.tables[t]) {
+          const copy = JSON.parse(JSON.stringify(row));
+          if (t === 'sales_orders') copy.buyer_id = buyer?.id ?? null;
+          data[t].push(copy);
+        }
+      }
+      save();
+      return { soNo: parsed.soNo };
+    },
+    async logArchive({ soNo, buyer, styles, totalQty, fileName }) {
+      need();
+      if (!user.is_admin) throw new Error('Only an admin can archive an order');
+      data.archive_log ??= [];
+      data.archive_log.push({ id: uid(), so_no: soNo, buyer, styles, total_qty: totalQty, file_name: fileName,
+        archived_by: user.user_id, archived_by_name: user.name, archived_at: new Date().toISOString(), restored_at: null });
+      save();
+    },
+    async listArchived() {
+      need();
+      return JSON.parse(JSON.stringify([...(data.archive_log ?? [])].reverse()));
+    },
+    async markRestored(soNo) {
+      need();
+      if (!user.is_admin) throw new Error('Only an admin can restore an order');
+      const row = [...(data.archive_log ?? [])].reverse().find((l) => l.so_no === soNo && !l.restored_at);
+      if (row) { row.restored_at = new Date().toISOString(); save(); }
+    },
+    async setReadyManual(soNo, value) {
+      need();
+      if (!user.is_admin) throw new Error('Only an admin can mark an order ready to archive');
+      stamp(Object.assign(soByNo(soNo), { ready_manual: !!value }));
+      save();
+    },
+    async getDatabaseSize() { need(); return { bytes: JSON.stringify(data).length, limitBytes: 524288000 }; },
+    async getChangeLog() { need(); return []; },
 
     async deleteOrder(soNo) {
       need();

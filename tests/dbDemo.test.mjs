@@ -192,3 +192,85 @@ test('daily data: match context, receipts replace by posting date, progress merg
   await db.saveAlias(soId, 'embroidery', 'Paddy X', styleId);
   assert.deepEqual((await db.getMatchContext()).orders[0].aliases, [{ source: 'embroidery', alias: 'Paddy X', styleId }]);
 });
+
+// ───── Phase 3: archive, restore, ready flag, size ─────
+const loaded = async ({ admin = true } = {}) => {
+  const db = createDemoDb({ admin });
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group());
+  const style = (await db.getOrder('30003525')).styles[0];
+  await db.savePo(style.id, poRowsFixture());
+  return db;
+};
+
+test('listOrders reports last PDF ship date (cancelled items ignored), POs without PDF, and the manual flag', async () => {
+  const db = createDemoDb(); await db.signIn('me@sfl', 'x');
+  const g = group(); g.styles[0].lines.push({ sap_item: '3', color_code: '001', size: 'S', po_no: '4901977999', qty: 5, delivery_date: '2027-02-01', net_price: 1 });
+  await db.saveImport(g);
+  const style = (await db.getOrder('30003525')).styles[0];
+  const rows = poRowsFixture();
+  rows.items.push({ item_no: '00020', address: 'X', country: 'Germany', ihod: '2027-03-30', qty: [{ color_code: '001', color_desc: 'Black', size: 'S', qty: 0, read_qty: 0, price: 1 }] });
+  await db.savePo(style.id, rows);
+  const o = (await db.listOrders())[0];
+  assert.equal(o.last_ihod, '2026-12-29');
+  assert.equal(o.pos_without_pdf, 1);
+  assert.equal(o.ready_manual, false);
+  await db.setReadyManual('30003525', true);
+  assert.equal((await db.listOrders())[0].ready_manual, true);
+});
+
+test('archive round trip: export, delete, restore gives back the same order', async () => {
+  const db = await loaded();
+  const before = await db.getOrder('30003525');
+  const raw = await db.exportOrderRaw('30003525');
+  assert.equal(raw.buyerName, 'HUGO BOSS');
+  assert.ok(raw.tables.po_item_qty.length > 0);
+  await db.deleteOrder('30003525');
+  assert.equal(await db.getOrder('30003525'), null);
+  const { parseRestoreFile, makeRestoreFile } = await import('../src/lib/archiveFile.js');
+  const parsed = parseRestoreFile(makeRestoreFile(raw, { archivedBy: 'x', archivedAt: 'y' }));
+  await db.restoreOrderRaw(parsed);
+  assert.deepEqual(await db.getOrder('30003525'), before);
+});
+
+test('restore refuses an SO that already exists and writes nothing', async () => {
+  const db = await loaded();
+  const raw = await db.exportOrderRaw('30003525');
+  const { parseRestoreFile, makeRestoreFile } = await import('../src/lib/archiveFile.js');
+  const parsed = parseRestoreFile(makeRestoreFile(raw, {}));
+  const before = JSON.stringify(await db.getOrder('30003525'));
+  await assert.rejects(() => db.restoreOrderRaw(parsed), /already exists/);
+  assert.equal(JSON.stringify(await db.getOrder('30003525')), before);
+  assert.equal((await db.listOrders()).length, 1);
+});
+
+test('only an admin can delete, restore, log an archive or mark ready', async () => {
+  const db = await loaded({ admin: false });
+  const raw = await db.exportOrderRaw('30003525');                          // reading is fine for everyone
+  await assert.rejects(() => db.deleteOrder('30003525'), /admin/i);
+  await assert.rejects(() => db.restoreOrderRaw({ soNo: 'X', buyerName: null, tables: raw.tables }), /admin/i);
+  await assert.rejects(() => db.logArchive({ soNo: '30003525', buyer: 'HUGO BOSS', styles: 'A', totalQty: 1, fileName: 'f' }), /admin/i);
+  await assert.rejects(() => db.setReadyManual('30003525', true), /admin/i);
+  await assert.rejects(() => db.markRestored('30003525'), /admin/i);
+});
+
+test('archive log lists newest first and markRestored stamps the latest entry', async () => {
+  const db = await loaded();
+  await db.logArchive({ soNo: '111', buyer: 'HUGO BOSS', styles: 'A', totalQty: 10, fileName: 'SO-111_2026-12-01.xlsx' });
+  await db.logArchive({ soNo: '222', buyer: 'HUGO BOSS', styles: 'B', totalQty: 20, fileName: 'SO-222_2026-12-02.xlsx' });
+  let log = await db.listArchived();
+  assert.deepEqual(log.map((l) => l.so_no), ['222', '111']);
+  assert.equal(log[0].restored_at, null);
+  await db.markRestored('222');
+  log = await db.listArchived();
+  assert.ok(log[0].restored_at);
+  assert.equal(log[1].restored_at, null);
+});
+
+test('database size and change log are available (demo: size of the stored data, empty log)', async () => {
+  const db = await loaded();
+  const size = await db.getDatabaseSize();
+  assert.ok(size.bytes > 0);
+  assert.equal(size.limitBytes, 524288000);
+  assert.deepEqual(await db.getChangeLog('30003525'), []);
+});
