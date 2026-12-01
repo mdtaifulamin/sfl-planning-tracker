@@ -4,6 +4,8 @@
 
 import { flagKey } from '../lib/checks.js';
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
+import { diffPlans } from '../lib/shipmentDiff.js';
+import { lineToRow, rowToLine, rowToChange, byKey } from '../lib/planRows.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const chunks = (rows, n = 500) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
@@ -16,6 +18,16 @@ export function createSupabaseDb(url, key) {
     const out = [];
     for (const part of chunks(rows)) out.push(...ok(await sb.from(table).upsert(part, { onConflict }).select()));
     return out;
+  };
+
+  /** Reads every row of a query, 1000 at a time (Supabase returns at most 1000 per request). `make` builds a fresh query each time. */
+  const selectAll = async (make) => {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const part = ok(await make().range(from, from + 999));
+      out.push(...part);
+      if (part.length < 1000) return out;
+    }
   };
 
   return {
@@ -203,6 +215,29 @@ export function createSupabaseDb(url, key) {
       if (!done.length) throw new Error('Only an admin can mark an order ready to archive');
     },
     async getDatabaseSize() { return { bytes: Number(ok(await sb.rpc('database_size'))), limitBytes: 524288000 }; },
+    // ───────── Shipments: buyer plan ─────────
+    async saveBuyerPlan(fileName, lines) {
+      const prev = (await selectAll(() => sb.from('shipment_plan_lines').select('*').is('removed_at', null).order('po_no').order('item_no').order('seq'))).map(rowToLine);
+      const changes = diffPlans(prev, lines);
+      const [upload] = ok(await sb.from('shipment_uploads').insert({ file_name: fileName, line_count: lines.length }).select());
+      await upsertRows('shipment_plan_lines', lines.map((l) => lineToRow(l, upload.id)), 'po_no,item_no,seq');
+      // lines the new file no longer has are marked removed (not deleted)
+      ok(await sb.from('shipment_plan_lines').update({ removed_at: new Date().toISOString() }).is('removed_at', null).neq('last_upload_id', upload.id));
+      const rows = changes.map((c) => ({ upload_id: upload.id, po_no: c.poNo, item_no: c.itemNo, seq: c.seq, field: c.field, old_value: c.oldValue, new_value: c.newValue }));
+      for (const part of chunks(rows)) ok(await sb.from('shipment_changes').insert(part));
+      return { uploadId: upload.id, changes };
+    },
+    async getShipmentPlan() {
+      const [upload] = ok(await sb.from('shipment_uploads').select('*').order('uploaded_at', { ascending: false }).limit(1));
+      const rows = await selectAll(() => sb.from('shipment_plan_lines').select('*').is('removed_at', null).order('po_no').order('item_no').order('seq'));
+      return { upload: upload ?? null, lines: rows.map(rowToLine).sort(byKey) };
+    },
+    async getShipmentChanges(uploadId) {
+      return (await selectAll(() => sb.from('shipment_changes').select('*').eq('upload_id', uploadId).order('id'))).map(rowToChange);
+    },
+    async setStyleItemType(styleId, itemType) { ok(await sb.from('styles').update({ item_type: itemType }).eq('id', styleId)); },
+    async setFabricExpectedDelivery(fabricId, isoDate) { ok(await sb.from('fabrics').update({ expected_delivery: isoDate || null }).eq('id', fabricId)); },
+
     async getChangeLog(soNo) {
       const raw = await this.exportOrderRaw(soNo);
       const ids = RESTORE_TABLES.flatMap((t) => raw.tables[t].map((r) => String(r.id)));

@@ -274,3 +274,64 @@ test('database size and change log are available (demo: size of the stored data,
   assert.equal(size.limitBytes, 524288000);
   assert.deepEqual(await db.getChangeLog('30003525'), []);
 });
+
+// ───────── Shipments (buyer plan) ─────────
+const planLine = (o = {}) => ({ seq: 1, soNo: '30003525', poNo: '4901977294', itemNo: '00010', season: 'S27SU', styleNo: '50566736', styleName: 'Paddy Pro X',
+  destination: 'AG Sea 10', orderQty: 100, actualIhod: '2026-12-08', proposedIhod: '2026-12-08', exfactoryDate: null, trShoNo: '', buyerRemarks: '', buyerComments: '', ...o });
+
+test('buyer plan: first upload stores lines and reports no changes', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  assert.deepEqual(await db.getShipmentPlan(), { upload: null, lines: [] });
+  const r = await db.saveBuyerPlan('plan1.xls', [planLine(), planLine({ itemNo: '00020' })]);
+  assert.deepEqual(r.changes, []);
+  const { upload, lines } = await db.getShipmentPlan();
+  assert.equal(upload.file_name, 'plan1.xls');
+  assert.equal(upload.line_count, 2);
+  assert.deepEqual(lines.map((l) => l.itemNo), ['00010', '00020']);
+  assert.deepEqual(lines[0], planLine());
+});
+
+test('buyer plan: second upload reports moves, additions and removals; removed lines leave the plan', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveBuyerPlan('plan1.xls', [planLine(), planLine({ itemNo: '00020' })]);
+  const r = await db.saveBuyerPlan('plan2.xls', [planLine({ proposedIhod: '2027-01-04' }), planLine({ itemNo: '00030' })]);
+  assert.deepEqual(r.changes.map((c) => [c.itemNo, c.field]).sort(), [['00010', 'proposedIhod'], ['00020', 'removed'], ['00030', 'added']]);
+  assert.deepEqual((await db.getShipmentChanges(r.uploadId)).map((c) => c.field).sort(), ['added', 'proposedIhod', 'removed']);
+  const { upload, lines } = await db.getShipmentPlan();
+  assert.equal(upload.file_name, 'plan2.xls');
+  assert.deepEqual(lines.map((l) => [l.itemNo, l.proposedIhod]), [['00010', '2027-01-04'], ['00030', '2026-12-08']]);
+});
+
+test('buyer plan: split shipment (same PO + item, seq 1 and 2) is kept as two lines and a removed line can return', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  const split = [planLine({ orderQty: 1348 }), planLine({ seq: 2, orderQty: 153, proposedIhod: '2026-12-08' })];
+  await db.saveBuyerPlan('a.xls', split);
+  await db.saveBuyerPlan('b.xls', [split[0]]);
+  assert.equal((await db.getShipmentPlan()).lines.length, 1);
+  const r = await db.saveBuyerPlan('c.xls', split);
+  assert.deepEqual(r.changes.map((c) => [c.seq, c.field]), [[2, 'added']]);
+  assert.deepEqual((await db.getShipmentPlan()).lines.map((l) => [l.seq, l.orderQty]), [[1, 1348], [2, 153]]);
+});
+
+test('item type and expected fabric delivery date are saved on the style and fabric', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group());
+  let order = await db.getOrder('30003525');
+  assert.ok([undefined, 'Polo'].includes(order.styles[0].item_type));
+  await db.setStyleItemType(order.styles[0].id, 'Jacket');
+  await db.setFabricExpectedDelivery(order.styles[0].fabrics[0].id, '2026-11-25');
+  order = await db.getOrder('30003525');
+  assert.equal(order.styles[0].item_type, 'Jacket');
+  assert.equal(order.styles[0].fabrics[0].expected_delivery, '2026-11-25');
+  await db.setFabricExpectedDelivery(order.styles[0].fabrics[0].id, null);
+  assert.equal((await db.getOrder('30003525')).styles[0].fabrics[0].expected_delivery, null);
+});
+
+test('buyer plan functions need sign-in', async () => {
+  const db = createDemoDb();
+  await assert.rejects(db.saveBuyerPlan('x.xls', []), /sign in/i);
+});

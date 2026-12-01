@@ -6,6 +6,8 @@ import { flagKey } from '../lib/checks.js';
 
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
+import { diffPlans } from '../lib/shipmentDiff.js';
+import { lineToRow, rowToLine, rowToChange, byKey } from '../lib/planRows.js';
 
 const STORE_KEY = 'planning-tracker-demo';
 
@@ -14,6 +16,7 @@ function emptyData() {
     buyers: [{ id: uid(), name: 'HUGO BOSS', last_country: 'Germany', address_map: {} }],
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
+    shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [],
   };
 }
 
@@ -286,6 +289,39 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     },
     async getDatabaseSize() { need(); return { bytes: JSON.stringify(data).length, limitBytes: 524288000 }; },
     async getChangeLog() { need(); return []; },
+
+    // ───────── Shipments: buyer plan ─────────
+    async saveBuyerPlan(fileName, lines) {
+      need();
+      for (const t of ['shipment_uploads', 'shipment_plan_lines', 'shipment_changes']) data[t] ??= [];
+      const prev = data.shipment_plan_lines.filter((r) => !r.removed_at).map(rowToLine);
+      const changes = diffPlans(prev, lines);
+      const upload = { id: uid(), file_name: fileName, line_count: lines.length, uploaded_by: user.user_id, uploaded_at: new Date().toISOString() };
+      data.shipment_uploads.push(upload);
+      for (const l of lines) {
+        const row = lineToRow(l, upload.id);
+        const old = data.shipment_plan_lines.find((r) => r.po_no === row.po_no && r.item_no === row.item_no && r.seq === row.seq);
+        if (old) Object.assign(old, row); else data.shipment_plan_lines.push(row);
+      }
+      const now = new Date().toISOString();
+      for (const r of data.shipment_plan_lines) if (r.last_upload_id !== upload.id && !r.removed_at) r.removed_at = now;
+      for (const c of changes) data.shipment_changes.push({ id: uid(), upload_id: upload.id, po_no: c.poNo, item_no: c.itemNo, seq: c.seq, field: c.field, old_value: c.oldValue, new_value: c.newValue });
+      save();
+      return { uploadId: upload.id, changes };
+    },
+    async getShipmentPlan() {
+      need();
+      const uploads = [...(data.shipment_uploads ?? [])].sort((a, b) => a.uploaded_at.localeCompare(b.uploaded_at));
+      const lines = (data.shipment_plan_lines ?? []).filter((r) => !r.removed_at).map(rowToLine).sort(byKey);
+      return JSON.parse(JSON.stringify({ upload: uploads.at(-1) ?? null, lines }));
+    },
+    async getShipmentChanges(uploadId) {
+      need();
+      return (data.shipment_changes ?? []).filter((c) => c.upload_id === uploadId).map(rowToChange);
+    },
+    async setStyleItemType(styleId, itemType) { need(); stamp(Object.assign(data.styles.find((x) => x.id === styleId), { item_type: itemType })); save(); },
+    async setFabricExpectedDelivery(fabricId, isoDate) { need(); stamp(Object.assign(data.fabrics.find((f) => f.id === fabricId), { expected_delivery: isoDate || null })); save(); },
+
 
     async deleteOrder(soNo) {
       need();
