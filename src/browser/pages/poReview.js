@@ -105,8 +105,8 @@ export async function render(el, { soNo }) {
         h(`div.notice.${okVal ? 'ok' : 'warn'}`, `Grid value ${fmt.dec(value)} USD — PDF Total Value ${fmt.dec(doc.totalValue)} USD`),
         sapQty ? h(`div.notice.${diffs.length ? 'warn' : 'ok'}`, `SAP ship-date file: ${fmt.qty(sapQty)} pcs for this PO${diffs.length ? ` — ${diffs.length} differences:` : ' — sizes and dates agree'}`)
           : h('div.notice.warn', 'This PO is not in the SAP ship-date file — choose its style below.'),
-        diffs.slice(0, 30).map((f) => h('div.small', `⚠ ${f.message}`)),
-        doc.warnings.map((w) => h('div.notice.warn', `PDF: ${w}`)));
+        ...diffs.slice(0, 30).map((f) => h('div.small', `⚠ ${f.message}`)),
+        ...doc.warnings.map((w) => h('div.notice.warn', `PDF: ${w}`)));
     };
 
     reviewBox.append(h('div', { id: 'po-review' },

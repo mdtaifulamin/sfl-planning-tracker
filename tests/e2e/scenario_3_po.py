@@ -51,3 +51,13 @@ def check_unknown_address_country_is_asked_and_remembered(page, base, fx):
     page.wait_for_selector('#saved-pos:has-text("4901981183")')
     upload_pdfs(page, fx, ['po-1183.pdf'])
     assert page.locator('#po-review .po-item >> nth=0 >> select.country').input_value() == 'Germany'
+
+
+def check_po_banner_lists_sap_differences_as_text(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-1183.pdf'])                       # PO 4901981183 has size differences against SAP
+    page.wait_for_selector('#po-review')
+    text = page.locator('#po-review').inner_text()
+    assert 'differences' in text
+    assert '[object' not in text, text[:400]
+    assert '⚠' in text
