@@ -17,17 +17,18 @@ test('main grid: title, header, line row, fabric row, style total with merchandi
   assert.equal(grid[0][0], 'Shipment Schedule');
   assert.equal(grid[1].length, 23);
   assert.deepEqual(grid[1].slice(0, 8), ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty']);
+  // the line (PO, country, order qty ...) and the first fabric share ONE row, like the owner's sheet
   assert.deepEqual(grid[2].slice(0, 11), [3525, 'PADDY PRO', 'P1', 'AG Sea 10', '50566736', 1000, 40, '', 'T1', '7', 'hold']);
-  const f = grid[3];
-  assert.deepEqual([f[0], f[2], f[11], f[12], f[14], f[15], f[16], f[17], f[18], f[19]], [3525, '', 'KG', 'SD PIQUE (001 BLACK)', 1000, 995, 5, 1000, 0, 1000]);
-  const total = grid[4];
+  const f = grid[2];
+  assert.deepEqual([f[11], f[12], f[14], f[15], f[16], f[17], f[18], f[19]], ['KG', 'SD PIQUE (001 BLACK)', 1000, 995, 5, 1000, 0, 1000]);
+  const total = grid[3];
   assert.deepEqual([total[1], total[3], total[5], total[6], total[14], total[16]], ['PADDY PRO Total', 'Mr. Khalil', 1000, 40, 1000, 5]);
 });
 
 test('corrections are in the numbers; a month sheet is named by month', () => {
   const notes = { lines: [], fabrics: [{ poNo: 'P1', itemNo: '00010', seq: 1, fabricId: 'F1', cuttingStatus: 'Cutting ok', overrideField: 'fabricQty', overrideValue: 1200, reason: 'r' }] };
   const { grid } = weekSheetGrid(make([line()], notes), '2026-12-07', 'week');
-  assert.deepEqual([grid[3][14], grid[3][16], grid[3][20]], [1200, 205, 'Cutting ok']);
+  assert.deepEqual([grid[2][14], grid[2][16], grid[2][20]], [1200, 205, 'Cutting ok']);
   assert.equal(weekSheetGrid(make(), '2026-12', 'month').name, 'Dec-2026');
 });
 
@@ -59,6 +60,7 @@ test('two countries with one color: both lines listed, ONE cumulative fabric row
   st.fabrics[0].required = 2000;
   st.pos[0].po_items.push({ id: 'i2', item_no: '00020', country: 'UK', ihod: '2026-12-08', priority: null, po_item_qty: [{ color_code: '001', color_desc: 'Black', size: 'M', qty: 1000, price: 10 }] });
   const { grid } = weekSheetGrid(make([line(), line({ itemNo: '00020', destination: 'China Sea 20' })], undefined, o), '2026-12-07', 'week');
-  assert.deepEqual(grid.slice(2).map((r) => r[3] || r[12] || r[1]), ['AG Sea 10', 'China Sea 20', 'SD PIQUE (001 BLACK)', 'PADDY PRO Total']);
-  assert.deepEqual([grid[4][14], grid[4][15], grid[4][17], grid[4][18]], [2000, 995, 2000, 1500]);
+  // lines down the left, the cumulative fabric on the right of the same rows; SO and Style repeat on every row
+  assert.deepEqual(grid.slice(2).map((r) => [r[1], r[3], r[12]]), [['PADDY PRO', 'AG Sea 10', 'SD PIQUE (001 BLACK)'], ['PADDY PRO', 'China Sea 20', ''], ['PADDY PRO Total', '', '']]);
+  assert.deepEqual([grid[2][14], grid[2][15], grid[2][17], grid[2][18]], [2000, 995, 2000, 1500]);
 });

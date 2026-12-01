@@ -1,7 +1,8 @@
 // weekSheet.js — draws one shipment week as the owner's "24-Nov" sheet: per style a block with, for every shipment line, a
 // header row (typed Scan qty, Short Qty, TR, Line Number, Remarks) and its fabric rows (typed cutting status, a "Correct" button),
 // then a Total row (typed merchandiser name). It only draws and reports what the planner typed: saving is done by `handlers`.
-// A style's fabric rows are cumulative (all its countries/PO items added up), listed after its lines.
+// Like the owner's sheet: a style's shipment lines (PO, country, order qty, typed boxes) go down the left and its cumulative fabric
+// rows (all countries/PO items added up) down the right of the SAME rows.
 // handlers: line(line, values), fabric(row, values), merchandiser(block, name), correct(row, {field,value,reason}|null)
 // Depends on: ui.js. Used by: pages/shipments.js.
 import { h, fmt, clear } from '../ui.js';
@@ -41,44 +42,54 @@ function correctForm(row, handlers, close) {
     h('p.small.muted', 'One correction per fabric row: a new one replaces the old one. Clear it to go back to the app\'s number.'), msg);
 }
 
-function fabricRow(row, handlers) {
+/** Right half of a sheet row (Unit … Fix) for one cumulative fabric row; `getTr` finds the row the Fix form opens under. */
+function fabricCells(row, handlers, getTr) {
   const mark = (field, v) => {
     const c = row.corrected?.field === field ? row.corrected : null;
     return num(field, v, c ? { class: 'num corrected', title: `Corrected from ${fmt.dec(c.appValue)}: ${c.reason}` } : {});
   };
-  const tr = h('tr.fabric-row', ...blanks(11), h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material),
+  return [h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material),
     num('consumption', row.consumption), mark('fabricQty', row.fabricQty), mark('received', row.received), num('deliBal', row.deliBal), num('colorQty', row.colorQty),
     mark('cutQty', row.cutQty), num('cutBal', row.cutBal),
     h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(row, { cuttingStatus: e.target.value }))),
     h('td', { 'data-col': 'expected' }, fmt.date(row.expected)), h('td', { 'data-col': 'itemType' }, row.itemType),
     h('td', h('button.correct', { type: 'button', title: 'Correct a number (with a reason)', onclick: () => {
+      const tr = getTr();
       const open = tr.nextElementSibling?.classList.contains('correct-form-row');
       if (open) { tr.nextElementSibling.remove(); return; }
       const formRow = h('tr.correct-form-row', h('td', { colSpan: HEAD.length }, correctForm(row, handlers, () => formRow.remove())));
       tr.after(formRow);
-    } }, '✎')));
-  return tr;
+    } }, '✎'))];
 }
 
-function lineRow(lb, handlers) {
-  const l = lb.line, n = lb.note;
-  const head = h(`tr.line-row${lb.inApp ? '' : '.not-in-app'}`, { 'data-po': l.poNo },
-    h('td', l.soNo), h('td', l.styleName), h('td', l.poNo), h('td', l.destination), h('td', l.styleNo), num('orderQty', l.orderQty),
+/** Left half of a sheet row (SO … Remarks) for one shipment line; the rest of the row is blank when there is no line. */
+function lineCells(lb, block, handlers) {
+  if (!lb) return [h('td', block.soNo), h('td', block.styleName), ...blanks(9)];
+  const l = lb.line, n = lb.note, grey = lb.inApp ? '' : '.not-in-app';
+  return [h('td', l.soNo), h('td', block.styleName), h(`td${grey}`, l.poNo), h(`td${grey}`, l.destination), h(`td${grey}`, l.styleNo), num('orderQty', l.orderQty),
     h('td', typed('scan', n.scanQty, (e) => handlers.line(l, { scanQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('short', n.shortQty, (e) => handlers.line(l, { shortQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('tr', n.tr, (e) => handlers.line(l, { tr: e.target.value }))),
     h('td', typed('line-no', n.lineNumber, (e) => handlers.line(l, { lineNumber: e.target.value }))),
-    h('td', typed('line-remarks', n.remarks, (e) => handlers.line(l, { remarks: e.target.value }))),
-    lb.inApp ? blanks(13) : [h('td.muted.small', { colSpan: 13 }, 'Not in app (SO or PO)')]);
-  return head;
+    h('td', typed('line-remarks', n.remarks, (e) => handlers.line(l, { remarks: e.target.value })))];
 }
 
-/** One style block: a <tbody> of its lines, their fabric rows and the Total row. */
+/** Row i of a style: its i-th shipment line on the left, its i-th cumulative fabric row on the right (the owner's layout). */
+function sheetRow(block, i, handlers) {
+  const lb = block.lines[i], row = block.fabrics[i];
+  const cls = ['tr', lb ? 'line-row' : '', row ? 'fabric-row' : '', lb && !lb.inApp && !row ? 'not-in-app' : ''].filter(Boolean).join('.');
+  let tr;
+  const right = row ? fabricCells(row, handlers, () => tr) : lb && !lb.inApp ? [h('td.muted.small', { colSpan: 13 }, 'Not in app (SO or PO)')] : blanks(13);
+  tr = h(cls, lb ? { 'data-po': lb.line.poNo } : {}, ...lineCells(lb, block, handlers), ...right);
+  return tr;
+}
+
+/** One style block: a <tbody> of rows (line on the left, fabric on the right) and the Total row. */
 export function drawBlock(block, handlers) {
   const total = h('tr.style-total', h('td'), h('td', `${block.styleName} Total`), h('td'),
     h('td', block.styleId ? typed('merchandiser', block.merchandiser, (e) => handlers.merchandiser(block, e.target.value.trim())) : ''),
     h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, block.total[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => num(c, block.total[c])), ...blanks(4));
-  return h('tbody', { 'data-style': blockKey(block) }, block.lines.map((lb) => lineRow(lb, handlers)), block.fabrics.map((row) => fabricRow(row, handlers)), total);
+  return h('tbody', { 'data-style': blockKey(block) }, Array.from({ length: Math.max(block.lines.length, block.fabrics.length) }, (_, i) => sheetRow(block, i, handlers)), total);
 }
 
 /** Draws the whole sheet into `box` (a message when there is nothing to show). */

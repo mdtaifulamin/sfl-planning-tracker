@@ -22,13 +22,12 @@ export function periodSheetName(period, mode) {
 export function weekSheetGrid(sheet, period, mode = 'week') {
   const grid = [['Shipment Schedule', ...Array(HEAD.length - 1).fill('')], HEAD];
   for (const b of sheet.blocks) {
-    for (const lb of b.lines) {
-      const l = lb.line, n = lb.note;
-      grid.push([soShort(l.soNo), b.styleName, l.poNo, l.destination, blank(l.styleNo), l.orderQty, blank(n.scanQty), blank(n.shortQty), n.tr, n.lineNumber, n.remarks, ...Array(12).fill('')]);
-    }
-    for (const f of b.fabrics) {   // cumulative per fabric + color for the whole style
-      grid.push([soShort(b.soNo), b.styleName, '', '', '', '', '', '', '', '', '', f.unit, f.description || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal,
-        blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType]);
+    // like the owner's sheet: the lines (PO, country, order qty ...) go down the left, the cumulative fabric rows down the right of the same rows
+    for (let i = 0; i < Math.max(b.lines.length, b.fabrics.length); i++) {
+      const lb = b.lines[i], f = b.fabrics[i];
+      const left = lb ? [lb.line.poNo, lb.line.destination, blank(lb.line.styleNo), lb.line.orderQty, blank(lb.note.scanQty), blank(lb.note.shortQty), lb.note.tr, lb.note.lineNumber, lb.note.remarks] : Array(9).fill('');
+      const right = f ? [f.unit, f.description || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType] : Array(12).fill('');
+      grid.push([soShort(b.soNo), b.styleName, ...left, ...right]);
     }
     const t = b.total;
     grid.push(['', `${b.styleName} Total`, '', b.merchandiser, '', t.orderQty, t.scanQty, t.shortQty, '', '', '', '', '', '', t.fabricQty, t.received, t.deliBal, t.colorQty, t.cutQty, t.cutBal, '', '', '']);
