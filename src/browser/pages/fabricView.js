@@ -39,7 +39,7 @@ export async function render(el, { soNo }) {
       lastStyle = r.styleName; lastGroup = r.group;
       const header = newGroup ? [h('tr.color-group', h('td', { colSpan: 12 + weeks.length * 2 }, h('strong', r.groupLabel)))] : [];
       return [...header, h('tr', { 'data-material': r.material }, styleCell, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description),
-        h('td.colors', r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link') : r.linkedCodes.join(', ')),
+        h('td.colors', r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link') : (r.alsoColors.length ? h('span', { title: 'Shared with colors ' + r.alsoColors.join(', ') }, `${r.group} (+${r.alsoColors.join(', ')})`) : r.linkedCodes.join(', '))),
         h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', fmt.dec(r.required)), h('td.num', manual('excess')),
         h('td.num', manual('leftover')), h('td.num', h('strong', fmt.dec(r.totalReq))), h('td.num.received', fmt.dec(r.received)), h('td.num.balance', r.balance ? h('span.warn-mark', fmt.dec(r.balance)) : h('span.pill.ok', '0')),
         weeks.flatMap((w) => {

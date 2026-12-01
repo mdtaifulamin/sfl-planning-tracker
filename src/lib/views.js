@@ -41,12 +41,14 @@ export function buildFabricRows(order) {
         Object.assign(weeks[w], { covered: c, short: Math.max(0, weeks[w].required - c) });
       }
       const balance = Math.max(0, Math.round((totalReq - received) * 1000) / 1000);
-      const group = codes.length === 1 ? codes[0] : 'other';        // one color → that color; trims / shared / unlinked → other
-      const label = (s.sap_lines ?? []).find((l) => l.color_code === group)?.color_label;
-      rows.push({ group, groupLabel: group === 'other' ? 'Other fabrics & trims (shared or not linked to one color)' : (label ? (label.startsWith(group) ? label : `${group} ${label}`) : group),
-        received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
+      const base = { received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
         linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required), excess: Number(f.excess),
-        leftover: Number(f.leftover), totalReq, weeks });
+        leftover: Number(f.leftover), totalReq, weeks };
+      // listed under every color it is linked to (a shared fabric appears in each color's group); unlinked → other
+      const label = (g) => (s.sap_lines ?? []).find((l) => l.color_code === g)?.color_label;
+      const groupLabel = (g) => (label(g) ? (label(g).startsWith(g) ? label(g) : `${g} ${label(g)}`) : g);
+      if (!codes.length) rows.push({ ...base, group: 'other', groupLabel: 'Other fabrics & trims (not linked to a color)', alsoColors: [] });
+      for (const g of codes) rows.push({ ...base, group: g, groupLabel: groupLabel(g), alsoColors: codes.filter((c) => c !== g) });
     }
     // within a style: color groups in code order, "other" last, then material number
     const mine = rows.splice(rows.findIndex((r) => r.styleName === s.sap_name) === -1 ? rows.length : rows.findIndex((r) => r.styleName === s.sap_name));

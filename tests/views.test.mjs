@@ -119,3 +119,14 @@ test('fabric rows: grouped by color (with its label), multi-color or unlinked tr
   const g002 = rows.filter((r) => r.group === '002').map((r) => r.material);
   assert.deepEqual(g002, [...g002].sort());
 });
+
+test('fabric rows: a fabric linked to several colors is listed under each of them; unlinked ones go to other', async () => {
+  const { order } = await so3525();
+  const s = order.styles.find((x) => x.sap_name === 'PADDY PRO-9102');
+  const f = s.fabrics.find((x) => x.material === '000000001500090040');   // linked to 002
+  s.color_links = [...s.color_links, { target_kind: 'fabric', target_ref: f.id, sap_color_code: '100' }];
+  const rows = buildFabricRows(order).rows.filter((r) => r.styleName === 'PADDY PRO-9102' && r.id === f.id);
+  assert.deepEqual(rows.map((r) => r.group).sort(), ['002', '100']);
+  assert.equal(rows[0].totalReq, rows[1].totalReq);
+  assert.equal(rows[0].alsoColors.length, 1);
+});
