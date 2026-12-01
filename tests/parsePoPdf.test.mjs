@@ -65,3 +65,18 @@ test('unknown delivery address produces a warning and null country', async () =>
   assert.equal(p.items[0].country, null);
   assert.ok(p.warnings.some((w) => /country/i.test(w)));
 });
+
+test('PO 4901978576 (two delivery items on ONE page): both items are read, none bleeds into the other', async () => {
+  const doc = parsePoPdf(await loadPdfItems('po-8576.pdf'));
+  assert.equal(doc.poNo, '4901978576');
+  assert.deepEqual(doc.warnings, []);
+  assert.deepEqual(doc.items.map((i) => [i.itemNo, i.country]), [['00010', 'Germany'], ['00020', 'UK']]);
+  const total = (it) => it.colors.reduce((t, c) => t + c.total, 0);
+  assert.equal(total(doc.items[0]), 1961);
+  assert.equal(total(doc.items[1]), 83);
+  const white = doc.items[1].colors.find((c) => c.code === '100');
+  assert.deepEqual(white.sizes, { XS: 7, S: 7, M: 13, L: 8 });          // XL cell is blank in the PDF
+  assert.equal(white.total, 35);
+  assert.match(doc.items[0].address, /Filderstadt/);
+  assert.match(doc.items[1].address, /Biggleswade/);
+});

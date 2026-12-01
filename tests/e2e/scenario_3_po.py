@@ -61,3 +61,13 @@ def check_po_banner_lists_sap_differences_as_text(page, base, fx):
     assert 'differences' in text
     assert '[object' not in text, text[:400]
     assert '⚠' in text
+
+
+def check_po_with_two_items_on_one_page(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-8576.pdf'])
+    page.wait_for_selector('#po-review')
+    text = page.locator('#po-review').inner_text()
+    assert 'Grid total 2,044 pcs — matches PDF Total Quantity 2,044' in text, text[:300]
+    assert page.locator('#po-review').get_by_text('Item 00010').count() == 1
+    assert page.locator('#po-review').get_by_text('Item 00020').count() == 1

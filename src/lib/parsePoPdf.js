@@ -111,9 +111,11 @@ export function parsePoPdf(pages, addressMap = {}) {
   const header = parseHeader(toRows(pages[0] ?? []));
   const items = [];
   for (const page of pages.slice(1)) {
-    const rows = toRows(page);
-    if (!rows.some((r) => rowText(r) === 'PO items')) continue;   // skip Summary pages
-    const { address, country, columns } = parseItemPage(rows, addressMap);
+    const pageRows = toRows(page);
+    // A page can hold several delivery blocks (each starts with a "PO items" heading); pages without one are skipped (Summary pages).
+    const starts = pageRows.map((r, k) => (rowText(r) === 'PO items' ? k : -1)).filter((k) => k >= 0);
+    const blocks = starts.map((from, n) => pageRows.slice(from, starts[n + 1] ?? pageRows.length));
+    for (const rows of blocks) for (const { address, country, columns } of [parseItemPage(rows, addressMap)]) {
     for (const col of columns) {
       if (!col.itemNo || !col.code) continue;
       let item = items.find((it) => it.itemNo === col.itemNo);
@@ -126,6 +128,7 @@ export function parsePoPdf(pages, addressMap = {}) {
       const sizeSum = Object.values(col.sizes).reduce((s, n) => s + n, 0);
       if (sizeSum !== total) warnings.push(`Item ${col.itemNo} color ${col.code}: sizes add up to ${sizeSum}, PDF total is ${total}`);
       item.colors.push({ code: col.code, desc: col.desc ?? '', price: col.price ?? null, sizes: col.sizes, total });
+    }
     }
   }
   const grand = items.flatMap((it) => it.colors).reduce((s, c) => s + c.total, 0);
