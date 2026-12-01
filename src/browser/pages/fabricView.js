@@ -5,19 +5,28 @@ import { db } from '../db.js';
 import { h, fmt } from '../ui.js';
 import { soNav } from './soNav.js';
 import { flagsPanel } from './flagsPanel.js';
+import { styleFilter } from './styleFilter.js';
 import { buildFabricRows } from '../../lib/views.js';
 
 export async function render(el, { soNo }) {
   let order = await db.getOrder(soNo);
   if (!order) { el.append(h('div.error', `SO ${soNo} not found`)); return; }
   const tableBox = h('div.table-wrap');
-  el.append(soNav(soNo, 'fabric'), h('h1', 'Fabric'),
+  const closed = new Set();                       // style names the planner has collapsed
+  const filter = styleFilter(order.styles.map((s) => s.sap_name), () => draw());
+  const bulk = (collapse) => { closed.clear(); if (collapse) order.styles.forEach((s) => closed.add(s.sap_name)); draw(); };
+  el.append(soNav(soNo, 'fabric'), h('h1', 'Fabric'), filter.el,
+    h('div.style-filter', h('button', { type: 'button', id: 'expand-all', onclick: () => bulk(false) }, 'Expand all'),
+      h('button', { type: 'button', id: 'collapse-all', onclick: () => bulk(true) }, 'Collapse all')),
     h('p.muted.small', 'Week columns: order qty and fabric needed for shipments in that week (Monday date). * = from SAP dates (no PO PDF linked yet). Required cell colour: green = covered by fabric received, amber = partly, red = nothing yet (received fabric covers the earliest week first). Hover for covered / short.'),
     tableBox, flagsPanel(order));
 
   const draw = () => {
-    const { rows, weeks } = buildFabricRows(order);
-    const head1 = h('tr', ['Style', 'Material', 'Description', 'Colors', 'Unit', 'Order qty', 'Required', 'Excess', 'Leftover', 'Total req', 'Received', 'Balance'].map((t) => h('th', { rowSpan: 2 }, t)),
+    const all = buildFabricRows(order);
+    const weeks = all.weeks;
+    const rows = all.rows.filter((r) => filter.matches(r.styleName));
+    filter.shown(new Set(rows.map((r) => r.styleName)).size);
+    const head1 = h('tr', ['Material', 'Description', 'Colors', 'Unit', 'Order qty', 'Required', 'Excess', 'Leftover', 'Total req', 'Received', 'Balance'].map((t) => h('th', { rowSpan: 2 }, t)),
       weeks.map((w) => h('th', { colSpan: 2, className: 'num' }, `Ship wk ${fmt.date(w)}`)));
     const head2 = h('tr', weeks.flatMap(() => [h('th.num', 'Qty'), h('th.num', 'Required')]));
     let lastStyle = null, lastGroup = null;
@@ -34,11 +43,18 @@ export async function render(el, { soNo }) {
           } });
         return input;
       };
-      const styleCell = h('td', r.styleName === lastStyle ? '' : r.styleName);
-      const newGroup = r.styleName !== lastStyle || r.group !== lastGroup;
+      const span = 11 + weeks.length * 2;
+      const newStyle = r.styleName !== lastStyle;
+      const newGroup = newStyle || r.group !== lastGroup;
       lastStyle = r.styleName; lastGroup = r.group;
-      const header = newGroup ? [h('tr.color-group', h('td', { colSpan: 12 + weeks.length * 2 }, h('strong', r.groupLabel)))] : [];
-      return [...header, h('tr', { 'data-material': r.material }, styleCell, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description),
+      const mine = rows.filter((x) => x.styleName === r.styleName);
+      const unlinked = mine.filter((x) => x.unlinked).length;
+      const styleHead = newStyle ? [h('tr.style-head', { 'data-style': r.styleName, onclick: () => { closed.has(r.styleName) ? closed.delete(r.styleName) : closed.add(r.styleName); draw(); } },
+        h('td', { colSpan: span }, `${closed.has(r.styleName) ? '▶' : '▼'} `, h('strong', r.styleName), h('span.muted.small', `  ${mine.length} fabric lines`),
+          unlinked ? h('span.warn-mark', `  ⚠ ${unlinked} not linked`) : ''))] : [];
+      if (closed.has(r.styleName)) return styleHead;
+      const header = newGroup ? [h('tr.color-group', h('td', { colSpan: span }, h('strong', r.groupLabel)))] : [];
+      return [...styleHead, ...header, h('tr', { 'data-material': r.material }, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description),
         h('td.colors', r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link') : (r.alsoColors.length ? h('span', { title: `Shared with colors ${r.alsoColors.join(', ')}. This color takes ${Math.round(r.share * 100)}% of the fabric (by order qty). Excess and Leftover are for the whole fabric.` }, `${r.group} (+${r.alsoColors.join(', ')}) ${Math.round(r.share * 100)}%`) : r.linkedCodes.join(', '))),
         h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', fmt.dec(r.required)), h('td.num', manual('excess')),
         h('td.num', manual('leftover')), h('td.num', h('strong', fmt.dec(r.totalReq))), h('td.num.received', fmt.dec(r.received)), h('td.num.balance', r.balance ? h('span.warn-mark', fmt.dec(r.balance)) : h('span.pill.ok', '0')),

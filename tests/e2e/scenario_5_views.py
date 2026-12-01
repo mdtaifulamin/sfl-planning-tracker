@@ -82,3 +82,27 @@ def check_grouped_flags_one_click_and_collapse(page, base, fx):
     assert 'color 103' not in page.locator('#flags > .flag').all_inner_texts().__str__()
     page.locator('#flags details.checked-flags summary').click()
     assert 'SAP wrong, merch informed' in page.inner_text('#flags details.checked-flags')
+
+
+def check_style_filter_and_collapse_on_fabric_and_shipment(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('tr.style-head')
+    total = page.locator('#fabric tr[data-material]').count()
+    assert total > 0
+    page.fill('#style-search', 'zzz-no-such-style')
+    assert page.locator('#fabric tr[data-material]').count() == 0
+    page.fill('#style-search', 'paddy')
+    assert page.locator('#fabric tr[data-material]').count() > 0
+    page.click('#style-search ~ button')                      # Show all
+    assert page.locator('#fabric tr[data-material]').count() == total
+    page.click('#collapse-all')
+    assert page.locator('#fabric tr[data-material]').count() == 0
+    page.locator('tr.style-head').first.click()               # open one style again
+    assert page.locator('#fabric tr[data-material]').count() > 0
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table#shipment')
+    n = page.locator('table#shipment tbody tr:visible').count()
+    assert n > 0
+    page.fill('#style-search', 'zzz-no-such-style')
+    assert page.locator('table#shipment tbody tr:visible').count() == 0
+    page.select_option('#style-pick', index=1)
+    assert page.locator('table#shipment tbody tr:visible').count() > 0

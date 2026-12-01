@@ -7,6 +7,7 @@ import { db } from '../db.js';
 import { h, fmt } from '../ui.js';
 import { soNav } from './soNav.js';
 import { flagsPanel } from './flagsPanel.js';
+import { styleFilter } from './styleFilter.js';
 import { buildShipmentRows } from '../../lib/views.js';
 import { latestByColor } from '../../lib/progress.js';
 
@@ -31,7 +32,7 @@ export async function render(el, { soNo }) {
         } });
     }
     const statusCls = r.status === 'covered' ? 'pill.ok' : r.status === 'not started' ? 'pill' : 'pill.warn';
-    return h('tr', h('td', r.season ?? ''), h('td', r.styleNo ?? ''), h('td', r.styleName), h('td', `${r.poNo}${r.fromSap ? '*' : ''}`), h('td', r.itemNo ?? ''),
+    return h('tr', { 'data-style': r.styleName }, h('td', r.season ?? ''), h('td', r.styleNo ?? ''), h('td', r.styleName), h('td', `${r.poNo}${r.fromSap ? '*' : ''}`), h('td', r.itemNo ?? ''),
       h('td', r.formName ?? ''), h('td', r.country ?? (r.fromSap ? '' : h('span.warn-mark', '⚠'))), h('td', fmt.date(r.ihod)), h('td', `${r.colorCode} ${r.colorDesc ?? ''}`),
       h('td.num', fmt.dec(r.price)), h('td.num', fmt.qty(r.qty)), h('td.num', pr),
       h('td.num.cut', fmt.qty(r.cut)), h('td.num', fmt.qty(Math.round(r.cutBalance))),
@@ -40,7 +41,13 @@ export async function render(el, { soNo }) {
       h('td.num.sew', fmt.qty(r.sew)), h('td.num', fmt.qty(Math.round(r.sewBalance))), h('td', h(`span.${statusCls}`, r.status)));
   });
 
-  el.append(soNav(soNo, 'shipment'), h('h1', 'Shipment & production'),
+  // Style filter: rows and sewing blocks carry data-style and are hidden/shown in place (no redraw).
+  const filter = styleFilter(order.styles.map((s) => s.sap_name), () => {
+    const seen = new Set();
+    el.querySelectorAll('[data-style]').forEach((n) => { const ok = filter.matches(n.dataset.style); n.hidden = !ok; if (ok) seen.add(n.dataset.style); });
+    filter.shown(seen.size);
+  });
+  el.append(soNav(soNo, 'shipment'), h('h1', 'Shipment & production'), filter.el,
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
     h('div.table-wrap', h('table', { id: 'shipment' }, h('thead', h('tr', cols.map((t) => h('th', t)))), h('tbody', body))),
@@ -77,7 +84,7 @@ function sewingPanel(order) {
       }
       location.reload();
     } }, 'Fill all from cutting report');
-    box.append(h('div.row', h('h3', s.sap_name), fillAll), table);
+    box.append(h('div', { 'data-style': s.sap_name }, h('div.row', h('h3', s.sap_name), fillAll), table));
   }
   return box;
 }

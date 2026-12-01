@@ -69,3 +69,7 @@ nav.so-nav a.active { font-weight: 700; text-decoration: none; color: var(--ink)
 td.cov-ok { background: var(--ok-bg); } td.cov-part { background: var(--warn-bg); } td.cov-none { background: var(--bad-bg); }
 
 #fabric tr.color-group td { background: #e8eef6; color: #1f4e79; padding: 6px 8px; }
+#fabric tr.style-head td { background: #1f4e79; color: #fff; padding: 8px; cursor: pointer; }
+#fabric tr.style-head .muted, #fabric tr.style-head .warn-mark { color: #dbe7f3; }
+.style-filter { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.style-filter input[type=search] { min-width: 220px; }
