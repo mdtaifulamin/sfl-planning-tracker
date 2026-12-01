@@ -17,38 +17,45 @@ export function buildFabricRows(order) {
     const shipLines = (code) => { if (!linesFor.has(code)) linesFor.set(code, shipLinesForColor(s, code)); return linesFor.get(code); };
     for (const f of s.fabrics) {
       const codes = [...new Set(links.filter((l) => l.target_kind === 'fabric' && l.target_ref === f.id).map((l) => l.sap_color_code))].sort();
-      const totalReq = totalRequired({ required: Number(f.required), excess: Number(f.excess), leftover: Number(f.leftover) });
-      const weeks = {};
-      let orderQty = 0;
-      for (const code of codes) {
-        for (const l of shipLines(code)) {
-          orderQty += l.qty;
-          if (!l.ihod) continue;
-          const w = weekStart(l.ihod);
-          allWeeks.add(w);
-          weeks[w] ??= { qty: 0, required: 0, fromSap: false };
-          weeks[w].qty += l.qty;
-          weeks[w].fromSap ||= l.fromSap;
-        }
-      }
-      for (const w of Object.values(weeks)) w.required = requiredForShipment(w.qty, orderQty, totalReq);
-      // received fabric covers the earliest shipment week first
-      const received = (f.fabric_receipts ?? []).reduce((t, r) => t + Number(r.qty), 0);
-      let left = Math.max(0, received);
-      for (const w of Object.keys(weeks).sort()) {
-        const c = Math.min(weeks[w].required, left);
-        left -= c;
-        Object.assign(weeks[w], { covered: c, short: Math.max(0, weeks[w].required - c) });
-      }
-      const balance = Math.max(0, Math.round((totalReq - received) * 1000) / 1000);
-      const base = { received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
-        linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required), excess: Number(f.excess),
-        leftover: Number(f.leftover), totalReq, weeks };
-      // listed under every color it is linked to (a shared fabric appears in each color's group); unlinked → other
+      const wholeTotal = totalRequired({ required: Number(f.required), excess: Number(f.excess), leftover: Number(f.leftover) });
+      const wholeReceived = (f.fabric_receipts ?? []).reduce((t, r) => t + Number(r.qty), 0);
+      const qtyOf = (code) => shipLines(code).reduce((t, l) => t + l.qty, 0);
+      const wholeQty = codes.reduce((t, c) => t + qtyOf(c), 0);
       const label = (g) => (s.sap_lines ?? []).find((l) => l.color_code === g)?.color_label;
       const groupLabel = (g) => (label(g) ? (label(g).startsWith(g) ? label(g) : `${g} ${label(g)}`) : g);
-      if (!codes.length) rows.push({ ...base, group: 'other', groupLabel: 'Other fabrics & trims (not linked to a color)', alsoColors: [] });
-      for (const g of codes) rows.push({ ...base, group: g, groupLabel: groupLabel(g), alsoColors: codes.filter((c) => c !== g) });
+      // A fabric linked to several colors is split between them by each color's order qty (equal split if all are 0).
+      const slice = (group, sliceCodes, share) => {
+        const totalReq = wholeTotal * share, received = wholeReceived * share;
+        const weeks = {};
+        let orderQty = 0;
+        for (const code of sliceCodes) {
+          for (const l of shipLines(code)) {
+            orderQty += l.qty;
+            if (!l.ihod) continue;
+            const w = weekStart(l.ihod);
+            allWeeks.add(w);
+            weeks[w] ??= { qty: 0, required: 0, fromSap: false };
+            weeks[w].qty += l.qty;
+            weeks[w].fromSap ||= l.fromSap;
+          }
+        }
+        for (const w of Object.values(weeks)) w.required = requiredForShipment(w.qty, orderQty, totalReq);
+        // received fabric covers the earliest shipment week first
+        let left = Math.max(0, received);
+        for (const w of Object.keys(weeks).sort()) {
+          const c = Math.min(weeks[w].required, left);
+          left -= c;
+          Object.assign(weeks[w], { covered: c, short: Math.max(0, weeks[w].required - c) });
+        }
+        const balance = Math.max(0, Math.round((totalReq - received) * 1000) / 1000);
+        rows.push({ group, groupLabel: group === 'other' ? 'Other fabrics & trims (not linked to a color)' : groupLabel(group),
+          alsoColors: group === 'other' ? [] : codes.filter((c) => c !== group), share,
+          received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
+          linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required) * share, excess: Number(f.excess),
+          leftover: Number(f.leftover), totalReq, weeks });
+      };
+      if (!codes.length) slice('other', [], 1);
+      for (const g of codes) slice(g, [g], wholeQty > 0 ? qtyOf(g) / wholeQty : 1 / codes.length);
     }
     // within a style: color groups in code order, "other" last, then material number
     const mine = rows.splice(rows.findIndex((r) => r.styleName === s.sap_name) === -1 ? rows.length : rows.findIndex((r) => r.styleName === s.sap_name));

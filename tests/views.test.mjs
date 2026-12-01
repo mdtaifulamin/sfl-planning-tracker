@@ -127,6 +127,12 @@ test('fabric rows: a fabric linked to several colors is listed under each of the
   s.color_links = [...s.color_links, { target_kind: 'fabric', target_ref: f.id, sap_color_code: '100' }];
   const rows = buildFabricRows(order).rows.filter((r) => r.styleName === 'PADDY PRO-9102' && r.id === f.id);
   assert.deepEqual(rows.map((r) => r.group).sort(), ['002', '100']);
-  assert.equal(rows[0].totalReq, rows[1].totalReq);
-  assert.equal(rows[0].alsoColors.length, 1);
+  const [a, b] = rows.sort((x, y) => x.group.localeCompare(y.group));      // 002 (2,841 pcs), 100 (1,184 pcs)
+  assert.equal(a.orderQty, 2841); assert.equal(b.orderQty, 1184);
+  assert.equal(a.totalReq.toFixed(3), (759.26 * 2841 / 4025).toFixed(3));
+  assert.equal(b.totalReq.toFixed(3), (759.26 * 1184 / 4025).toFixed(3));
+  assert.equal((a.totalReq + b.totalReq).toFixed(2), '759.26');
+  assert.equal(a.required + b.required > 0, true);
+  assert.equal(a.alsoColors.length, 1);
+  assert.equal(Object.values(b.weeks).reduce((t, w) => t + w.qty, 0), 1184);       // weeks only from its own color
 });
