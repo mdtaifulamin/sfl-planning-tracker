@@ -15,11 +15,13 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d t -f "$HERE/stub_supabase.sql" >/dev/null
 "${PSQL[@]}" -d t -f "$HERE/../schema.sql" >/dev/null
 "${PSQL[@]}" -d t -At -f "$HERE/schema_test.sql"
-# the Phase 2 update script must also apply cleanly on top of the schema
-"${PSQL[@]}" -d t -f "$HERE/../updates/2026-11-30-phase2.sql" >/dev/null && echo "UPDATE SCRIPT OK"
+# the Phase 3 update script must apply cleanly on top of the schema, twice (the Phase 2 script is only for old databases: see below)
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-01-phase3.sql" >/dev/null && echo "PHASE 3 UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-01-phase3.sql" >/dev/null
 # and on a database created from the original Phase 1 schema (what is live)
 "${PSQL[@]}" -c "create database old" >/dev/null
 sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null   # roles are cluster-wide, already created
 "${PSQL[@]}" -d old -f "$HERE/schema_phase1.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-11-30-phase2.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-01-phase3.sql" >/dev/null
+"${PSQL[@]}" -d old -At -c "select 'OLD DB PHASE 3: ' || count(*) from information_schema.columns where table_name='order_summary' and column_name in ('last_ihod','pos_without_pdf','ready_manual')"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB UPDATED: ' || count(*) from information_schema.columns where table_name='daily_progress' and column_name='sew_input_report'"

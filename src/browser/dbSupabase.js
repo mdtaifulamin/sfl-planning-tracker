@@ -3,6 +3,7 @@
 // Depends on: vendor/supabase.umd.js (loaded by index.html as window.supabase), lib/checks. Used by: db.js.
 
 import { flagKey } from '../lib/checks.js';
+import { RESTORE_TABLES } from '../lib/archiveFile.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const chunks = (rows, n = 500) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
@@ -145,6 +146,69 @@ export function createSupabaseDb(url, key) {
     },
     async setSewInput(styleId, colorCode, day, value, source) {
       ok(await sb.from('daily_progress').upsert({ style_id: styleId, color_code: colorCode, day, sew_input: value, sew_source: source }, { onConflict: 'style_id,color_code,day' }));
+    },
+
+    // ───── Phase 3: archive / restore ─────
+    async exportOrderRaw(soNo) {
+      const selectIn = async (table, col, ids) => {
+        const out = [];
+        for (const part of chunks([...ids], 150)) out.push(...ok(await sb.from(table).select('*').in(col, part)));
+        return out;
+      };
+      const [so] = ok(await sb.from('sales_orders').select('*, buyer:buyers(name)').eq('so_no', soNo));
+      if (!so) throw new Error(`SO ${soNo} not found`);
+      const { buyer, ...soRow } = so;
+      const styles = ok(await sb.from('styles').select('*').eq('so_id', so.id));
+      const sIds = styles.map((x) => x.id);
+      const fabrics = await selectIn('fabrics', 'style_id', sIds);
+      const pos = await selectIn('pos', 'style_id', sIds);
+      const poItems = await selectIn('po_items', 'po_id', pos.map((x) => x.id));
+      const tables = {
+        sales_orders: [soRow], styles, sap_lines: await selectIn('sap_lines', 'style_id', sIds), fabrics,
+        fabric_receipts: await selectIn('fabric_receipts', 'fabric_id', fabrics.map((x) => x.id)),
+        color_links: await selectIn('color_links', 'style_id', sIds), daily_progress: await selectIn('daily_progress', 'style_id', sIds),
+        pos, po_items: poItems, po_item_qty: await selectIn('po_item_qty', 'po_item_id', poItems.map((x) => x.id)),
+        flags: ok(await sb.from('flags').select('*').eq('so_id', so.id)), style_aliases: ok(await sb.from('style_aliases').select('*').eq('so_id', so.id)),
+      };
+      return { tables, buyerName: buyer?.name ?? null };
+    },
+    async restoreOrderRaw(parsed) {
+      const me = await this.currentProfile();
+      if (!me?.is_admin) throw new Error('Only an admin can restore an order');
+      if (ok(await sb.from('sales_orders').select('id').eq('so_no', parsed.soNo)).length) throw new Error(`SO ${parsed.soNo} already exists in the database`);
+      const poNos = parsed.tables.pos.map((p) => p.po_no);
+      const taken = poNos.length ? ok(await sb.from('pos').select('po_no').in('po_no', poNos)) : [];
+      if (taken.length) throw new Error(`PO ${taken[0].po_no} already exists in the database (in another SO)`);
+      const buyer = parsed.buyerName ? ok(await sb.from('buyers').select('id').eq('name', parsed.buyerName).maybeSingle()) : null;
+      for (const t of RESTORE_TABLES) {
+        const rows = parsed.tables[t].map((r) => (t === 'sales_orders' ? { ...r, buyer_id: buyer?.id ?? null } : r));
+        await upsertRows(t, rows, 'id');
+      }
+      return { soNo: parsed.soNo };
+    },
+    async logArchive({ soNo, buyer, styles, totalQty, fileName }) {
+      ok(await sb.from('archive_log').insert({ so_no: soNo, buyer, styles, total_qty: totalQty, file_name: fileName }));
+    },
+    async listArchived() {
+      const rows = ok(await sb.from('archive_log').select('*').order('archived_at', { ascending: false }));
+      const names = new Map(ok(await sb.from('profiles').select('user_id, name')).map((p) => [p.user_id, p.name]));
+      return rows.map((r) => ({ ...r, archived_by_name: names.get(r.archived_by) ?? '' }));
+    },
+    async markRestored(soNo) {
+      const [row] = ok(await sb.from('archive_log').select('id').eq('so_no', soNo).is('restored_at', null).order('archived_at', { ascending: false }).limit(1));
+      if (row) ok(await sb.from('archive_log').update({ restored_at: new Date().toISOString() }).eq('id', row.id));
+    },
+    async setReadyManual(soNo, value) {
+      const done = ok(await sb.from('sales_orders').update({ ready_manual: !!value }).eq('so_no', soNo).select('id'));
+      if (!done.length) throw new Error('Only an admin can mark an order ready to archive');
+    },
+    async getDatabaseSize() { return { bytes: Number(ok(await sb.rpc('database_size'))), limitBytes: 524288000 }; },
+    async getChangeLog(soNo) {
+      const raw = await this.exportOrderRaw(soNo);
+      const ids = RESTORE_TABLES.flatMap((t) => raw.tables[t].map((r) => String(r.id)));
+      const out = [];
+      for (const part of chunks(ids, 100)) out.push(...ok(await sb.from('activity_log').select('*').in('row_id', part)));
+      return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
     },
 
     async deleteOrder(soNo) {

@@ -13,6 +13,8 @@ const routes = [
   ['#/so/:soNo/colors', () => import('./pages/colorMatch.js')],
   ['#/so/:soNo/fabric', () => import('./pages/fabricView.js')],
   ['#/so/:soNo/shipment', () => import('./pages/shipmentView.js')],
+  ['#/so/:soNo/archive', () => import('./pages/archiveSo.js')],
+  ['#/archived', () => import('./pages/archived.js')],
   ['#/settings', () => import('./pages/settings.js')],
 ];
 
@@ -33,7 +35,7 @@ async function drawHeader(profile) {
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
   top.append(h('span.brand', 'Planning Tracker'));
   if (profile) {
-    top.append(h('nav', link('#/orders', 'Orders'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/settings', 'Settings')));
+    top.append(h('nav', link('#/orders', 'Orders'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/archived', 'Archived'), link('#/settings', 'Settings')));
   }
   top.append(h('span.spacer'));
   if (db.mode === 'demo') top.append(h('span.badge', { title: 'Data stays in this browser only. Fill src/config.js to share.' }, 'DEMO MODE'));

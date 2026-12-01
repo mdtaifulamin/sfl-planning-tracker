@@ -36,6 +36,34 @@ do $$ begin
   if (select buyer from order_summary) <> 'HUGO BOSS' then raise exception 'order_summary buyer wrong'; end if;
 end $$;
 
+-- Phase 3: ready-to-archive inputs. P2 (SAP only) has no PDF -> 1; a PDF item whose qty is all 0 (cancelled) is ignored for last_ihod
+update po_items set ihod = '2026-10-20' where item_no = '00010';
+insert into po_items (po_id, item_no, ihod) select id, '00020', '2026-12-30' from pos where po_no = 'P1';
+insert into po_item_qty (po_item_id, color_code, size, qty) select id, '001', 'S', 0 from po_items where item_no = '00020';
+do $$ begin
+  if (select pos_without_pdf from order_summary where so_no = '30003525') <> 1 then raise exception 'pos_without_pdf wrong'; end if;
+  if (select last_ihod from order_summary where so_no = '30003525') <> date '2026-10-20' then raise exception 'last_ihod must ignore cancelled (0 qty) items'; end if;
+  if (select ready_manual from order_summary where so_no = '30003525') then raise exception 'ready_manual should default to false'; end if;
+  if (select database_size()) <= 0 then raise exception 'database_size wrong'; end if;
+end $$;
+-- archive_log: planner may read but not write
+do $$ begin
+  begin
+    insert into archive_log (so_no, file_name) values ('X', 'f');
+    raise exception 'planner wrote archive_log';
+  exception when insufficient_privilege or check_violation then null;
+  end;
+  if (select count(*) from archive_log) <> 0 then raise exception 'archive_log should be readable and empty'; end if;
+end $$;
+
+do $$ begin
+  begin
+    update sales_orders set ready_manual = true where so_no = '30003525';
+    raise exception 'planner marked an SO ready';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
 -- planner cannot delete a sales order (RLS hides the row from delete -> 0 rows)
 delete from sales_orders where so_no = '30003525';
 do $$ begin
@@ -62,6 +90,12 @@ end $$;
 
 -- admin can delete; children cascade
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+insert into archive_log (so_no, buyer, styles, total_qty, file_name) values ('30003525', 'HUGO BOSS', 'PADDY PROX6736', 421, 'SO-30003525_2026-12-01.xlsx');
+update archive_log set restored_at = now() where so_no = '30003525';
+do $$ begin
+  if (select archived_by from archive_log) <> '00000000-0000-0000-0000-00000000000a' then raise exception 'archived_by not stamped'; end if;
+end $$;
+update sales_orders set ready_manual = true where so_no = '30003525';
 delete from sales_orders where so_no = '30003525';
 do $$ begin
   if (select count(*) from fabrics) <> 0 then raise exception 'cascade delete failed'; end if;

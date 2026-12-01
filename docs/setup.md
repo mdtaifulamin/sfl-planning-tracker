@@ -80,10 +80,13 @@ their monthly credits.)
 
 - **Phase 2 (daily reports):** Supabase → SQL Editor → New query → paste all of `supabase/updates/2026-11-30-phase2.sql` → Run.
   Safe to run more than once. Then upload the new site zip to Cloudflare as in step 6.
+- **Phase 3 (archive):** same way with `supabase/updates/2026-12-01-phase3.sql`. Run it **after** the Phase 2 script (never run the
+  Phase 2 script again afterwards). Safe to run more than once. Then upload the new site zip.
 
 ## Everyday notes
 
 - **Pausing:** a free project pauses after 7 days with no use (e.g. long Eid holidays). Supabase
   emails a warning first. To wake it: open supabase.com → your project → **Restore**. No data is lost.
 - **Adding a planner later:** step 3.2 again.
-- **Backups:** finished SOs are archived to your PC from the app (Phase 3).
+- **Backups:** open an SO → **Archive** to download its Excel workbook and restore file; **Orders → Export all to Excel** saves everything at any time.
+- **Archiving:** an SO is "Ready to archive" one month after the latest PO-PDF ship date once every PO has its PDF (the admin can also mark it ready). Only the admin can delete it from Supabase, after both files are downloaded and the SO number is typed. **Archived** lists them and restores from the restore file.

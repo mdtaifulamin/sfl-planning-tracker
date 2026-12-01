@@ -73,3 +73,7 @@ td.cov-ok { background: var(--ok-bg); } td.cov-part { background: var(--warn-bg)
 #fabric tr.style-head .muted, #fabric tr.style-head .warn-mark { color: #dbe7f3; }
 .style-filter { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
 .style-filter input[type=search] { min-width: 220px; }
+
+.bar { background: #e5e9ef; border-radius: 6px; height: 14px; overflow: hidden; }
+.bar .fill { height: 100%; } .bar .fill.ok { background: #3a9d5d; } .bar .fill.warn { background: #e0a030; } .bar .fill.bad { background: #c0392b; }
+button.danger { background: #c0392b; color: #fff; } button.danger:disabled { background: #d9a7a0; }
