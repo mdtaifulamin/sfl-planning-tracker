@@ -59,3 +59,9 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/dailyMatch.js` | Ties report rows to SOs, styles (name or saved alias) and fabrics |
 | `src/lib/progress.js` | Report rows → daily figures per style + color + day (lowest part, only changes stored) |
 | `src/browser/pages/dailyUploads.js` | Daily uploads screen: drop the 4 reports, confirm unknown style names, save changes |
+| `src/lib/readyToArchive.js` | Ready-to-archive rule: all POs have a PDF + one month after the latest PO-PDF ship date (or admin mark) |
+| `src/lib/archiveFile.js` | Restore-file format (make/parse/validate) and archive file names |
+| `src/lib/archiveSheets.js` | Rows of the archive workbook (Fabric, Shipment, PO items, receipts, history, links, checks, change log) and the Orders sheet |
+| `src/browser/pages/archiveSo.js` | Archive SO screen: ready status, admin mark, two downloads, typed delete |
+| `src/browser/pages/archived.js` | Archived log and admin restore from a restore file |
+| `src/browser/pages/styleFilter.js` | Style search + drop-down used on Fabric and Shipment screens |
