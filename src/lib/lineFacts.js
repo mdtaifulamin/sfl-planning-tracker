@@ -74,3 +74,27 @@ export function lineCutFacts(order, asOf) {
   }
   return out;
 }
+
+/**
+ * Puts the planner's typed values on the facts of ONE shipment line (PO + item + seq): the cutting status, and a correction
+ * (fabricQty / received / cutQty) replacing the app's value. A correction of 0 counts. A fabric shared by several colors is
+ * corrected on its first color row only. `corrected` keeps the app's own value so the screen can show it.
+ * @param {Array} facts from lineFabricFacts for this line's PO|item
+ * @param {{fabrics?: Array}|null|undefined} notes from db.getShipmentNotes
+ * @param {{poNo:string,itemNo:string,seq:number}} line
+ * @returns {Array} facts + `cuttingStatus` and `corrected: {field, appValue, reason} | null`
+ */
+export function applyOverrides(facts, notes, line) {
+  const mine = new Map((notes?.fabrics ?? []).filter((n) => n.poNo === line.poNo && n.itemNo === line.itemNo && n.seq === line.seq).map((n) => [n.fabricId, n]));
+  const used = new Set();
+  return facts.map((f) => {
+    const n = mine.get(f.fabricId);
+    const out = { ...f, cuttingStatus: n?.cuttingStatus ?? '', corrected: null };
+    if (n?.overrideField && n.overrideValue !== null && n.overrideValue !== undefined && !used.has(f.fabricId)) {
+      used.add(f.fabricId);
+      out.corrected = { field: n.overrideField, appValue: f[n.overrideField], reason: n.reason ?? '' };
+      out[n.overrideField] = n.overrideValue;
+    }
+    return out;
+  });
+}
