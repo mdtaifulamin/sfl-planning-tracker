@@ -1,5 +1,5 @@
 // shippedMatch.js — ties each row of a shipped file to a style of the app: by PO number first, then SO + a similar style name,
-// then a style name the planner assigned before (alias), then an exact style name. Rows that match nothing stay unmatched so the
+// then a style name the planner assigned before (alias), then an exact style name. Rows of an SO the app does not hold are 'foreign' (ignored). Rows that match nothing stay unmatched so the
 // planner can assign a style. A different style name in the file on a PO that matched only raises a note (styleDiffers).
 // Depends on: nothing. Used by: Shipped tab, forecast.
 
@@ -20,7 +20,7 @@ export function buildIndex(orders) {
       for (const po of new Set([...(s.sap_lines ?? []).map((l) => l.po_no), ...(s.pos ?? []).map((p) => p.po_no)])) if (po && !poMap.has(po)) poMap.set(po, info);
     }
   }
-  return { poMap, styles };
+  return { poMap, styles, soSet: new Set(orders.map((o) => o.so_no)) };
 }
 
 /**
@@ -31,12 +31,14 @@ export function matchShipped(rows, index, aliases = {}) {
   const pick = (list, soNo) => list.find((s) => s.soNo === soNo) ?? list[0];
   return rows.map((r) => {
     const n = normStyle(r.fileStyle);
-    const out = (info, by, styleDiffers = false) => ({ ...r, match: info ? { styleId: info.styleId, styleName: info.styleName, soNo: info.soNo } : null, by, styleDiffers });
+    const out = (info, by, styleDiffers = false) => ({ ...r, match: info ? { styleId: info.styleId, styleName: info.styleName, soNo: info.soNo } : null, by, styleDiffers, foreign: false });
     const byPo = r.poNo ? index.poMap.get(r.poNo) : null;
     if (byPo) {
       const aliased = aliases[n] === byPo.styleName;
       return out(byPo, 'po', !!n && !aliased && !similar(n, normStyle(byPo.styleName)));
     }
+    // an SO that is not in the app is another buyer's / an unsaved order: nothing to match or to assign
+    if (r.soNo && index.soSet && !index.soSet.has(r.soNo)) return { ...out(null, 'other'), foreign: true };
     if (r.soNo && n) {
       const hit = index.styles.filter((s) => s.soNo === r.soNo && similar(n, s.n));
       if (hit.length) return out(hit[0], 'so+style');

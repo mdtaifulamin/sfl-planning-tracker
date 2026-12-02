@@ -17,7 +17,7 @@ const RULES = {
   excess: (n) => has(n, 'excess', 'extra'),
   short: (n) => has(n, 'short'),
   shipped: (n) => (has(n, 'ship', 'dispatch', 'invoice') && has(n, 'qty', 'quantity', 'pcs', 'pc')) || ['qty', 'quantity', 'shipped', 'pcs', 'shipment'].includes(n),
-  po: (n) => ['po', 'pono', 'ponumber', 'ponum', 'buyerpo', 'pono'].includes(n) || has(n, 'purchaseorder'),
+  po: (n) => ['po', 'pono', 'ponumber', 'ponum', 'buyerpo', 'orderpo'].includes(n) || has(n, 'purchaseorder', 'ponumber', 'orderpo', 'ordernumber'),
   so: (n) => ['so', 'sono', 'sonumber', 'sonum', 'sapso', 'sapsono'].includes(n) || has(n, 'salesorder'),
   date: (n) => has(n, 'date') || n === 'day',
   style: (n) => has(n, 'style') || n === 'article',

@@ -81,7 +81,8 @@ export async function render(el) {
     const parsed = parseShippedRows(p.grid, p.hr, p.mapping);
     p.rows = parsed.rows;
     const matched = matchAll(parsed.rows);
-    const unmatched = matched.filter((r) => !r.match);
+    const unmatched = matched.filter((r) => !r.match && !r.foreign);
+    const foreign = matched.filter((r) => r.foreign);
     const groups = new Map();
     for (const r of unmatched) {
       const k = `${r.poNo}|${normStyle(r.fileStyle)}`;
@@ -92,7 +93,7 @@ export async function render(el) {
     const dates = parsed.rows.map((r) => r.shipDate).sort();
     const styleNames = [...new Set(state.index.styles.map((s) => s.styleName))].sort();
     const differs = [...new Set(matched.filter((r) => r.styleDiffers).map((r) => `${r.poNo}: "${r.fileStyle}" → ${r.match.styleName}`))];
-    const saveRows = () => parsed.rows.filter((r) => !p.ignored.has(`${r.poNo}|${normStyle(r.fileStyle)}`));
+    const saveRows = () => matched.filter((r) => !r.foreign && !p.ignored.has(`${r.poNo}|${normStyle(r.fileStyle)}`));
 
     const groupRow = (g) => {
       const pick = h('select', { 'aria-label': 'Style' }, h('option', { value: '' }, 'Choose the style…'), ...styleNames.map((n) => h('option', { value: n }, n)));
@@ -108,7 +109,7 @@ export async function render(el) {
     clear(flow).append(h('section.card', { id: 'check' },
       h('h2', `Check ${p.fileName}`),
       h('p', { id: 'check-summary' },
-        `${parsed.rows.length} rows, ${fmt.date(dates[0])} to ${fmt.date(dates.at(-1))}. Matched by PO: ${byHow('po')}; by SO + style: ${byHow('so+style')}; by an assigned style name: ${byHow('alias') + byHow('style')}; not matched: ${unmatched.length}.`),
+        `${parsed.rows.length} rows, ${fmt.date(dates[0])} to ${fmt.date(dates.at(-1))}. Matched by PO: ${byHow('po')}; by SO + style: ${byHow('so+style')}; by an assigned style name: ${byHow('alias') + byHow('style')}; not matched: ${unmatched.length}. ${foreign.length ? `${foreign.length} rows are of SOs not in the app (other orders) and are left out.` : ''}`),
       p.remembered ? h('p.muted', 'Columns remembered from the last file with these headings. ', h('button.link', { type: 'button', id: 'change-columns', onclick: drawMapping }, 'Change columns')) : h('button.link', { type: 'button', id: 'change-columns', onclick: drawMapping }, 'Change columns'),
       parsed.warnings.length ? h('details', h('summary', `${parsed.warnings.length} rows skipped`), h('ul', parsed.warnings.slice(0, 50).map((w) => h('li', w)))) : null,
       differs.length ? h('details', { id: 'differs' }, h('summary', `${differs.length} PO(s) have another style name in the file (matched by PO, nothing to do)`), h('ul', differs.slice(0, 50).map((w) => h('li', w)))) : null,

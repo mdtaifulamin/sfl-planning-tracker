@@ -52,3 +52,9 @@ test('rows without a date or without anything to match are skipped with a warnin
   assert.equal(rows.length, 1); assert.equal(rows[0].shipped, 7);
   assert.equal(warnings.length, 2); assert.match(warnings[0], /Row 2/); assert.match(warnings[1], /Row 3/);
 });
+
+test('the real daily shipped sheet: "Order / Po. Number" is the PO, "Shipped Qty.(Pcs)" shipped, "Order Qty.(Pcs)" is nothing', () => {
+  const heads = ['Date', ' Buyer', 'SO. No', 'Style', 'Order / Po. Number', 'Order Qty.(Pcs)', 'Shipped Qty.(Pcs)', 'CTN', 'Excess', 'Short', 'Mode of Ship', 'C/Van No.', 'Challan/OBD No.', 'Invoice No'];
+  const m = guessMapping(heads);
+  assert.deepEqual(m, { date: 0, po: 4, so: 2, style: 3, shipped: 6, excess: 8, short: 9 });
+});

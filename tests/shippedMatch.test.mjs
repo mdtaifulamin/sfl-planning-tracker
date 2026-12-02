@@ -40,3 +40,14 @@ test('a PO that is not in the app and has no style stays unmatched', () => {
   const [a] = matchShipped([row({ poNo: 'ZZ' })], idx);
   assert.equal(a.match, null);
 });
+
+test('a row of an SO that is not in the app (other buyer) is foreign, not unmatched; SO in the app with an unknown style stays unmatched', () => {
+  const [a, b, c] = matchShipped([
+    row({ soNo: '30003292', fileStyle: 'MW0MW46844' }),
+    row({ soNo: '30003525', fileStyle: 'ZZZ UNKNOWN' }),
+    row({ soNo: '30003292', poNo: 'P9', fileStyle: 'x' }),
+  ], idx);
+  assert.deepEqual([a.match, a.by, a.foreign], [null, 'other', true]);
+  assert.deepEqual([b.match, b.foreign], [null, false]);
+  assert.equal(c.match.styleId, 's3', 'a PO of ours still matches even if the SO column says otherwise');
+});

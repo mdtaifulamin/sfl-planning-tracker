@@ -69,7 +69,7 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
     planByKey.get(k).push(p);
   }
   const matched = matchShipped(shipped, buildIndex(orders), aliases);
-  const unmatched = matched.filter((r) => !r.match);
+  const unmatched = matched.filter((r) => !r.match && !r.foreign);
   const flags = [];
   const rows = [];
 
