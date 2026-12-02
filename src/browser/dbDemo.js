@@ -3,6 +3,7 @@
 // Anyone can sign in; data stays on this one computer. Depends on: lib/checks (flagKey).
 
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
+import { isCommonItem } from '../lib/commonItems.js';
 import { flagKey } from '../lib/checks.js';
 
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
@@ -98,7 +99,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
           ...s,
           line_edits: (data.line_edits ?? []).filter((e) => e.style_id === s.id),
           sap_lines: applyLineEdits(data.sap_lines.filter((l) => l.style_id === s.id), (data.line_edits ?? []).filter((e) => e.style_id === s.id)),
-          fabrics: data.fabrics.filter((f) => f.style_id === s.id).map((f) => ({ ...f, fabric_receipts: (data.fabric_receipts ?? []).filter((r) => r.fabric_id === f.id) })),
+          fabrics: data.fabrics.filter((f) => f.style_id === s.id && !isCommonItem(f.description)).map((f) => ({ ...f, fabric_receipts: (data.fabric_receipts ?? []).filter((r) => r.fabric_id === f.id) })),
           daily_progress: (data.daily_progress ?? []).filter((p) => p.style_id === s.id),
           color_links: data.color_links.filter((c) => c.style_id === s.id),
           pos: data.pos.filter((p) => p.style_id === s.id).map((p) => ({

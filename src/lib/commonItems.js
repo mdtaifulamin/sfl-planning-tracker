@@ -1,6 +1,6 @@
 // commonItems.js — fabric-booking lines that belong to every style whatever its colours (e.g. the hangtag loop).
-// They are left off the Colors screen so they are never "need you" and never linked to one colour.
-// Depends on: nothing. Used by: pages/colorMatch.js. To add another item, add its words below.
+// They are not tracked at all: skipped when the fabric booking is read, and hidden from orders already saved.
+// Depends on: nothing. Used by: parseFabricBooking, both db stores (getOrder), pages/colorMatch.js. To add another item, add its words below.
 const COMMON_WORDS = ['hangtag', 'hang tag'];
 
 /** @param {string|null|undefined} description a fabric line's description */

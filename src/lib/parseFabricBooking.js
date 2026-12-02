@@ -7,6 +7,7 @@
 import { normalizeSo, parseDeNumber } from './normalize.js';
 import { extractColorCode } from './colorCode.js';
 import { requireColumns, cell, text } from './columns.js';
+import { isCommonItem } from './commonItems.js';
 
 /** @typedef {{so:string, styleName:string, material:string, greyMaterial:string, description:string,
  *   dia:string, unit:string, required:number, excess:number, colorCode:string|null}} Fabric */
@@ -16,7 +17,7 @@ export const COLS = ['SO', 'Style', 'Material', 'Material Description', 'Dia', '
 export function parseFabricBooking(rows) {
   requireColumns(rows, COLS);
   return rows
-    .filter((r) => text(cell(r, 'Material')))
+    .filter((r) => text(cell(r, 'Material')) && !isCommonItem(text(cell(r, 'Material Description'))))
     .map((r) => ({
       so: normalizeSo(text(cell(r, 'SO'))),
       styleName: text(cell(r, 'Style')),

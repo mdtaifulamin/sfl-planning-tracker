@@ -3,6 +3,7 @@
 // Depends on: vendor/supabase.umd.js (loaded by index.html as window.supabase), lib/checks. Used by: db.js.
 
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
+import { isCommonItem } from '../lib/commonItems.js';
 import { flagKey } from '../lib/checks.js';
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
@@ -60,7 +61,10 @@ export function createSupabaseDb(url, key) {
       if (res.error && /line_edits/.test(res.error.message)) res = await sb.from('sales_orders').select(cols(false)).eq('so_no', soNo);
       const rows = ok(res);
       const order = rows[0] ?? null;
-      for (const st of order?.styles ?? []) st.sap_lines = applyLineEdits(st.sap_lines ?? [], st.line_edits ?? []);
+      for (const st of order?.styles ?? []) {
+        st.sap_lines = applyLineEdits(st.sap_lines ?? [], st.line_edits ?? []);
+        st.fabrics = (st.fabrics ?? []).filter((f) => !isCommonItem(f.description));   // common items (hangtag loop) are not tracked
+      }
       return order;
     },
 
