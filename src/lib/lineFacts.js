@@ -11,7 +11,8 @@ import { fillOrder } from './allocate.js';
 import { requiredForShipment } from './fabricCalc.js';
 
 /** @param {string|null} unit @returns {boolean} true for trims counted in pieces (Pc, Pcs, piece) */
-export const isTrim = (unit) => /^pcs?$|^piece/i.test(String(unit ?? '').trim());
+export { isTrim } from './units.js';
+import { isTrim } from './units.js';
 
 /** The order as it stood on `asOf`: later fabric receipts and cutting days are dropped. */
 export function orderAsOf(order, asOf) {

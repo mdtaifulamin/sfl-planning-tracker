@@ -7,6 +7,8 @@ import { totalRequired, requiredForShipment, weekStart } from './fabricCalc.js';
 import { shipLinesForColor } from './shipLines.js';
 import { fillOrder, allocate } from './allocate.js';
 import { latestByColor } from './progress.js';
+import { isTrim } from './units.js';
+import { partRank } from './fabricPart.js';
 
 export function buildFabricRows(order) {
   const rows = [];
@@ -57,9 +59,10 @@ export function buildFabricRows(order) {
       if (!codes.length) slice('other', [], 1);
       for (const g of codes) slice(g, [g], wholeQty > 0 ? qtyOf(g) / wholeQty : 1 / codes.length);
     }
-    // within a style: color groups in code order, "other" last, then material number
+    // within a style: color groups in code order, "other" last; inside a color the kg / meter fabrics first, the pieces (collar, cuff, bottom,
+    // placket, neck, other trims) at the bottom in that order; then material number
     const mine = rows.splice(rows.findIndex((r) => r.styleName === s.sap_name) === -1 ? rows.length : rows.findIndex((r) => r.styleName === s.sap_name));
-    mine.sort((a, b) => (a.group === 'other') - (b.group === 'other') || a.group.localeCompare(b.group) || a.material.localeCompare(b.material));
+    mine.sort((a, b) => (a.group === 'other') - (b.group === 'other') || a.group.localeCompare(b.group) || isTrim(a.unit) - isTrim(b.unit) || partRank(a.description) - partRank(b.description) || a.material.localeCompare(b.material));
     rows.push(...mine);
   }
   return { rows, weeks: [...allWeeks].sort() };

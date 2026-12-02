@@ -15,3 +15,7 @@ export function withPart(description) {
   const p = fabricPart(description);
   return p ? `${description} – ${p}` : String(description ?? '');
 }
+
+const PART_ORDER = ['Collar', 'Cuff', 'Bottom', 'Placket', 'Neck'];
+/** sort rank of the part named in a description: Collar, Cuff, Bottom, Placket, Neck, then anything else */
+export const partRank = (description) => { const i = PART_ORDER.indexOf(fabricPart(description)); return i === -1 ? PART_ORDER.length : i; };

@@ -74,6 +74,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/lineFacts.js` | Fabric and cut facts per shipment line (PO + item) as of a day; `applyOverrides` puts the planner's corrections on them |
 | `src/lib/shipmentSheet.js` | Builds one week (or month) as the owner's sheet: styles, their lines, ONE cumulative fabric row per fabric + color for the whole style (all countries added up), Total per style; `correctionWrites` shares a typed correction between the PO items behind a row; `periodsOf` lists the weeks that have lines |
 | `src/lib/weekSheetGrid.js` | Rows for the Excel download: main sheet in the owner's layout (named by the Monday) and the pending-fabric sheet |
+| `src/lib/units.js` | Which fabric lines are counted in pieces (trims) |
 | `src/lib/fabricPart.js` | Garment part from the letters after the bracketed colour in a fabric description (CO collar, CU cuff, BO bottom, PL placket, NE neck) |
 | `src/lib/sheetLayout.js` | The Excel look of the week sheet as plain data: row kinds, number formats, widths, SO + Style merges, frozen panes, filter, print setup |
 | `src/browser/styledExcel.js` | Paints that layout into a formatted .xlsx with ExcelJS (vendor/exceljs.min.js, loaded only at download time) |

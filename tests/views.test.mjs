@@ -108,7 +108,7 @@ test('shipment rows: production allocated in fill order, Germany last, SAP rows 
   assert.equal(natural.status, 'not started');
 });
 
-test('fabric rows: grouped by color (with its label), multi-color or unlinked trims last, material order inside', async () => {
+test('fabric rows: grouped by color (with its label), multi-color or unlinked trims last, fabrics before pieces, material order inside', async () => {
   const { order } = await so3525();
   const rows = buildFabricRows(order).rows.filter((r) => r.styleName === 'PADDY PRO-9102');
   const groups = rows.map((r) => r.group);
@@ -116,8 +116,13 @@ test('fabric rows: grouped by color (with its label), multi-color or unlinked tr
   assert.deepEqual(colorGroups, [...colorGroups].sort());
   assert.equal(groups.indexOf('other') === -1 || groups.indexOf('other') > groups.lastIndexOf(colorGroups.at(-1)), true);
   assert.equal(rows.find((r) => r.group === '002').groupLabel.startsWith('002'), true);
-  const g002 = rows.filter((r) => r.group === '002').map((r) => r.material);
-  assert.deepEqual(g002, [...g002].sort());
+  const g002 = rows.filter((r) => r.group === '002');
+  const kinds = g002.map((r) => /^pcs?$/i.test(r.unit ?? '') ? 'piece' : 'fabric');
+  assert.deepEqual(kinds, [...kinds].sort((a, b) => (a === 'piece') - (b === 'piece')));     // kg / meter fabrics first, pieces at the bottom
+  for (const kind of ['fabric', 'piece']) {
+    const m = g002.filter((r, i) => kinds[i] === kind).map((r) => r.material);
+    assert.deepEqual(m, [...m].sort());                                                    // material order inside each
+  }
 });
 
 test('fabric rows: a fabric linked to several colors is listed under each of them; unlinked ones go to other', async () => {
@@ -135,4 +140,20 @@ test('fabric rows: a fabric linked to several colors is listed under each of the
   assert.equal(a.required + b.required > 0, true);
   assert.equal(a.alsoColors.length, 1);
   assert.equal(Object.values(b.weeks).reduce((t, w) => t + w.qty, 0), 1184);       // weeks only from its own color
+});
+
+test('fabric rows: inside a color the kg fabrics come first, the pieces at the bottom (collar, cuff, then other trims)', async () => {
+  const { miniOrder } = await import('./helpers.mjs');
+  const o = miniOrder();
+  const st = o.styles[0];
+  const add = (id, material, description, unit) => {
+    st.fabrics.push({ id, material, description, unit, required: 100, excess: 0, leftover: 0, color_code: '001', expected_delivery: null, fabric_receipts: [] });
+    st.color_links.push({ target_kind: 'fabric', sap_color_code: '001', target_ref: id });
+  };
+  add('F2', '000000000000000001', 'YD LY JACQ (001 BLACK)CU', 'PC');      // material numbers BELOW the kg fabric, so only the rule can put them last
+  add('F3', '000000000000000002', 'YD LY JACQ (001 BLACK)CO', 'PC');
+  add('F4', '000000000000000003', 'BUTTON 18L', 'PC');
+  add('F5', '000000000000000004', 'SD PIQUE B (001 BLACK)', 'KG');
+  const { rows } = buildFabricRows(o);
+  assert.deepEqual(rows.map((r) => r.id), ['F5', 'F1', 'F3', 'F2', 'F4']);   // kg by material, then Collar, Cuff, other piece
 });
