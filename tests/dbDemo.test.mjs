@@ -439,3 +439,26 @@ test('shipped and forecast functions need sign-in', async () => {
     () => db.getForecastColumns(), () => db.saveForecastColumn({ name: 'x', kind: 'text' }), () => db.deleteForecastColumn('x'), () => db.saveForecastCell('c', 's', 'v')])
     await assert.rejects(f(), /sign in/i);
 });
+
+test('line edits: shown on read, survive a re-import, clearable, need a reason', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  const styleId = (await db.getOrder('30003525')).styles[0].id;
+  const key = { poNo: '4901977294', colorLabel: undefined };
+  const label = (await db.getOrder('30003525')).styles[0].sap_lines[0].color_label;
+  const e = { poNo: '4901977294', colorLabel: label ?? '' };
+  await assert.rejects(db.saveLineEdit(styleId, { ...e, field: 'net_price', value: '11', reason: ' ' }), /reason/);
+  await assert.rejects(db.saveLineEdit(styleId, { ...e, field: 'delivery_date', value: 'soon', reason: 'x' }), /date/i);
+  await db.saveLineEdit(styleId, { ...e, field: 'net_price', value: '11', reason: 'buyer agreed' });
+  await db.saveLineEdit(styleId, { ...e, field: 'delivery_date', value: '2026-12-30', reason: 'moved' });
+  let l = (await db.getOrder('30003525')).styles[0].sap_lines;
+  assert.deepEqual(l.map((x) => [x.net_price, x.delivery_date, x._raw.net_price]), [[11, '2026-12-30', 10.25], [11, '2026-12-30', 10.25]]);
+  await db.saveImport(group(), 'HUGO BOSS');                       // re-import of the same SAP file
+  l = (await db.getOrder('30003525')).styles[0].sap_lines;
+  assert.equal(l[0].net_price, 11, 'edit survives re-import');
+  await db.clearLineEdit(styleId, e.poNo, e.colorLabel, 'net_price');
+  l = (await db.getOrder('30003525')).styles[0].sap_lines;
+  assert.equal(l[0].net_price, 10.25); assert.equal(l[0].delivery_date, '2026-12-30');
+  void key;
+});

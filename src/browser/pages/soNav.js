@@ -4,5 +4,5 @@ import { h } from '../ui.js';
 
 export function soNav(soNo, active) {
   const link = (page, text) => h('a', { href: `#/so/${encodeURIComponent(soNo)}/${page}`, className: page === active ? 'active' : '' }, text);
-  return h('nav.so-nav', h('strong', `SO ${soNo}`), link('po', 'PO PDFs'), link('colors', 'Colors'), link('fabric', 'Fabric'), link('shipment', 'Shipment & production'), link('archive', 'Archive'));
+  return h('nav.so-nav', h('strong', `SO ${soNo}`), link('po', 'PO PDFs'), link('colors', 'Colors'), link('edit', 'Edit data'), link('fabric', 'Fabric'), link('shipment', 'Shipment & production'), link('archive', 'Archive'));
 }

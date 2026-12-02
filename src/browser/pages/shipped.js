@@ -5,6 +5,7 @@
 import { db } from '../db.js';
 import { h, fmt, showError, clear, dropZone } from '../ui.js';
 import { readWorkbookGrid, workbookBlob, downloadBlob } from '../files.js';
+import { take } from '../handoff.js';
 import { loadAllOrders } from '../allOrders.js';
 import { findHeaderRow, guessMapping, headerSignature, missingFields, parseShippedRows, FIELDS, FIELD_LABEL } from '../../lib/shippedFile.js';
 import { buildIndex, matchShipped, normStyle } from '../../lib/shippedMatch.js';
@@ -152,5 +153,6 @@ export async function render(el) {
   }
 
   el.append(h('h1', 'Shipped file'), err, zone, result, flow, h('h2', 'Shipped day by day'), gridBox, uploadsBox);
-  try { await load(); drawGrid(); drawUploads(); } catch (ex) { showError(err, ex); clear(gridBox).append(h('p.muted', 'The shipped-file tables are not in the database yet. Run the forecast SQL update (docs/setup.md).')); }
+  const waiting = take('shipped');
+  try { await load(); drawGrid(); drawUploads(); if (waiting?.[0]) await onFile(waiting[0]); } catch (ex) { showError(err, ex); clear(gridBox).append(h('p.muted', 'The shipped-file tables are not in the database yet. Run the forecast SQL update (docs/setup.md).')); }
 }

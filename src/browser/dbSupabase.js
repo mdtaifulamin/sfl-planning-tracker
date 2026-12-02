@@ -2,6 +2,7 @@
 // Every function maps to one or a few table calls; the database stamps who/when and logs changes.
 // Depends on: vendor/supabase.umd.js (loaded by index.html as window.supabase), lib/checks. Used by: db.js.
 
+import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
 import { flagKey } from '../lib/checks.js';
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
@@ -53,10 +54,14 @@ export function createSupabaseDb(url, key) {
     },
 
     async getOrder(soNo) {
-      const rows = ok(await sb.from('sales_orders')
-        .select('*, buyer:buyers(*), flags(*), styles(*, sap_lines(*), fabrics(*, fabric_receipts(*)), color_links(*), daily_progress(*), pos(*, po_items(*, po_item_qty(*))))')
-        .eq('so_no', soNo));
-      return rows[0] ?? null;
+      const cols = (edits) => `*, buyer:buyers(*), flags(*), styles(*, sap_lines(*), ${edits ? 'line_edits(*), ' : ''}fabrics(*, fabric_receipts(*)), color_links(*), daily_progress(*), pos(*, po_items(*, po_item_qty(*))))`;
+      let res = await sb.from('sales_orders').select(cols(true)).eq('so_no', soNo);
+      // the Line edits SQL update is not run yet: read the order without edits instead of failing
+      if (res.error && /line_edits/.test(res.error.message)) res = await sb.from('sales_orders').select(cols(false)).eq('so_no', soNo);
+      const rows = ok(res);
+      const order = rows[0] ?? null;
+      for (const st of order?.styles ?? []) st.sap_lines = applyLineEdits(st.sap_lines ?? [], st.line_edits ?? []);
+      return order;
     },
 
     async saveImport(group, buyerName = 'HUGO BOSS') {
@@ -298,6 +303,16 @@ export function createSupabaseDb(url, key) {
       const out = [];
       for (const part of chunks(ids, 100)) out.push(...ok(await sb.from('activity_log').select('*').in('row_id', part)));
       return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    },
+
+    async saveLineEdit(styleId, { poNo, colorLabel, field, value, reason }) {
+      const bad = validateEdit(field, value);
+      if (bad) throw new Error(bad);
+      if (!String(reason ?? '').trim()) throw new Error('Give a reason for the change');
+      await upsertRows('line_edits', [{ style_id: styleId, po_no: poNo, color_label: colorLabel, field, value: String(value).trim(), reason: String(reason).trim(), updated_at: new Date().toISOString() }], 'style_id,po_no,color_label,field');
+    },
+    async clearLineEdit(styleId, poNo, colorLabel, field) {
+      ok(await sb.from('line_edits').delete().eq('style_id', styleId).eq('po_no', poNo).eq('color_label', colorLabel).eq('field', field));
     },
 
     async deleteOrder(soNo) {

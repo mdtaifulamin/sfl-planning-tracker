@@ -23,6 +23,8 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-03-shipment-sheet.sql" >/dev/null && echo "SHIPMENT SHEET UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-03-shipment-sheet.sql" >/dev/null
 # the Forecast update script too, twice
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null && echo "FORECAST UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null
+# the Line edits update script too, twice
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null && echo "LINE EDITS UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
 # and on a database created from the original Phase 1 schema (what is live)
 "${PSQL[@]}" -c "create database old" >/dev/null
 sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null   # roles are cluster-wide, already created
@@ -34,6 +36,9 @@ sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-03-shipment-sheet.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
+"${PSQL[@]}" -d old -At -c "select 'OLD DB LINE EDITS: ' || count(*) from information_schema.tables where table_name = 'line_edits'"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB FORECAST: ' || count(*) from information_schema.tables where table_name in ('shipped_uploads','shipped_qty','shipped_column_maps','shipped_style_aliases','forecast_corrections','forecast_columns','forecast_cells')"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB SHEET: ' || count(*) from information_schema.tables where table_name in ('shipment_line_notes','shipment_fabric_notes')"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB SHIPMENTS: ' || count(*) from information_schema.tables where table_name in ('shipment_uploads','shipment_plan_lines','shipment_changes')"

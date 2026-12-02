@@ -4,6 +4,7 @@
 // Depends on: db, files, ui, poGrid, lib parsePoPdf/countries/importRows/importDiff/checks/orderData.
 import { db } from '../db.js';
 import { readPdfItems } from '../files.js';
+import { take } from '../handoff.js';
 import { h, fmt, clear, showError, dropZone } from '../ui.js';
 import { itemBlock } from './poGrid.js';
 import { soNav } from './soNav.js';
@@ -32,6 +33,8 @@ export async function render(el, { soNo }) {
     h('div.card', dropZone('Drop PO PDFs here', 'One or several; each is checked before saving', input, (fs) => add(fs)), queueBox, err),
     reviewBox);
   drawSaved();
+  const waiting = take(`po:${soNo}`);
+  if (waiting) await add(waiting);
 
   function drawSaved() {
     const parsed = orderToParsed(order);

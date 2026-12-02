@@ -7,12 +7,14 @@ import { h, clear } from './ui.js';
 const routes = [
   ['#/login', () => import('./pages/login.js')],
   ['#/orders', () => import('./pages/orders.js')],
+  ['#/upload', () => import('./pages/upload.js')],
   ['#/import', () => import('./pages/importWizard.js')],
   ['#/daily', () => import('./pages/dailyUploads.js')],
   ['#/shipments', () => import('./pages/shipments.js')],
   ['#/forecast', () => import('./pages/forecast.js')],
   ['#/shipped', () => import('./pages/shipped.js')],
   ['#/so/:soNo/po', () => import('./pages/poReview.js')],
+  ['#/so/:soNo/edit', () => import('./pages/editData.js')],
   ['#/so/:soNo/colors', () => import('./pages/colorMatch.js')],
   ['#/so/:soNo/fabric', () => import('./pages/fabricView.js')],
   ['#/so/:soNo/shipment', () => import('./pages/shipmentView.js')],
@@ -38,7 +40,7 @@ async function drawHeader(profile) {
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
   top.append(h('span.brand', 'Planning Tracker'));
   if (profile) {
-    top.append(h('nav', link('#/orders', 'Orders'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/shipments', 'Shipments'), link('#/forecast', 'Forecast'), link('#/shipped', 'Shipped file'), link('#/archived', 'Archived'), link('#/settings', 'Settings')));
+    top.append(h('nav', link('#/orders', 'Orders'), link('#/upload', 'Upload'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/shipments', 'Shipments'), link('#/forecast', 'Forecast'), link('#/shipped', 'Shipped file'), link('#/archived', 'Archived'), link('#/settings', 'Settings')));
   }
   top.append(h('span.spacer'));
   if (db.mode === 'demo') top.append(h('span.badge', { title: 'Data stays in this browser only. Fill src/config.js to share.' }, 'DEMO MODE'));

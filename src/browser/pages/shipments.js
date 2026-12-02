@@ -7,6 +7,7 @@
 import { db } from '../db.js';
 import { h, fmt, showError, clear } from '../ui.js';
 import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
+import { take } from '../handoff.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
 import { buildWeekSheet, periodsOf, correctionWrites } from '../../lib/shipmentSheet.js';
@@ -180,4 +181,6 @@ export async function render(el) {
     notice, riskBox, movedBox, titleBox, sheetBox);
   try { await load(); } catch (ex) { showError(err, ex); }
   draw();
+  const waiting = take('shipments');
+  if (waiting?.[0]) await onFile(waiting[0]);
 }

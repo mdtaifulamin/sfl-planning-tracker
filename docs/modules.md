@@ -87,3 +87,8 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/gridView.js` | The Excel-like grid: sticky header, frozen columns, total row, keys, block select, Ctrl+C, in-place editing of typed columns |
 | `src/browser/pages/shipped.js` | Shipped file tab: upload, column mapping (remembered), matching check, assign style names, save (replaces the file's dates), day-by-day month view, Excel download |
 | `src/browser/pages/forecast.js` | Forecast tab: range, grid, flags and corrections, shared extra columns, Excel download |
+| `src/lib/lineEdits.js` | The planner's own corrections to SAP lines (colour code, ship date, price) per PO + colour: validate, apply on read (raw value kept in `_raw`), group for the edit screen |
+| `src/browser/pages/editData.js` | Edit data screen (per SO): change a PO + colour's code / ship date / price with a reason; marked "edited"; Clear returns to the file's value |
+| `src/lib/classifyFile.js` | Says what a dropped file is (SAP files, daily reports, buyer plan, shipped-quantity file; PO number from a PDF's name) from headings only |
+| `src/browser/handoff.js` | Holds the files the Upload box sorted until the right screen opens and takes them |
+| `src/browser/pages/upload.js` | Upload screen: drop any mix of files, see what each is, and open the screen that handles them (opens by itself when all go to one screen) |

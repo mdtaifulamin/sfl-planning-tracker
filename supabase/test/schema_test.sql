@@ -78,6 +78,17 @@ do $$ begin
 end $$;
 delete from shipped_qty;
 delete from forecast_columns;
+
+-- Line edits: a planner's colour-code edit is stored once per style + PO + colour + field, and goes with the style
+insert into line_edits (style_id, po_no, color_label, field, value, reason)
+  select id, 'P1', '069(AR 330-170)', 'color_code', '069', 'SAP label has no code' from styles where sap_name = 'PADDY PROX6736';
+do $$ begin
+  if (select count(*) from line_edits) <> 1 then raise exception 'line edit not stored'; end if;
+  begin
+    insert into line_edits (style_id, po_no, color_label, field, value, reason) select style_id, 'P1', 'x', 'qty', '1', 'r' from line_edits;
+    raise exception 'a non-editable field was accepted';
+  exception when check_violation then null; end;
+end $$;
 do $$ begin
   if (select count(*) from shipped_qty) <> 0 then raise exception 'planner could not replace shipped rows'; end if;
   if (select count(*) from forecast_cells) <> 0 then raise exception 'cells did not follow their column'; end if;

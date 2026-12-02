@@ -128,3 +128,9 @@ table.xl td.range { background: #e3ecff; } table.xl td.sel { outline: 2px solid 
 table.xl td.err { background: #fde8e8; color: #a02020; } table.xl td.typed { cursor: text; }
 input.cell-edit { width: 100%; box-sizing: border-box; font: inherit; padding: 0 2px; }
 table.xl, table.small, table.day-grid { width: auto; }
+
+/* Edit data screen */
+table.edit-data { width: auto; }
+table.edit-data td.edited { background: #fff7e0; }
+table.edit-data input.cell { min-width: 6rem; }
+table.edit-data input.e-reason { min-width: 12rem; }

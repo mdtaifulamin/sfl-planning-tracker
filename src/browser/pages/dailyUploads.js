@@ -4,6 +4,7 @@
 // Depends on: db, files, ui, lib/reports/*, lib/dailyMatch, lib/progress.
 import { db } from '../db.js';
 import { readWorkbookGrid } from '../files.js';
+import { take } from '../handoff.js';
 import { h, fmt, clear, showError, dropZone } from '../ui.js';
 import { detectReport } from '../../lib/reports/detect.js';
 import { parseFabricReceived } from '../../lib/reports/fabricReceived.js';
@@ -35,6 +36,7 @@ export async function render(el) {
     h('div.card', dropZone('Drop today\'s reports here', 'Fabric received, cutting, printing, embroidery — any order', input, (fs) => add(fs)), err),
     summary, unknownBox, h('div.row', saveBtn), result);
   summary.remove();   // shown once files are read
+  const waiting = take('daily');
 
   const withChoices = () => ({ orders: ctx.orders.map((o) => ({ ...o, aliases: [...o.aliases,
     ...[...chosen].filter(([k, id]) => id && k.split('|')[1] === o.soNo).map(([k, id]) => ({ source: k.split('|')[0], alias: k.split('|').slice(2).join('|'), styleId: id }))] })) });
@@ -110,4 +112,5 @@ export async function render(el) {
     } catch (ex) { showError(err, ex); }
     saveBtn.disabled = false;
   }
+  if (waiting) await add(waiting);
 }

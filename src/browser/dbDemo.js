@@ -2,6 +2,7 @@
 // (and in localStorage when available). Used when src/config.js has no Supabase URL, and by tests.
 // Anyone can sign in; data stays on this one computer. Depends on: lib/checks (flagKey).
 
+import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
 import { flagKey } from '../lib/checks.js';
 
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
@@ -95,7 +96,8 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
         flags: data.flags.filter((f) => f.so_id === so.id),
         styles: data.styles.filter((s) => s.so_id === so.id).map((s) => ({
           ...s,
-          sap_lines: data.sap_lines.filter((l) => l.style_id === s.id),
+          line_edits: (data.line_edits ?? []).filter((e) => e.style_id === s.id),
+          sap_lines: applyLineEdits(data.sap_lines.filter((l) => l.style_id === s.id), (data.line_edits ?? []).filter((e) => e.style_id === s.id)),
           fabrics: data.fabrics.filter((f) => f.style_id === s.id).map((f) => ({ ...f, fabric_receipts: (data.fabric_receipts ?? []).filter((r) => r.fabric_id === f.id) })),
           daily_progress: (data.daily_progress ?? []).filter((p) => p.style_id === s.id),
           color_links: data.color_links.filter((c) => c.style_id === s.id),
@@ -408,6 +410,23 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       save();
     },
 
+    async saveLineEdit(styleId, { poNo, colorLabel, field, value, reason }) {
+      need();
+      const bad = validateEdit(field, value);
+      if (bad) throw new Error(bad);
+      if (!String(reason ?? '').trim()) throw new Error('Give a reason for the change');
+      const rows = (data.line_edits ??= []);
+      const row = { style_id: styleId, po_no: poNo, color_label: colorLabel, field, value: String(value).trim(), reason: String(reason).trim(), updated_at: new Date().toISOString() };
+      const i = rows.findIndex((e) => e.style_id === styleId && e.po_no === poNo && e.color_label === colorLabel && e.field === field);
+      if (i >= 0) rows[i] = row; else rows.push(row);
+      save();
+    },
+    async clearLineEdit(styleId, poNo, colorLabel, field) {
+      need();
+      data.line_edits = (data.line_edits ?? []).filter((e) => !(e.style_id === styleId && e.po_no === poNo && e.color_label === colorLabel && e.field === field));
+      save();
+    },
+
     async deleteOrder(soNo) {
       need();
       if (!user.is_admin) throw new Error('Only an admin can delete an order');
@@ -420,7 +439,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       data.pos = data.pos.filter((p) => !sIds.has(p.style_id));
       const fIds = new Set(data.fabrics.filter((f) => sIds.has(f.style_id)).map((f) => f.id));
       data.fabric_receipts = (data.fabric_receipts ?? []).filter((r) => !fIds.has(r.fabric_id));
-      for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
+      for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress', 'line_edits']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
       data.style_aliases = (data.style_aliases ?? []).filter((a) => a.so_id !== so.id);
       data.styles = data.styles.filter((s) => !sIds.has(s.id));
       data.flags = data.flags.filter((f) => f.so_id !== so.id);

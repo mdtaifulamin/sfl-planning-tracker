@@ -3,6 +3,7 @@
 // Saving goes on to the PO PDF step. Depends on: db, files, ui, lib parsers/checks/importRows/importDiff.
 import { db } from '../db.js';
 import { readWorkbook } from '../files.js';
+import { take } from '../handoff.js';
 import { h, fmt, clear, showError, dropZone } from '../ui.js';
 import { detectExcelKind } from '../../lib/detectKind.js';
 import { parseShipDates } from '../../lib/parseShipDates.js';
@@ -25,6 +26,8 @@ export async function render(el) {
   const drop = dropZone('Drop the SO files here', 'Ship-date, price and fabric booking Excel files — any order', input, (fs) => add(fs));
 
   el.append(h('h1', 'Import SO'), h('div.card', drop, list, err), result);
+  const waiting = take('import');
+  if (waiting) await add(waiting);
 
   async function add(newFiles) {
     showError(err, null);
@@ -79,7 +82,7 @@ export async function render(el) {
     let changes = 0;
     if (existing) {
       const key = (styleName) => (l) => `${styleName}|${l.sap_item}`;
-      const saved = existing.styles.flatMap((s) => s.sap_lines.map((l) => ({ ...l, _k: key(s.sap_name)(l) })));
+      const saved = existing.styles.flatMap((s) => s.sap_lines.map((l) => ({ ...l, ...(l._raw ?? {}), _k: key(s.sap_name)(l) })));
       const incoming = group.styles.flatMap((s) => s.lines.map((l) => ({ ...l, _k: key(s.sapName)(l) })));
       const fields = files.price ? LINE_FIELDS : LINE_FIELDS.filter((f) => f !== 'net_price');
       const d = diffImport(saved, incoming, (l) => l._k, fields);
