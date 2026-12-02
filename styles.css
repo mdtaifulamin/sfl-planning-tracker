@@ -61,7 +61,7 @@ input.cell { width: 64px; text-align: right; padding: 2px 4px; }
 .link-grid .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--brand); flex: none; cursor: crosshair; touch-action: none; }
 .link-grid .col:first-child .item { flex-direction: row-reverse; text-align: right; }
 .link-grid .item.sap::after { content: ''; position: absolute; right: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--brand); }
-nav.so-nav { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+nav.so-nav { display: flex; gap: 6px 14px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
 nav.so-nav a.active { font-weight: 700; text-decoration: none; color: var(--ink); }
 .flag .row { margin-top: 4px; } .flag input.note { width: 260px; }
 #shipment td { white-space: nowrap; }
@@ -142,9 +142,9 @@ input.cell::placeholder { color: #aab2bd; opacity: 1; }
 #fabric th, #fabric td { padding: 5px 7px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 #fabric thead th { position: sticky; z-index: 3; background: #eef1f5; font-weight: 600; font-size: 12px; color: #4b5565; }
 #fabric thead tr.band th { top: 0; color: #fff; text-align: center; padding: 4px; border-bottom: none; }
-#fabric thead tr.wk th { top: 24px; background: #efe9f6; color: #4a3a63; text-align: center; border-bottom: none; padding: 3px 4px; }
-#fabric thead tr.wk th.wk-name { border-left: 2px solid #7a5c99; }
-#fabric thead tr.cols th { top: 46px; }
+#fabric thead th.wk-name { border-left: 2px solid #fff; }
+#fabric thead tr.band th { height: 26px; line-height: 26px; padding: 0 4px; white-space: nowrap; }
+#fabric thead tr.cols th { top: 26px; height: 28px; line-height: 28px; padding: 0 7px; white-space: nowrap; }
 .b-fabric { background: #2e75b6; } .b-qty { background: #548235; } .b-recv { background: #7a5c99; } .b-week { background: #7a5c99; }
 #fabric th.num, #fabric td.num { text-align: right; }
 #fabric td.wk-start, #fabric th.wk-start { border-left: 2px solid #7a5c99; }
@@ -168,3 +168,18 @@ input.cell::placeholder { color: #aab2bd; opacity: 1; }
 #fabric td small { display: block; font-size: 10px; font-weight: 400; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0; align-items: center; }
 .legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; border: 1px solid var(--line); }
+
+/* SO switcher, compact top bar, Orders list */
+nav.so-nav .switcher { display: inline-flex; align-items: center; gap: 4px; }
+nav.so-nav .switcher select { font-weight: 700; padding: 3px 4px; max-width: 150px; }
+nav.so-nav a.step { padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; background: #fff; }
+nav.so-nav a.step.disabled { color: #b5bcc8; pointer-events: none; }
+nav.so-nav .pages { display: inline-flex; gap: 6px 12px; flex-wrap: wrap; }
+.row.compact { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+.row.compact h1 { font-size: 20px; margin: 0 8px 0 0; }
+.row.compact .style-filter { margin: 0; }
+#orders th.sortable { cursor: pointer; white-space: nowrap; user-select: none; }
+#orders th.sortable:hover { background: #e3e9f1; }
+#orders td.styles { max-width: 360px; font-size: 12px; }
+#orders td.open-links a { display: inline-block; margin: 0 8px 2px 0; white-space: nowrap; }
+@media (max-width: 700px) { #fabric thead th:nth-child(10), #fabric tbody td:nth-child(10) { display: none; } }

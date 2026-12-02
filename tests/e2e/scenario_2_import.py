@@ -14,6 +14,15 @@ def check_import_summary_save_and_reimport(page, base, fx):
     page.goto(base + '#/orders')
     page.wait_for_selector('table#orders')
     assert '30003525' in page.inner_text('table#orders') and '42,698' in page.inner_text('table#orders')
+    # Orders list: sorted by SO number, search narrows it, a heading tap sorts by it; every SO screen has the SO switcher
+    assert page.locator('#orders th.sortable[data-sort=so]').inner_text().endswith('▲')
+    page.fill('#order-search', 'nothing-like-this'); assert 'No SO matches' in page.inner_text('main')
+    page.fill('#order-search', '3525'); assert page.locator('#orders tbody tr').count() == 1
+    page.click('#orders th[data-sort=total]'); assert page.locator('#orders th[data-sort=total]').inner_text().endswith('▲')
+    page.click('#orders th[data-sort=total]'); assert page.locator('#orders th[data-sort=total]').inner_text().endswith('▼')
+    page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('#so-switch')
+    assert page.locator('#so-switch').input_value() == '30003525'
+    assert page.locator('#so-switch option').count() >= 1
     import_excel(page, fx)
     assert 'No changes' in page.inner_text('#import-diff'), page.inner_text('#import-diff')
 

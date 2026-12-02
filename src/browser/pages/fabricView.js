@@ -20,11 +20,13 @@ export async function render(el, { soNo }) {
   const closed = new Set();                       // style names the planner has collapsed
   const filter = styleFilter(order.styles.map((s) => s.sap_name), () => draw());
   const bulk = (collapse) => { closed.clear(); if (collapse) order.styles.forEach((s) => closed.add(s.sap_name)); draw(); };
-  el.append(soNav(soNo, 'fabric'), h('h1', 'Fabric'), filter.el,
-    h('div.style-filter', h('button', { type: 'button', id: 'expand-all', onclick: () => bulk(false) }, 'Expand all'),
-      h('button', { type: 'button', id: 'collapse-all', onclick: () => bulk(true) }, 'Collapse all'),
-      h('button', { type: 'button', id: 'toggle-weeks', onclick: (e) => { showWeeks = !showWeeks; e.target.textContent = showWeeks ? 'Hide weeks' : 'Show weeks'; draw(); } }, 'Hide weeks')),
-    h('p.muted.small', 'Week columns: order qty and fabric needed for shipments in that week (Monday date). * = from SAP dates (no PO PDF linked yet). Required cell colour: green = covered by fabric received, amber = partly, red = nothing yet (received fabric covers the earliest week first). Hover for covered / short.'),
+  const help = h('p.muted.small', { hidden: true }, 'Week columns: order qty and fabric needed for shipments in that week (Monday date). * = from SAP dates (no PO PDF linked yet). Cell colour: green = covered by fabric received, amber = partly, red = nothing yet (received fabric covers the earliest week first). Hover a week cell for covered / short.');
+  el.append(soNav(soNo, 'fabric'), h('div.row.compact', h('h1', 'Fabric'), filter.el,
+    h('button', { type: 'button', id: 'expand-all', onclick: () => bulk(false) }, 'Expand'),
+    h('button', { type: 'button', id: 'collapse-all', onclick: () => bulk(true) }, 'Collapse'),
+    h('button', { type: 'button', id: 'toggle-weeks', onclick: (e) => { showWeeks = !showWeeks; e.target.textContent = showWeeks ? 'Hide weeks' : 'Show weeks'; draw(); } }, 'Hide weeks'),
+    h('button', { type: 'button', id: 'fabric-help', title: 'How to read the week columns', onclick: () => { help.hidden = !help.hidden; } }, '?')),
+    help,
     tableBox, legendBox, flagsPanel(order));
 
   // Item type per style (Jacket/Trouser need fabric 15 days before shipment, others 10) and expected fabric delivery per fabric.
@@ -48,11 +50,11 @@ export async function render(el, { soNo }) {
     const BASE = 10;                                   // columns before the week columns
     const span = BASE + weeks.length * 2;
     const wkLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `Mon ${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`; };
-    const head0 = h('tr.band', h('th.b-fabric', { colSpan: 3 }, 'Fabric'), h('th.b-qty', { colSpan: 5 }, 'Quantity'), h('th.b-recv', { colSpan: 2 }, 'Receiving'),
-      weeks.length ? h('th.b-week', { colSpan: weeks.length * 2 }, 'Shipments by week') : '');
-    const head1 = h('tr.wk', h('th', { colSpan: BASE }), weeks.map((w) => h('th.wk-name', { colSpan: 2 }, wkLabel(w))));
-    const head2 = h('tr.cols', ['Description', 'Unit', 'Order qty', 'Required', 'Excess', 'Leftover', 'Total req', 'Received', 'Balance', 'Expected delivery'].map((t, i) => h(`th${i >= 2 && i <= 8 ? '.num' : ''}`, t)),
-      weeks.flatMap(() => [h('th.num.wk-start', 'Order qty'), h('th.num', 'Fabric needed')]));
+    // Two header rows only (group band with the week labels, then column names), fixed heights so they never overlap.
+    const head0 = h('tr.band', h('th.b-fabric', { colSpan: 3 }, 'Fabric'), h('th.b-qty', { colSpan: 4 }, 'Quantity'), h('th.b-recv', { colSpan: 3 }, 'Receiving'),
+      weeks.map((w) => h('th.b-week.wk-name', { colSpan: 2 }, wkLabel(w))));
+    const head2 = h('tr.cols', ['Description', 'Unit', 'Order', 'Required', 'Excess', 'Leftover', 'Total', 'Received', 'Balance', 'Delivery'].map((t, i) => h(`th${i >= 2 && i <= 8 ? '.num' : ''}`, t)),
+      weeks.flatMap(() => [h('th.num.wk-start', 'Order'), h('th.num', 'Fabric')]));
     let lastStyle = null, lastGroup = null, lastRole = null;
     const body = rows.flatMap((r) => {
       // Excess and leftover are typed by the planner (not taken from SAP); a re-import keeps them. A zero shows as a grey placeholder.
@@ -124,7 +126,7 @@ export async function render(el, { soNo }) {
         }))];
     });
     const legend = h('div.legend.small.muted', h('span', h('i.sw.cov-ok'), 'Covered by received fabric'), h('span', h('i.sw.cov-part'), 'Partly covered (short amount shown)'), h('span', h('i.sw.cov-none'), 'Nothing received for it'), h('span', '* = dates from SAP, no PO PDF yet'));
-    tableBox.replaceChildren(h('table', { id: 'fabric' }, h('thead', head0, head1, head2), h('tbody', body)));
+    tableBox.replaceChildren(h('table', { id: 'fabric' }, h('thead', head0, head2), h('tbody', body)));
     legendBox.replaceChildren(legend);
     const target = want ?? keep;
     want = null;

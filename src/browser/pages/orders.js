@@ -6,6 +6,7 @@ import { h, fmt } from '../ui.js';
 import { workbookBlob, downloadBlob } from '../files.js';
 import { readyToArchive } from '../../lib/readyToArchive.js';
 import { archiveSheets, ordersSheet } from '../../lib/archiveSheets.js';
+import { sortOrders, filterOrders, shortStyles } from '../../lib/orderList.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -30,12 +31,30 @@ export async function render(el, params, profile) {
     return;
   }
   const so = (o, page, text) => h('a', { href: `#/so/${encodeURIComponent(o.so_no)}/${page}` }, text);
-  const head = h('thead', h('tr', ['SO', 'Buyer', 'Styles', 'Total qty', 'Nearest IHOD', 'Open flags', 'Archive', 'Open'].map((t) => h('th', t))));
-  const body = h('tbody', orders.map((o) => h('tr',
-    h('td', o.so_no), h('td', o.buyer), h('td', o.styles), h('td.num', fmt.qty(o.total_qty)),
-    h('td', fmt.date(o.nearest_ihod)),
-    h('td.num', o.open_flags ? h('span.pill.warn', `⚠ ${o.open_flags}`) : h('span.pill.ok', '✓')),
-    h('td', h(`span.ready-pill.pill${o.ready ? '.ok' : ''}`, { title: o.readyReason }, o.ready ? 'Ready to archive' : 'Not ready'), ' ', so(o, 'archive', 'Archive')),
-    h('td', so(o, 'fabric', 'Fabric'), ' · ', so(o, 'shipment', 'Shipment'), ' · ', so(o, 'colors', 'Colors'), ' · ', so(o, 'po', 'POs')))));
-  el.append(h('div.table-wrap', h('table', { id: 'orders' }, head, body)));
+  // Sorted by SO number unless the planner taps another heading (tap again to reverse). A search box narrows the list.
+  let sortKey = 'so', sortDir = 'asc', text = '';
+  const expanded = new Set();
+  const COLS = [['SO', 'so'], ['Buyer', 'buyer'], ['Styles', null], ['Total qty', 'total'], ['Nearest IHOD', 'ihod'], ['Open flags', 'flags'], ['Archive', null], ['Open', null]];
+  const box = h('div.table-wrap');
+  const search = h('input', { type: 'search', id: 'order-search', placeholder: 'Search SO number or style…', oninput: (e) => { text = e.target.value; draw(); } });
+  const draw = () => {
+    const rows = sortOrders(filterOrders(orders, text), sortKey, sortDir);
+    const head = h('thead', h('tr', COLS.map(([t, k]) => k
+      ? h('th.sortable', { 'data-sort': k, onclick: () => { if (sortKey === k) sortDir = sortDir === 'asc' ? 'desc' : 'asc'; else { sortKey = k; sortDir = 'asc'; } draw(); } },
+        t, sortKey === k ? (sortDir === 'asc' ? ' ▲' : ' ▼') : '')
+      : h('th', t))));
+    const body = h('tbody', rows.map((o) => {
+      const st = shortStyles(o.styles, 4), open = expanded.has(o.so_no);
+      return h('tr', { 'data-so': o.so_no },
+        h('td', h('strong', o.so_no)), h('td', o.buyer),
+        h('td.styles', open || !st.more ? o.styles : st.shown, st.more ? [' ', h('a.more', { href: 'javascript:void(0)', onclick: () => { open ? expanded.delete(o.so_no) : expanded.add(o.so_no); draw(); } }, open ? 'show less' : `+ ${st.more} more`)] : ''),
+        h('td.num', fmt.qty(o.total_qty)), h('td', fmt.date(o.nearest_ihod)),
+        h('td.num', o.open_flags ? h('span.pill.warn', `⚠ ${o.open_flags}`) : h('span.pill.ok', '✓')),
+        h('td', h(`span.ready-pill.pill${o.ready ? '.ok' : ''}`, { title: o.readyReason }, o.ready ? 'Ready' : 'Not ready'), ' ', so(o, 'archive', 'Archive')),
+        h('td.open-links', so(o, 'fabric', 'Fabric'), so(o, 'shipment', 'Shipment'), so(o, 'colors', 'Colors'), so(o, 'po', 'POs')));
+    }));
+    box.replaceChildren(rows.length ? h('table', { id: 'orders' }, head, body) : h('p.muted', 'No SO matches that search.'));
+  };
+  el.append(h('div.style-filter', search, h('span.muted.small', 'Sorted by SO number — tap a heading to sort by it')), box);
+  draw();
 }
