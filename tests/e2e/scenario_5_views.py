@@ -30,9 +30,17 @@ def check_shipment_view_priority_and_flag_checked(page, base, fx):
     page.wait_for_selector('table#shipment')
     rows = page.locator('table#shipment tbody tr', has_text='4901977291')
     assert rows.count() == 11, rows.count()
-    first = page.locator('table#shipment tbody tr').first.inner_text()
+    first = page.locator('table#shipment tbody tr.line').first.inner_text()
     assert 'Canada' in first or 'USA' in first, first
     assert page.locator('table#shipment tbody tr', has_text='4901981183*').count() == 1      # no PDF yet -> SAP row
+    # grouped by style: a header and a subtotal per style, and a grand total whose Qty is the sum of the subtotals
+    assert page.locator('table#shipment tbody tr.style-head').count() == page.locator('table#shipment tbody tr.style-sub').count() >= 1
+    qty = lambda loc: sum(int(t.replace(',', '') or 0) for t in loc.all_inner_texts())
+    assert qty(page.locator('table#shipment tr.line td:nth-child(8)')) == qty(page.locator('table#shipment tr.style-sub td:nth-child(2)')) == int(page.inner_text('table#shipment tfoot td:nth-child(2)').replace(',', '')), 'subtotals add up'
+    first = page.locator('table#shipment tr.style-sub').first   # sewing column of the subtotal sits under the sewing column of the lines (same position)
+    assert first.locator('td').count() == 12 and page.locator('table#shipment tr.line').first.locator('td').count() == 18
+    page.click('table#shipment tr.style-head >> nth=0'); assert page.locator('table#shipment tbody.folded').count() == 1
+    page.click('table#shipment tr.style-head >> nth=0'); assert page.locator('table#shipment tbody.folded').count() == 0
     pr = page.locator('table#shipment input.priority').first
     pr.fill('1'); pr.dispatch_event('change')
     page.wait_for_timeout(200)

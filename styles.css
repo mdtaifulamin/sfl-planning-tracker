@@ -65,6 +65,7 @@ nav.so-nav { display: flex; gap: 6px 14px; align-items: center; margin-bottom: 8
 nav.so-nav a.active { font-weight: 700; text-decoration: none; color: var(--ink); }
 .flag .row { margin-top: 4px; } .flag input.note { width: 260px; }
 #shipment td { white-space: nowrap; }
+
 td.cov-ok { background: var(--ok-bg); } td.cov-part { background: var(--warn-bg); } td.cov-none { background: var(--bad-bg); }
 
 #fabric tr.color-group td { background: #e8eef6; color: #1f4e79; padding: 6px 8px; }
@@ -215,3 +216,20 @@ table.sheet thead th { position: sticky; top: 0; z-index: 3; background: #eef1f5
 table.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.sheet tbody tr.line-row:hover td, table.sheet tbody tr.fabric-row:hover td { background: #f3f7fc; }
 table.sheet tbody:nth-of-type(even) tr:not(.style-total) td { background: #fbfcfe; }
+
+/* Shipment & production: grouped by style with subtotals; sewing tables aligned */
+#shipment { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+#shipment th { position: sticky; top: 0; z-index: 3; background: #eef1f5; padding: 5px 7px; text-align: left; white-space: nowrap; }
+#shipment td { padding: 4px 7px; border-bottom: 1px solid var(--line); }
+#shipment td.num, #shipment tr.style-sub td.num, #shipment tfoot td.num { text-align: right; }
+#shipment tr.style-head td { background: #1f4e79; color: #fff; padding: 7px 8px; cursor: pointer; position: sticky; left: 0; }
+#shipment tr.style-head .muted { color: #dbe7f3; }
+#shipment tr.style-sub td { background: #e8eef6; font-weight: 700; color: #1f4e79; border-top: 1px solid #b9c7da; }
+#shipment tfoot td { background: #1f4e79; color: #fff; font-weight: 700; padding: 6px 7px; position: sticky; bottom: 0; }
+#shipment tbody.folded tr.line { display: none; }
+#shipment tbody tr.line:nth-child(even) td { background: #fafbfd; }
+table.sewing { table-layout: fixed; width: 100%; min-width: 620px; border-collapse: collapse; }
+table.sewing th { text-align: left; padding: 5px 7px; background: #eef1f5; }
+table.sewing td { padding: 4px 7px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; }
+table.sewing td.num, table.sewing th:nth-child(2), table.sewing th:nth-child(3), table.sewing th:nth-child(4), table.sewing th:nth-child(6) { text-align: right; }
+table.sewing input.sew { width: 90px; box-sizing: border-box; text-align: right; }
