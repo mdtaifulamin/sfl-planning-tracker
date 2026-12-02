@@ -64,3 +64,9 @@ test('two countries with one color: both lines listed, ONE cumulative fabric row
   assert.deepEqual(grid.slice(2).map((r) => [r[1], r[3], r[12]]), [['PADDY PRO', 'AG Sea 10', 'SD PIQUE (001 BLACK)'], ['PADDY PRO', 'China Sea 20', ''], ['PADDY PRO Total', '', '']]);
   assert.deepEqual([grid[2][14], grid[2][15], grid[2][17], grid[2][18]], [2000, 995, 2000, 1500]);
 });
+
+test('a fabric ending in a part code shows the part name in the Excel Fabric column', () => {
+  const o = miniOrder(); o.styles[0].fabrics[0].description = 'SD PIQUE (001 BLACK)CO';
+  const { grid } = weekSheetGrid(make([line()], undefined, o), '2026-12-07', 'week');
+  assert.equal(grid[2][12], 'SD PIQUE (001 BLACK)CO – Collar');
+});

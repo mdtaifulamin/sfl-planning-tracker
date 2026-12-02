@@ -2,6 +2,7 @@
 // with lines for links. Drag from a dot to another dot to link (or click one dot, then another).
 // Click a line, then "Remove selected link". First visit links by matching 3-digit code; every change saves.
 // Depends on: db, ui, lib/autoMatch. Used by: app.js route #/so/:soNo/colors.
+import { withPart } from '../../lib/fabricPart.js';
 import { db } from '../db.js';
 import { h, fmt, clear } from '../ui.js';
 import { autoLink, linkStatus } from '../../lib/autoMatch.js';
@@ -18,7 +19,7 @@ function styleData(style) {
     c.qty += Number(l.qty);
   }
   sapColors.sort((a, b) => String(a.code).localeCompare(String(b.code)));
-  const fabrics = style.fabrics.filter((f) => !isCommonItem(f.description)).map((f) => ({ id: f.id, colorCode: f.color_code, label: f.description, unit: f.unit }))
+  const fabrics = style.fabrics.filter((f) => !isCommonItem(f.description)).map((f) => ({ id: f.id, colorCode: f.color_code, label: withPart(f.description), unit: f.unit }))
     .sort((a, b) => String(a.colorCode ?? 'zzz').localeCompare(String(b.colorCode ?? 'zzz')));
   const poColors = [];
   for (const p of style.pos) for (const it of p.po_items) for (const q of it.po_item_qty) {

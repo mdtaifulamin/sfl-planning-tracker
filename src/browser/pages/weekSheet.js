@@ -5,6 +5,7 @@
 // rows (all countries/PO items added up) down the right of the SAME rows.
 // handlers: line(line, values), fabric(row, values), merchandiser(block, name), correct(row, {field,value,reason}|null)
 // Depends on: ui.js. Used by: pages/shipments.js.
+import { fabricPart } from '../../lib/fabricPart.js';
 import { h, fmt, clear } from '../ui.js';
 
 const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty', 'TR', 'Line Number', 'Remarks', 'Unit', 'Fabric color',
@@ -48,7 +49,7 @@ function fabricCells(row, handlers, getTr) {
     const c = row.corrected?.field === field ? row.corrected : null;
     return num(field, v, c ? { class: 'num corrected', title: `Corrected from ${fmt.dec(c.appValue)}: ${c.reason}` } : {});
   };
-  return [h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material),
+  return [h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material, fabricPart(row.description) ? h('span.part', ` ${fabricPart(row.description)}`) : ''),
     num('consumption', row.consumption), mark('fabricQty', row.fabricQty), mark('received', row.received), num('deliBal', row.deliBal), num('colorQty', row.colorQty),
     mark('cutQty', row.cutQty), num('cutBal', row.cutBal),
     h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(row, { cuttingStatus: e.target.value }))),

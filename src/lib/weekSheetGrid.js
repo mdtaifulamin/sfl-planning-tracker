@@ -2,6 +2,8 @@
 // the main sheet ("Shipment Schedule", sheet named by the Monday, e.g. 7-Dec) and the pending-fabric sheet ("Fabrics").
 // Corrections and typed values are already in the numbers. Depends on: nothing. Used by: Shipments page (download button).
 
+import { withPart } from './fabricPart.js';
+
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const parts = (iso) => ({ y: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7)) - 1, d: Number(iso.slice(8, 10)) });
 const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty', 'TR', 'Line Number', 'Remarks', 'Unit', 'Fabric color',
@@ -27,7 +29,7 @@ export function weekSheetGrid(sheet, period, mode = 'week') {
     for (let i = 0; i < Math.max(b.lines.length, b.fabrics.length); i++) {
       const lb = b.lines[i], f = b.fabrics[i];
       const left = lb ? [lb.line.poNo, lb.line.destination, blank(lb.line.styleNo), lb.line.orderQty, blank(lb.note.scanQty), blank(lb.note.shortQty), lb.note.tr, lb.note.lineNumber, lb.note.remarks] : Array(9).fill('');
-      const right = f ? [f.unit, f.description || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType] : Array(12).fill('');
+      const right = f ? [f.unit, withPart(f.description) || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType] : Array(12).fill('');
       grid.push([soShort(b.soNo), b.styleName, ...left, ...right]);
       meta.push({ kind: f?.isTrim ? 'trim' : 'line', block: bi });
     }

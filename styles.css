@@ -134,3 +134,4 @@ table.edit-data { width: auto; }
 table.edit-data td.edited { background: #fff7e0; }
 table.edit-data input.cell { min-width: 6rem; }
 table.edit-data input.e-reason { min-width: 12rem; }
+.part { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #e8eef5; color: #1f4e79; font-size: 11px; font-weight: 600; white-space: nowrap; }
