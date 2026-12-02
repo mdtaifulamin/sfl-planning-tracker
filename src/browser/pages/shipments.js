@@ -118,8 +118,8 @@ export async function render(el) {
     const chips = h('div.chips', REASONS.map(([k, t]) => h('button.chip', { type: 'button', className: `chip${riskReason === k ? ' on' : ''}`, 'data-reason': k,
       onclick: () => { riskReason = k; drawRisk(); } }, `${t}${k === 'all' ? '' : ` (${risky.filter((r) => r.risk.flags[k]).length})`}`)));
     const table = h('table.risk', h('thead', h('tr', RISK_HEAD.map((t) => h('th', t)))), h('tbody', shown.map(riskRow)));
-    clear(riskBox).append(shown.length || risky.length ? [chips, h('div.table-wrap', table)]
-      : h('p.muted', state.plan.upload ? 'Nothing at risk for the SOs in the app.' : 'Upload the buyer file to start.'));
+    clear(riskBox).append(...(shown.length || risky.length ? [chips, h('div.table-wrap', table)]
+      : [h('p.muted', state.plan.upload ? 'Nothing at risk for the SOs in the app.' : 'Upload the buyer file to start.')]));
     clear(riskDialog).append(
       h('div.risk-head', h('h2', `Risks — ${state.period ? periodName(state.period) : ''} (`, h('span.risk-count', `${shown.length}`), ')'),
         h('button.risk-close', { type: 'button', onclick: () => riskDialog.close() }, 'Close')),

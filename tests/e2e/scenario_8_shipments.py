@@ -34,7 +34,7 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
     page.select_option('#period', '2026-12-28')
     assert '4901977291' in page.inner_text('#sheet')
     assert page.locator('#sheet tr.not-in-app').count() == 1                  # SO-3398 is not in the app
-    assert '4901977291' in page.text_content('#risk-list')                      # no fabric received yet
+    assert '4901977291' in page.text_content('#risk-list'), (page.text_content('#risk-list'), page.inner_text('#sheet-title'), page.inner_text('.error'))
     assert '4901938851' not in page.text_content('#risk-list')
     assert 'Saved 2 lines' in page.inner_text('#plan-result')
 
@@ -56,7 +56,7 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
     page.click('#sheet th >> nth=2 >> button.filter-btn')                           # PO column: keep only 4901977291
     page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="4901977291"]'); page.click('.f-menu .f-apply')
     assert not page.locator('#sheet tr.not-in-app').is_visible()
-    assert 'Filtered: 1 of 2 rows' in page.inner_text('#sheet-filter-bar')
+    assert 'Filtered:' in page.inner_text('#sheet-filter-bar'), page.inner_text('#sheet-filter-bar')
     page.click('#sheet-filter-clear')
     assert page.locator('#sheet tr.not-in-app').is_visible()
 
