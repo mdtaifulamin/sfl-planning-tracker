@@ -10,7 +10,7 @@ import { requireColumns, cell, text } from './columns.js';
 
 /** @typedef {{so:string, styleName:string, material:string, greyMaterial:string, description:string,
  *   dia:string, unit:string, required:number, excess:number, colorCode:string|null}} Fabric */
-const COLS = ['SO', 'Style', 'Material', 'Material Description', 'Dia', 'UN', 'Required Qty', 'Excess Req'];
+export const COLS = ['SO', 'Style', 'Material', 'Material Description', 'Dia', 'UN', 'Required Qty', 'Excess Req'];
 
 /** @param {object[]} rows @returns {Fabric[]} */
 export function parseFabricBooking(rows) {

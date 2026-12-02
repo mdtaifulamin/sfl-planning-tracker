@@ -4,6 +4,7 @@
 import { db } from '../db.js';
 import { readWorkbook } from '../files.js';
 import { take } from '../handoff.js';
+import { missingColumns, applyColumnMap, guessHeader, headersOf, mapSignature } from '../../lib/columnFix.js';
 import { h, fmt, clear, showError, dropZone } from '../ui.js';
 import { detectExcelKind } from '../../lib/detectKind.js';
 import { parseShipDates } from '../../lib/parseShipDates.js';
@@ -22,6 +23,8 @@ export async function render(el) {
   const err = h('div.error');
   const list = h('ul', { id: 'file-list' });
   const result = h('div');
+  const maps = {};   // remembered column choices: signature -> { expected name: file heading }
+  try { Object.assign(maps, (await db.getShippedMeta()).maps ?? {}); } catch { /* table not there yet: choices are just not remembered */ }
   const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls' });
   const drop = dropZone('Drop the SO files here', 'Ship-date, price and fabric booking Excel files — any order', input, (fs) => add(fs));
 
@@ -35,19 +38,73 @@ export async function render(el) {
       try {
         const sheets = await readWorkbook(f);
         const hit = Object.values(sheets).map((rows) => [detectExcelKind(rows), rows]).find(([k]) => k);
-        if (!hit) { list.append(h('li', `${f.name} — not recognised (not a ship-date, price or fabric booking file)`)); continue; }
-        files[hit[0]] = { name: f.name, rows: hit[1] };
+        if (!hit) { askKind(f.name, Object.values(sheets).sort((a, b) => b.length - a.length)[0] ?? []); continue; }
+        await keep(hit[0], f.name, hit[1]);
       } catch (ex) { list.append(h('li', `${f.name} — could not be read: ${ex.message}`)); }
     }
+    showList();
+    await review();
+  }
+
+
+  /** store a file under its kind, applying a column choice remembered for this layout */
+  async function keep(kind, name, rows) {
+    const sig = mapSignature(kind, headersOf(rows));
+    const known = maps[sig];
+    files[kind] = { name, rows: known ? applyColumnMap(rows, known) : rows, sig, original: rows };
+  }
+
+  /** the file was not recognised: the planner says which kind it is */
+  function askKind(name, rows) {
+    const pick = h('select', { 'aria-label': 'Kind of file' }, h('option', { value: '' }, 'What is this file?'), ...Object.entries(KIND_LABEL).map(([k, t]) => h('option', { value: k }, t)));
+    const li = h('li.ask-kind', `${name} — not recognised. `, pick, ' ', h('button', { type: 'button', onclick: async () => {
+      if (!pick.value) return;
+      li.remove(); await keep(pick.value, name, rows); showList(); await review();
+    } }, 'Use it as this'));
+    list.append(li);
+  }
+
+  function showList() {
     for (const [kind, f] of Object.entries(files)) {
       const li = [...list.children].find((x) => x.dataset.kind === kind) ?? list.appendChild(h('li', { 'data-kind': kind }));
       li.textContent = `${KIND_LABEL[kind]}: ${f.name} (${f.rows.length} rows)`;
     }
-    await review();
+  }
+
+  /** a needed column is missing: ask which column of the file holds it */
+  function drawFix(todo) {
+    const msg = h('div', { className: 'error' });
+    const picks = [];
+    const body = todo.map(([kind, miss]) => {
+      const heads = headersOf(files[kind].original ?? files[kind].rows);
+      return h('div', h('h3', `${KIND_LABEL[kind]}: ${files[kind].name}`),
+        h('table.small', h('tbody', miss.map((want) => {
+          const sel = h('select', { 'data-want': want, 'data-kind': kind }, h('option', { value: '' }, 'Choose the column…'), ...heads.map((c) => h('option', { value: c, selected: c === guessHeader(want, heads) }, c)));
+          picks.push(sel);
+          return h('tr', h('td', `The app needs “${want}”`), h('td', sel));
+        }))));
+    });
+    result.append(h('div.card', { id: 'column-fix' }, h('h2', 'Which column is it?'),
+      h('p.muted', 'These columns are not in the file under the name the app expects. Choose which column of your file holds each one. It is remembered for files with the same headings.'),
+      body, msg,
+      h('button.primary', { id: 'fix-apply', type: 'button', onclick: async () => {
+        if (picks.some((p) => !p.value)) { msg.textContent = 'Choose a column for every line, or drop a different file.'; return; }
+        for (const kind of new Set(picks.map((p) => p.dataset.kind))) {
+          const choice = Object.fromEntries(picks.filter((p) => p.dataset.kind === kind).map((p) => [p.dataset.want, p.value]));
+          const f = files[kind];
+          const all = { ...(maps[f.sig] ?? {}), ...choice };
+          maps[f.sig] = all;
+          f.rows = applyColumnMap(f.original ?? f.rows, all);
+          try { await db.saveShippedMap(f.sig, all); } catch { /* not remembered, still used now */ }
+        }
+        await review();
+      } }, 'Use these columns')));
   }
 
   async function review() {
     clear(result);
+    const todo = Object.entries(files).map(([kind, f]) => [kind, missingColumns(kind, f.rows)]).filter(([, m]) => m.length);
+    if (todo.length) return drawFix(todo);
     if (!files.ship || !files.fabric) {
       result.append(h('p.muted', `Still needed: ${['ship', 'fabric'].filter((k) => !files[k]).map((k) => KIND_LABEL[k]).join(', ')}.` +
         (files.price ? '' : ' (Price file optional but recommended.)')));

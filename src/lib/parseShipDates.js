@@ -10,7 +10,7 @@ import { requireColumns, cell, text } from './columns.js';
  * @typedef {{so:string, styleName:string, sapItem:string, material:string, colorLabel:string,
  *   colorCode:string|null, size:string, poNo:string, qty:number, deliveryDate:string|null}} SapLine
  */
-const COLS = ['Sales Document', 'Style', 'Item', 'Material', 'Color', 'Size', 'PO', 'Order Quantity', 'Delivery Date'];
+export const COLS = ['Sales Document', 'Style', 'Item', 'Material', 'Color', 'Size', 'PO', 'Order Quantity', 'Delivery Date'];
 
 /** @param {object[]} rows @returns {SapLine[]} */
 export function parseShipDates(rows) {

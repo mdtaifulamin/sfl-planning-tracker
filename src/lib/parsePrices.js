@@ -6,7 +6,7 @@ import { normalizeSo, toIsoDate, parseDeNumber } from './normalize.js';
 import { requireColumns, cell, text } from './columns.js';
 
 /** @typedef {{so:string, styleName:string, poNo:string, sapItem:string, qty:number, netPrice:number|null, deliveryDate:string|null}} PriceLine */
-const COLS = ['Sales Document', 'Material Description', 'Customer Reference', 'Sales Document Item',
+export const COLS = ['Sales Document', 'Material Description', 'Customer Reference', 'Sales Document Item',
   'Order Quantity (Schedule Line)', 'Net Price', 'Delivery Date'];
 
 /** @param {object[]} rows @returns {PriceLine[]} */
