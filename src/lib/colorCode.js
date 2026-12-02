@@ -13,6 +13,8 @@ export function extractColorCode(text) {
   if (!s) return null;
   let m = /^(\d{1,3})\s*-/.exec(s);                 // SAP label / "100 - WHITE"
   if (m) return m[1].padStart(3, '0');
+  m = /^(\d{3})\s*\(/.exec(s);                    // SAP "069(AR 330-170)"
+  if (m) return m[1];
   m = /\((?:HB\/)?(\d{3})\b/.exec(s);               // fabric description
   if (m) return m[1];
   m = /^(\d{1,3})(?:\.0+)?$/.exec(s);               // bare code

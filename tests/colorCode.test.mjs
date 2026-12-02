@@ -28,3 +28,9 @@ test('PDF codes and report forms', () => {
   assert.equal(extractColorCode(null), null);
   assert.equal(extractColorCode('Sub Total'), null);
 });
+
+test('SAP label with the artwork reference in brackets right after the code (SO-3538)', () => {
+  assert.equal(extractColorCode('069(AR 330-170)'), '069');
+  assert.equal(extractColorCode('393(AR 324-910)'), '393');
+  assert.equal(extractColorCode('937 (AR 105-750)'), '937');
+});
