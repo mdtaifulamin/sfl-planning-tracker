@@ -1,6 +1,6 @@
 // shipmentSheet.js — builds one shipment week (or month) as the owner's "24-Nov" sheet from the buyer-plan lines, the saved
 // orders and the values the planner typed. One block per style (SO + style): its shipment lines (one per country/PO item),
-// then ONE cumulative fabric row per fabric + color for the whole style (fabrics first, trims after), then a Total per style.
+// then ONE cumulative fabric row per fabric (same material + description, all its colors added up) for the whole style (fabrics first, trims after), then a Total per style.
 // A fabric row adds up every shipment line of the style in the period (Germany 10 kg + China 15 kg of color 001 = 25 kg); a PO item
 // split in several lines counts once. Each row lists its `parts` (the PO items behind it, with the app's own numbers) so a typed
 // cutting status or a correction can be saved on them.
@@ -44,7 +44,7 @@ function sheetRow(f) {
 }
 
 /** One row per fabric + color for a whole style: the fabric rows of all its lines added up (a PO item split in parts counts once). */
-function cumulativeRows(lines) {
+function perColorRows(lines) {
   const reps = new Map();          // PO|item -> its first line (lowest part)
   for (const lb of lines) if (!reps.has(`${lb.line.poNo}|${lb.line.itemNo}`)) reps.set(`${lb.line.poNo}|${lb.line.itemNo}`, lb);
   const rows = new Map();
@@ -75,6 +75,33 @@ function cumulativeRows(lines) {
       consumption: r.isTrim || !r.colorQty ? null : r3((r.fabricQty / r.colorQty) * 12),
       colorQty: r.isTrim ? null : r3(r.colorQty), cutQty: r.isTrim ? null : r3(r.cutQty), cutBal: r.isTrim ? null : r3(r.colorQty - r.cutQty), corrected };
   }).sort((a, b) => Number(a.isTrim) - Number(b.isTrim));
+}
+
+/**
+ * The same fabric (material + description + unit) shows ONCE per style, whatever colors or booking lines it is behind: the
+ * per-color rows are added up. Color qty / Cut qty count each color once (two booking lines of one color do not double them).
+ */
+function mergeSameFabric(rows) {
+  const out = new Map();
+  for (const r of rows) {
+    const k = `${r.material}|${r.description}|${r.unit}|${r.isTrim}`;
+    if (!out.has(k)) { out.set(k, { ...r, fabricQty: 0, received: 0, expected: null, cuttingStatus: '', parts: [], byColor: new Map() }); }
+    const m = out.get(k);
+    m.fabricQty += r.fabricQty; m.received += r.received;
+    m.parts.push(...r.parts);
+    if (!m.byColor.has(r.color)) m.byColor.set(r.color, { colorQty: r.colorQty ?? 0, cutQty: r.cutQty ?? 0 });
+    if (r.expected && (!m.expected || r.expected > m.expected)) m.expected = r.expected;
+    if (!m.cuttingStatus && r.cuttingStatus) m.cuttingStatus = r.cuttingStatus;
+  }
+  return [...out.values()].map((m) => {
+    const first = m.parts.find((p) => p.corrected);
+    const corrected = first ? { field: first.corrected.field, appValue: r3(m.parts.filter((p) => p.counted).reduce((t, p) => t + p.app[first.corrected.field], 0)), reason: first.corrected.reason } : null;
+    const colorQty = r3([...m.byColor.values()].reduce((t, c) => t + c.colorQty, 0)), cutQty = r3([...m.byColor.values()].reduce((t, c) => t + c.cutQty, 0));
+    const { byColor, ...row } = m;
+    return { ...row, fabricQty: r3(m.fabricQty), received: r3(m.received), deliBal: r3(m.fabricQty - m.received),
+      consumption: m.isTrim || !colorQty ? null : r3((m.fabricQty / colorQty) * 12),
+      colorQty: m.isTrim ? null : colorQty, cutQty: m.isTrim ? null : cutQty, cutBal: m.isTrim ? null : r3(colorQty - cutQty), corrected };
+  });
 }
 
 /** adds the figures of `rows` to `t`; `seen` holds what an earlier line of the same style already counted */
@@ -116,10 +143,11 @@ export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', ba
     Object.assign(b.total, { orderQty: b.total.orderQty + line.orderQty, scanQty: b.total.scanQty + (note.scanQty ?? 0), shortQty: b.total.shortQty + (note.shortQty ?? 0) });
   }
   const out = [...blocks.values()].sort((a, b) => a.soNo.localeCompare(b.soNo) || a.styleName.localeCompare(b.styleName)).map((b) => {
-    b.fabrics = cumulativeRows(b.lines);
+    const byColor = perColorRows(b.lines);
+    b.fabrics = mergeSameFabric(byColor);
     const t = b.total;
     const colors = new Set();
-    for (const r of b.fabrics) {
+    for (const r of byColor) {
       if (r.isTrim) continue;
       t.fabricQty += r.fabricQty; t.received += r.received; t.deliBal += r.deliBal;
       if (!colors.has(r.color)) { colors.add(r.color); t.colorQty += r.colorQty; t.cutQty += r.cutQty; t.cutBal += r.cutBal; }

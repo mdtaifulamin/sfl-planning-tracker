@@ -143,3 +143,31 @@ test('correctionWrites: the typed number is shared between the PO items behind t
   // clearing
   assert.deepEqual(correctionWrites(sh(earlier), null), [w({ itemNo: '00020', values: { overrideField: null } })]);
 });
+
+const sharedFabric = () => {          // ONE fabric (F1) linked to two colors; each color has its own PO item
+  const o = miniOrder({ cutDay: [{ style_id: 's1', color_code: '001', day: '2026-11-20', cut_total: 900 }, { style_id: 's1', color_code: '002', day: '2026-11-20', cut_total: 400 }] });
+  const st = o.styles[0];
+  st.sap_lines.push({ po_no: 'P1', color_code: '002', color_label: '002-WHITE', qty: 500, delivery_date: '2026-12-08' });
+  st.pos[0].po_items.push({ id: 'i2', item_no: '00020', country: 'UK', ihod: '2026-12-08', priority: null, po_item_qty: [{ color_code: '002', color_desc: 'White', size: 'M', qty: 500, price: 10 }] });
+  st.color_links.push({ target_kind: 'po', sap_color_code: '002', target_ref: 'P1|002' }, { target_kind: 'fabric', sap_color_code: '002', target_ref: 'F1' });
+  st.fabrics[0].required = 1500;
+  return o;
+};
+
+test('the same fabric shared by two colors of one style is ONE row with the cumulative numbers (not one row per color)', () => {
+  const b = sheet({ lines: [line(), line({ itemNo: '00020', orderQty: 500 })], orders: new Map([['30003525', sharedFabric()]]) }).blocks[0];
+  assert.equal(b.fabrics.length, 1);
+  const f = b.fabrics[0];
+  assert.deepEqual([f.fabricQty, f.colorQty, f.cutQty], [1500, 1500, 1300]);
+  assert.equal(f.received, 995);
+  assert.deepEqual([b.total.fabricQty, b.total.colorQty, b.total.cutQty], [1500, 1500, 1300]);   // totals do not change
+});
+
+test('two fabric lines with the same material and description under one style merge into one row', () => {
+  const o = sharedFabric();
+  o.styles[0].fabrics.push({ ...o.styles[0].fabrics[0], id: 'F9', required: 300, fabric_receipts: [] });
+  o.styles[0].color_links.push({ target_kind: 'fabric', sap_color_code: '001', target_ref: 'F9' });
+  const b = sheet({ lines: [line(), line({ itemNo: '00020', orderQty: 500 })], orders: new Map([['30003525', o]]) }).blocks[0];
+  assert.equal(b.fabrics.length, 1);
+  assert.ok(b.fabrics[0].fabricQty > 1500);
+});
