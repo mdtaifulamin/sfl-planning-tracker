@@ -25,6 +25,8 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null && echo "FORECAST UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null
 # the Line edits update script too, twice
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null && echo "LINE EDITS UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
+# the Slim log update script too, twice
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null && echo "SLIM LOG UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null
 # and on a database created from the original Phase 1 schema (what is live)
 "${PSQL[@]}" -c "create database old" >/dev/null
 sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null   # roles are cluster-wide, already created
@@ -38,6 +40,13 @@ sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
+# on the old database the log is full of old-format rows: the clean-up must keep only real changes/deletes and the new trigger must apply
+"${PSQL[@]}" -d old -c "insert into auth.users values ('00000000-0000-0000-0000-00000000000a','a@sfl') on conflict do nothing" >/dev/null
+"${PSQL[@]}" -d old -c "insert into buyers (name) values ('B1')" >/dev/null
+"${PSQL[@]}" -d old -c "update buyers set name = 'B1' where name = 'B1'; update buyers set name = 'B2' where name = 'B1'" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null
+"${PSQL[@]}" -d old -At -c "select 'OLD DB SLIM LOG: ' || count(*) || ' rows left (expect 1: the real change)' from activity_log"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB LINE EDITS: ' || count(*) from information_schema.tables where table_name = 'line_edits'"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB FORECAST: ' || count(*) from information_schema.tables where table_name in ('shipped_uploads','shipped_qty','shipped_column_maps','shipped_style_aliases','forecast_corrections','forecast_columns','forecast_cells')"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB SHEET: ' || count(*) from information_schema.tables where table_name in ('shipment_line_notes','shipment_fabric_notes')"

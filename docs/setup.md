@@ -92,6 +92,7 @@ their monthly credits.)
   Run it **after** the Shipments week sheet script. Safe to run more than once. Then upload the new site zip. Until it is run, the Shipped file
   tab cannot save and the Forecast tab shows Shipped as 0 (it says so at the top); extra columns cannot be added.
 - **Edit data screen:** same way with `supabase/updates/2026-12-05-line-edits.sql` (also `dist/line-edits-database-update.sql`).
+- **Slim change log (frees most of the database):** same way with `supabase/updates/2026-12-06-slim-log.sql`. Imports are no longer logged, a change keeps only the changed fields, old rows are trimmed to 90 days (Settings does the trimming), and the existing log is cleaned once.
   Run it **after** the forecast script. Safe to run more than once. Then upload the new site zip. Until it is run, the Edit data screen
   cannot save (orders still open normally).
 

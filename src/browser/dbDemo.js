@@ -292,6 +292,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       stamp(Object.assign(soByNo(soNo), { ready_manual: !!value }));
       save();
     },
+    async trimLog() { need(); return 0; },
     async getDatabaseSize() { need(); return { bytes: JSON.stringify(data).length, limitBytes: 524288000 }; },
     async getChangeLog() { need(); return []; },
 

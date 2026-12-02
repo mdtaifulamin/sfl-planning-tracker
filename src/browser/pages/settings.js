@@ -9,6 +9,7 @@ export async function render(el) {
   const { buyers, profiles } = await db.getSettings();
   const countries = [...new Set([...Object.values(DEFAULT_ADDRESS_MAP), ...buyers.flatMap((b) => Object.values(b.address_map ?? {}))])].sort();
   el.append(h('h1', 'Settings'));
+  await db.trimLog();   // the change log keeps the last 90 days only
   const size = await db.getDatabaseSize();
   const pct = Math.min(100, (size.bytes / size.limitBytes) * 100);
   const mb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);

@@ -17,12 +17,30 @@ update fabrics set leftover = 10 where material = 'M1';
 do $$ begin
   if (select updated_by from fabrics where material = 'M1') <> '00000000-0000-0000-0000-00000000000b' then
     raise exception 'updated_by not stamped'; end if;
-  if (select count(*) from activity_log where table_name = 'fabrics') <> 2 then
-    raise exception 'activity_log should have insert + update for fabrics'; end if;
+  if (select count(*) from activity_log where table_name = 'fabrics') <> 1 then
+    raise exception 'activity_log should have only the update for fabrics (inserts are not logged)'; end if;
   if (select (old->>'leftover')::numeric from activity_log where table_name = 'fabrics' and action = 'update') <> 0 then
     raise exception 'old value not logged'; end if;
+  if (select (new->>'leftover')::numeric from activity_log where table_name = 'fabrics' and action = 'update') <> 10 then
+    raise exception 'new value not logged'; end if;
+  if (select old ? 'material' from activity_log where table_name = 'fabrics' and action = 'update') then
+    raise exception 'log should keep only the changed fields'; end if;
 end $$;
 
+-- slim log: a save that changes nothing is not logged; a delete keeps who/when and the row id only; trim keeps recent rows
+update fabrics set leftover = 10 where material = 'M1';
+do $$ begin
+  if (select count(*) from activity_log where table_name = 'fabrics') <> 1 then raise exception 'an unchanged save must not be logged'; end if;
+end $$;
+reset role;
+insert into activity_log (table_name, row_id, action, at) values ('x', '1', 'update', now() - interval '200 days'), ('x', '2', 'update', now() - interval '10 days');
+do $$ begin
+  if trim_activity_log(90) <> 1 then raise exception 'trim should remove only the old row'; end if;
+  if trim_activity_log(1) <> 0 then raise exception 'trim keeps at least 30 days'; end if;
+end $$;
+delete from activity_log where table_name = 'x';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 
 -- Shipments (step 1): item type defaults to Polo; planners can write plan lines/uploads/changes but not delete them
 do $$ begin

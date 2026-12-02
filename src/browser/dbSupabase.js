@@ -224,6 +224,7 @@ export function createSupabaseDb(url, key) {
       const done = ok(await sb.from('sales_orders').update({ ready_manual: !!value }).eq('so_no', soNo).select('id'));
       if (!done.length) throw new Error('Only an admin can mark an order ready to archive');
     },
+    async trimLog() { try { return Number(ok(await sb.rpc('trim_activity_log', { keep_days: 90 }))); } catch { return 0; } },   // update script not run yet = nothing to trim
     async getDatabaseSize() { return { bytes: Number(ok(await sb.rpc('database_size'))), limitBytes: 524288000 }; },
     // ───────── Shipments: buyer plan ─────────
     async saveBuyerPlan(fileName, lines) {

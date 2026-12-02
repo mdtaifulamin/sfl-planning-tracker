@@ -225,15 +225,34 @@ begin
 end $$;
 
 create function log_change() returns trigger language plpgsql security definer set search_path = public as $$
-declare r jsonb := to_jsonb(coalesce(new, old));
+declare o jsonb; n jsonb; od jsonb := '{}'::jsonb; nd jsonb := '{}'::jsonb; k text;
 begin
-  insert into activity_log (table_name, row_id, action, old, new, user_id)
-  values (tg_table_name, coalesce(r->>'id', r->>'user_id'), lower(tg_op),
-          case when tg_op <> 'INSERT' then to_jsonb(old) end,
-          case when tg_op <> 'DELETE' then to_jsonb(new) end,
-          auth.uid());
+  if tg_op = 'INSERT' then return null; end if;
+  if tg_op = 'DELETE' then
+    o := to_jsonb(old);
+    insert into activity_log (table_name, row_id, action, user_id) values (tg_table_name, coalesce(o->>'id', o->>'user_id'), 'delete', auth.uid());
+    return null;
+  end if;
+  o := to_jsonb(old); n := to_jsonb(new);
+  for k in select jsonb_object_keys(n) loop
+    if k in ('updated_at', 'updated_by') then continue; end if;
+    if o->k is distinct from n->k then od := od || jsonb_build_object(k, o->k); nd := nd || jsonb_build_object(k, n->k); end if;
+  end loop;
+  if nd = '{}'::jsonb then return null; end if;
+  insert into activity_log (table_name, row_id, action, old, new, user_id) values (tg_table_name, coalesce(n->>'id', n->>'user_id'), 'update', od, nd, auth.uid());
   return null;
 end $$;
+
+-- the app calls this when Settings opens; it only removes log rows older than the days given (at least 30)
+create or replace function trim_activity_log(keep_days integer default 90) returns bigint language plpgsql security definer set search_path = public as $$
+declare n bigint;
+begin
+  delete from activity_log where at < now() - make_interval(days => greatest(coalesce(keep_days, 90), 30));
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function trim_activity_log(integer) to authenticated;
+
 
 do $$
 declare t text;
