@@ -100,13 +100,19 @@ export async function render(el) {
       chosen.clear();
       const a = analyse();
       const receipts = (a.fabric?.matched ?? []).map((r) => ({ fabric_id: r.fabricId, posting_date: r.postingDate, batch: r.batch, movement: r.movement, qty: r.qty }));
+      // earlier uploads put a shared material's receipts on the first style's fabric: clear those days on the other styles' fabrics
+      const cleared = new Set(receipts.map((r) => `${r.fabric_id}|${r.posting_date}`));
+      for (const r of a.fabric?.matched ?? []) for (const sib of r.siblingIds ?? []) {
+        const k = `${sib}|${r.postingDate}`;
+        if (!cleared.has(k)) { cleared.add(k); receipts.push({ fabric_id: sib, posting_date: r.postingDate, batch: '', movement: '101', qty: 0 }); }
+      }
       if (receipts.length) await db.saveReceipts(receipts);
       const matched = ['cutting', 'printing', 'embroidery'].flatMap((k) => a[k]?.matched ?? []);
       const existing = matched.length ? await db.listProgress([...new Set(matched.map((m) => m.styleId))]) : [];
       const rows = buildProgressRows(matched, existing);
       if (rows.length) await db.saveProgress(rows);
       const skipped = Object.values(a).reduce((t, r) => t + (r.unknownStyles?.length ?? 0), 0);
-      result.append(h('div.notice.ok', `${rows.length} new figures saved · ${receipts.length} fabric receipts updated` +
+      result.append(h('div.notice.ok', `${rows.length} new figures saved · ${(a.fabric?.matched ?? []).length} fabric receipts updated` +
         (skipped ? ` · ${skipped} style name(s) skipped (not chosen)` : '')));
       draw();
     } catch (ex) { showError(err, ex); }

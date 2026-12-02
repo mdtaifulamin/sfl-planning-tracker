@@ -44,3 +44,13 @@ test('receipts match a fabric by SO + material ignoring leading zeros', () => {
   assert.equal(r.matched[0].fabricId, 'f1');
   assert.equal(r.unmatchedMaterials, 1);
 });
+
+test('two styles of one SO with the same fabric material: a receipt goes to the style named in the report', () => {
+  const two = { orders: [{ soNo: '30003398', soId: 'o', aliases: [],
+    styles: [{ id: 'sP', sapName: 'PLPS DKR BLOCK' }, { id: 'sT', sapName: 'TSPS DKR BLOCK' }],
+    fabrics: [{ id: 'fP', styleId: 'sP', material: '1500118419' }, { id: 'fT', styleId: 'sT', material: '1500118419' }] }] };
+  const rec = (styleName) => ({ so: '30003398', styleName, material: '1500118419', qty: 10, postingDate: '2026-11-10', batch: 'b', movement: '101' });
+  const r = matchReceipts([rec('TSPS DKR BLOCK'), rec('PLPS DKR BLOCK'), rec('SOMETHING ELSE')], two);
+  assert.deepEqual(r.matched.map((m) => m.fabricId), ['fT', 'fP', 'fP'], 'unknown style name falls back to the first fabric, as before');
+  assert.deepEqual(r.matched[0].siblingIds, ['fP']);
+});

@@ -1,7 +1,7 @@
 // dailyMatch.js — ties daily report rows to the app's SOs, styles and fabrics.
 // SO: exact number, or (cutting report) the one SO ending with the printed digits — ambiguous → ignored.
 // Style: same name ignoring case/spaces/punctuation, else the planner's saved alias for that SO + report,
-// else returned as "unknown" for the planner to choose once. Fabric receipts: SO + material (leading zeros ignored).
+// else returned as "unknown" for the planner to choose once. Fabric receipts: SO + material (leading zeros ignored); when several styles of the SO use that material, the style named in the report decides.
 // Depends on: normalize. Used by: daily uploads screen.
 import { normalizeSo } from './normalize.js';
 
@@ -44,9 +44,12 @@ export function matchReceipts(receipts, ctx) {
   for (const r of receipts) {
     const o = findOrder(ctx, r.so, false);
     if (!o) { ignored++; continue; }
-    const f = o.fabrics.find((x) => normalizeSo(x.material) === normalizeSo(r.material));
-    if (!f) { unmatchedMaterials++; continue; }
-    matched.push({ ...r, soId: o.soId, fabricId: f.id, styleId: f.styleId });
+    const same = o.fabrics.filter((x) => normalizeSo(x.material) === normalizeSo(r.material));
+    if (!same.length) { unmatchedMaterials++; continue; }
+    // several styles of one SO can use the same material: the style named in the report decides, else the first fabric
+    const nameOf = (x) => o.styles?.find((s) => s.id === x.styleId)?.sapName;
+    const f = same.find((x) => styleKey(nameOf(x)) === styleKey(r.styleName)) ?? same[0];
+    matched.push({ ...r, soId: o.soId, fabricId: f.id, styleId: f.styleId, siblingIds: same.filter((x) => x !== f).map((x) => x.id) });
   }
   return { matched, ignored, unmatchedMaterials };
 }
