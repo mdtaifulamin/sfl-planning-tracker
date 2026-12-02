@@ -95,7 +95,11 @@ def check_week_sheet_typed_boxes_corrections_and_totals(page, base, fx):
     wb = load_workbook(path)
     assert wb.sheetnames[0] == '28-Dec' and 'Fabrics' in wb.sheetnames, wb.sheetnames
     cells = [str(c) for row in wb['28-Dec'].iter_rows(values_only=True) for c in row if c is not None]
-    assert 'Shipment Schedule' in cells and '4901977291' in cells and 'Mr. Khalil' in cells and 'Cutting ok' in cells, cells[:30]
+    assert any(c.startswith('Shipment Schedule — week of 28-Dec-2026') for c in cells) and '4901977291' in cells and 'Mr. Khalil' in cells and 'Cutting ok' in cells, cells[:30]
+    ws = wb['28-Dec']   # the formatted look: navy title bar, group bands, frozen panes, filter, landscape
+    assert ws['A1'].fill.fgColor.rgb.endswith('1F4E79') and ws['A2'].fill.fgColor.rgb.endswith('2E75B6') and ws['L2'].fill.fgColor.rgb.endswith('548235')
+    assert ws.freeze_panes == 'C4' and ws.auto_filter.ref and ws.page_setup.orientation == 'landscape', (ws.freeze_panes, ws.auto_filter.ref)
+    assert any(str(r).startswith('A1:') for r in ws.merged_cells.ranges)
     assert str(wb['Fabrics']['A1'].value).startswith("Shipment: 28-Dec'26, Buyer: ")
 
     # next week with lines (SO-3398 is not in the app: greyed, no fabric rows)

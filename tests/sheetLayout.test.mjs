@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import { weekSheetGrid, pendingFabricGrid } from '../src/lib/weekSheetGrid.js';
+import { weekSheetLayout, pendingLayout } from '../src/lib/sheetLayout.js';
+import { buildWorkbook } from '../src/browser/styledExcel.js';
+import { buildWeekSheet } from '../src/lib/shipmentSheet.js';
+import { miniOrder } from './helpers.mjs';
+
+const line = (o = {}) => ({ poNo: 'P1', itemNo: '00010', seq: 1, soNo: '30003525', styleName: 'Paddy Pro X', styleNo: '50566736', destination: 'AG Sea 10', orderQty: 1000,
+  actualIhod: '2026-12-08', proposedIhod: '2026-12-08', exfactoryDate: null, ...o });
+const twoStyles = () => {
+  const o = miniOrder();
+  o.styles[0].fabrics.push({ id: 'F0', material: 'M0', description: 'Collar-001', unit: 'PCS', required: 1000, excess: 0, leftover: 0, color_code: '001', expected_delivery: '2026-12-02', fabric_receipts: [] });
+  o.styles[0].color_links.push({ target_kind: 'fabric', sap_color_code: '001', target_ref: 'F0' });
+  return o;
+};
+const sheet = () => buildWeekSheet({ lines: [line(), line({ itemNo: '00020', destination: 'UK' })], orders: new Map([['30003525', twoStyles()]]), notes: { lines: [], fabrics: [] }, period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: '2026-11-25' });
+const info = { period: '2026-12-07', mode: 'week', buyer: 'HUGO BOSS', lines: 2, pcs: 2000 };
+
+test('layout: title, band, header, then lines; SO + Style merged down the block; total row last', () => {
+  const sh = sheet();
+  const L = weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info);
+  assert.deepEqual(L.rows.slice(0, 3).map((r) => r.kind), ['title', 'band', 'header']);
+  assert.equal(L.rows[0].values[0], 'Shipment Schedule — week of 7-Dec-2026 · Buyer: HUGO BOSS · 2 lines · 2,000 pcs');
+  assert.deepEqual([L.rows[1].values[0], L.rows[1].values[11]], ['Shipment lines', 'Fabric (one row per fabric, cumulative)']);
+  assert.equal(L.rows.at(-1).kind, 'total');
+  const kinds = L.rows.slice(3).map((r) => r.kind);
+  assert.ok(kinds.includes('trim'), 'the collar (Pcs) row is a trim row');
+  const first = L.rows.findIndex((r) => r.kind === 'line'), last = L.rows.length - 2;
+  assert.ok(L.merges.some(([r1, c1, r2, c2]) => c1 === 0 && c2 === 0 && r1 === first && r2 === last), 'SO merged down the block');
+  assert.ok(L.merges.some(([r1, c1, r2, c2]) => c1 === 1 && c2 === 1 && r1 === first && r2 === last), 'Style merged down the block');
+  assert.deepEqual([L.freeze.rows, L.freeze.cols, L.filterRow], [3, 2, 2]);
+});
+
+test('layout: Deli. Bal is red while open and green when done; a gap row separates style blocks', () => {
+  const sh = sheet();
+  const L = weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info);
+  const fab = L.rows.find((r) => r.kind === 'line');
+  assert.equal(fab.values[16], 5);
+  assert.equal(fab.tones[16], 'red');
+  const two = buildWeekSheet({ lines: [line(), line({ soNo: '30003526', styleName: 'Other' })], orders: new Map([['30003525', miniOrder()]]), notes: { lines: [], fabrics: [] }, period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: '2026-11-25' });
+  const L2 = weekSheetLayout(weekSheetGrid(two, '2026-12-07', 'week'), info);
+  assert.equal(L2.rows.filter((r) => r.kind === 'gap').length, 1);
+});
+
+test('pending layout: header, rows, a Total row, date column', () => {
+  const sh = sheet();
+  const L = pendingLayout(pendingFabricGrid(sh, '2026-12-07', 'week', 'Hugo Boss'));
+  assert.deepEqual(L.rows.map((r) => r.kind), ['title', 'header', 'line', 'total']);
+  assert.equal(L.rows[3].values[3], L.rows[2].values[3]);
+  assert.equal(L.colFormats[4], 'date');
+});
+
+test('the painted workbook has the look: colors, merges, number formats, frozen panes, filter, landscape print', async () => {
+  const sh = sheet();
+  const wb = buildWorkbook(ExcelJS, [weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info), pendingLayout(pendingFabricGrid(sh, '2026-12-07', 'week', 'Hugo Boss'))]);
+  const buf = await wb.xlsx.writeBuffer();
+  const back = new ExcelJS.Workbook(); await back.xlsx.load(buf);
+  const ws = back.getWorksheet('7-Dec');
+  assert.equal(ws.getCell('A1').fill.fgColor.argb, 'FF1F4E79');
+  assert.equal(ws.getCell('A1').font.color.argb, 'FFFFFFFF');
+  assert.equal(ws.getCell('A2').fill.fgColor.argb, 'FF2E75B6');
+  assert.equal(ws.getCell('L2').fill.fgColor.argb, 'FF548235');
+  assert.equal(ws.getCell('A3').value, 'SO');
+  assert.equal(ws.getCell('F4').numFmt, '#,##0');
+  assert.equal(ws.getCell('O4').numFmt, '#,##0.00');
+  assert.equal(ws.getCell('Q4').font.color.argb, 'FFC00000');
+  assert.equal(ws.views[0].state, 'frozen');
+  assert.deepEqual([ws.views[0].xSplit, ws.views[0].ySplit], [2, 3]);
+  assert.ok(ws.model.merges.includes('A4:A5'));
+  assert.equal(ws.pageSetup.orientation, 'landscape');
+  assert.ok(ws.autoFilter);
+  const p = back.getWorksheet('Fabrics');
+  assert.ok(p.getCell('A1').value.includes('Hugo Boss'));
+});

@@ -1,0 +1,81 @@
+// styledExcel.js — paints the layouts from lib/sheetLayout.js into a formatted .xlsx with ExcelJS (colors, merged cells, number formats,
+// frozen panes, filter, print setup). ExcelJS (vendor/exceljs.min.js, ~0.9 MB) is loaded only when a download is made.
+// Depends on: vendor/exceljs.min.js (window.ExcelJS). Used by: Shipments page (download).
+
+const NAVY = 'FF1F4E79', BLUE = 'FF2E75B6', GREEN = 'FF548235', LIGHT_BLUE = 'FFDDEBF7', LIGHT_GREEN = 'FFE2EFDA', GREY = 'FFF2F2F2', LINE = 'FFC9CCD1';
+const FORMATS = { int: '#,##0', dec2: '#,##0.00', date: 'dd-mmm-yy' };
+const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+const thin = { style: 'thin', color: { argb: LINE } };
+const box = { top: thin, left: thin, bottom: thin, right: thin };
+
+let loading = null;
+/** loads vendor/exceljs.min.js once; resolves with window.ExcelJS */
+export function loadExcelJS() {
+  if (globalThis.ExcelJS) return Promise.resolve(globalThis.ExcelJS);
+  loading ??= new Promise((resolve, reject) => {
+    const s = Object.assign(document.createElement('script'), { src: new URL('../../vendor/exceljs.min.js', import.meta.url).href, onload: () => resolve(globalThis.ExcelJS), onerror: () => { loading = null; reject(new Error('Could not load the Excel library')); } });
+    document.head.append(s);
+  });
+  return loading;
+}
+
+const toDate = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : v);
+
+function paintSheet(ws, L) {
+  ws.columns = L.widths.map((w) => ({ width: w }));
+  L.rows.forEach((row, ri) => {
+    const r = ws.addRow(row.values.map((v, c) => (row.kind === 'gap' ? null : L.colFormats[c] === 'date' ? toDate(v) : (v === '' ? null : v))));
+    if (row.kind === 'gap') { r.height = 7; return; }
+    r.height = row.kind === 'title' ? 24 : row.kind === 'header' ? 32 : 16;
+    row.values.forEach((_, c) => {
+      const cell = r.getCell(c + 1);
+      const fmt = FORMATS[L.colFormats[c]];
+      if (fmt && row.kind !== 'title' && row.kind !== 'header' && row.kind !== 'band') cell.numFmt = fmt;
+      cell.font = { name: 'Calibri', size: 10 };
+      cell.border = box;
+      cell.alignment = { vertical: 'middle', horizontal: fmt ? 'right' : 'left' };
+      const right = L.splitCol !== null && c >= L.splitCol;
+      if (L.splitCol !== null && c === L.splitCol) cell.border = { ...box, left: { style: 'medium', color: { argb: NAVY } } };
+      if (row.kind === 'title') {
+        cell.fill = solid(NAVY); cell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } }; cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; cell.border = {};
+      } else if (row.kind === 'band') {
+        cell.fill = solid(right ? GREEN : BLUE); cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      } else if (row.kind === 'header') {
+        cell.fill = solid(right ? LIGHT_GREEN : LIGHT_BLUE); cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: right ? 'FF375623' : NAVY } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      } else if (row.kind === 'total') {
+        cell.fill = solid(LIGHT_BLUE); cell.font = { name: 'Calibri', size: 10, bold: true };
+        cell.border = { ...cell.border, top: { style: 'medium', color: { argb: NAVY } } };
+      } else if (row.kind === 'trim' && right) {
+        cell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF7B8794' } };
+      }
+      const tone = row.tones?.[c];
+      if (tone) cell.font = { ...cell.font, bold: tone === 'red', color: { argb: tone === 'red' ? 'FFC00000' : 'FF2E7D32' } };
+    });
+  });
+  // SO + Style: merged down each style block, top aligned, light grey
+  for (const [r1, c1, r2, c2] of L.merges) {
+    ws.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
+    const top = ws.getCell(r1 + 1, c1 + 1);
+    if (L.rows[r1].kind === 'line' || L.rows[r1].kind === 'trim') { top.fill = solid(GREY); top.font = { name: 'Calibri', size: 10, bold: true }; top.alignment = { vertical: 'top', horizontal: 'left', wrapText: true }; }
+  }
+  ws.views = [{ state: 'frozen', xSplit: L.freeze.cols, ySplit: L.freeze.rows, showGridLines: false }];
+  ws.autoFilter = { from: { row: L.filterRow + 1, column: 1 }, to: { row: L.filterRow + 1, column: L.widths.length } };
+  ws.pageSetup = { orientation: L.print.landscape ? 'landscape' : 'portrait', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } };
+  ws.pageSetup.printTitlesRow = `${L.print.repeatRows[0]}:${L.print.repeatRows[1]}`;
+}
+
+/** @param {object} ExcelJS the library @param {object[]} layouts from sheetLayout.js @returns the ExcelJS workbook */
+export function buildWorkbook(ExcelJS, layouts) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Planning Tracker';
+  for (const L of layouts) paintSheet(wb.addWorksheet(L.name.replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31) || 'Sheet', { properties: { defaultRowHeight: 16 } }), L);
+  return wb;
+}
+
+/** @returns {Promise<Blob>} the formatted .xlsx */
+export async function styledWorkbookBlob(layouts) {
+  const ExcelJS = await loadExcelJS();
+  const buf = await buildWorkbook(ExcelJS, layouts).xlsx.writeBuffer();
+  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}

@@ -13,6 +13,8 @@ import { shipmentRisk } from '../../lib/shipmentRisk.js';
 import { buildWeekSheet, periodsOf, correctionWrites } from '../../lib/shipmentSheet.js';
 import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
 import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
+import { weekSheetLayout, pendingLayout } from '../../lib/sheetLayout.js';
+import { styledWorkbookBlob } from '../styledExcel.js';
 import { drawSheet, replaceBlock, patchTotals, blockKey } from './weekSheet.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -147,10 +149,16 @@ export async function render(el) {
   };
 
   const buyerName = () => { const n = [...state.orders.values()].find((o) => o.buyer?.name)?.buyer.name ?? 'Hugo Boss'; return n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()); };
-  function download() {
+  async function download() {
     const sheet = sheetNow();
-    const main = weekSheetGrid(sheet, state.period, state.mode), pending = pendingFabricGrid(sheet, state.period, state.mode, buyerName());
-    downloadBlob(`Shipment_${state.period}.xlsx`, workbookBlob({ [main.name]: main.grid, [pending.name]: pending.grid }));
+    const buyer = buyerName();
+    const main = weekSheetGrid(sheet, state.period, state.mode), pending = pendingFabricGrid(sheet, state.period, state.mode, buyer);
+    const info = { period: state.period, mode: state.mode, buyer: buyer.toUpperCase(), lines: sheet.blocks.reduce((t, b) => t + b.lines.length, 0), pcs: sheet.totals.orderQty };
+    try {
+      downloadBlob(`Shipment_${state.period}.xlsx`, await styledWorkbookBlob([weekSheetLayout(main, info), pendingLayout(pending)]));
+    } catch {   // the formatted file could not be made (library did not load): give the plain one
+      downloadBlob(`Shipment_${state.period}.xlsx`, workbookBlob({ [main.name]: main.grid, [pending.name]: pending.grid }));
+    }
   }
 
   function drawSheetBox() {
