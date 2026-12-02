@@ -6,6 +6,7 @@ import { db } from '../db.js';
 import { h, fmt, clear } from '../ui.js';
 import { autoLink, linkStatus } from '../../lib/autoMatch.js';
 import { soNav } from './soNav.js';
+import { isCommonItem } from '../../lib/commonItems.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -17,7 +18,7 @@ function styleData(style) {
     c.qty += Number(l.qty);
   }
   sapColors.sort((a, b) => String(a.code).localeCompare(String(b.code)));
-  const fabrics = style.fabrics.map((f) => ({ id: f.id, colorCode: f.color_code, label: f.description, unit: f.unit }))
+  const fabrics = style.fabrics.filter((f) => !isCommonItem(f.description)).map((f) => ({ id: f.id, colorCode: f.color_code, label: f.description, unit: f.unit }))
     .sort((a, b) => String(a.colorCode ?? 'zzz').localeCompare(String(b.colorCode ?? 'zzz')));
   const poColors = [];
   for (const p of style.pos) for (const it of p.po_items) for (const q of it.po_item_qty) {
@@ -41,6 +42,12 @@ export async function render(el, { soNo }) {
   for (const style of order.styles) {
     const data = styleData(style);
     let links = style.color_links.map((l) => ({ sapColorCode: l.sap_color_code, targetKind: l.target_kind, targetId: l.target_ref, auto: l.auto }));
+    // common items (hangtag loop) are not colour-specific: drop any link made to one earlier
+    const common = new Set(style.fabrics.filter((f) => isCommonItem(f.description)).map((f) => f.id));
+    if (links.some((l) => l.targetKind === 'fabric' && common.has(l.targetId))) {
+      links = links.filter((l) => !(l.targetKind === 'fabric' && common.has(l.targetId)));
+      await db.saveColorLinks(style.id, links);
+    }
     if (!links.length) {
       links = autoLink(data).links;
       if (links.length) await db.saveColorLinks(style.id, links);

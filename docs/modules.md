@@ -88,6 +88,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/shipped.js` | Shipped file tab: upload, column mapping (remembered), matching check, assign style names, save (replaces the file's dates), day-by-day month view, Excel download |
 | `src/browser/pages/forecast.js` | Forecast tab: range, grid, flags and corrections, shared extra columns, Excel download |
 | `src/lib/columnFix.js` | Import SO: finds the columns a SAP parser needs that the file lacks, suggests the most alike heading, copies the chosen column under the expected name; signature to remember the choice |
+| `src/lib/commonItems.js` | Fabric lines common to every style (hangtag loop): left off the Colors screen, never "need you", never linked to one colour |
 | `src/lib/lineEdits.js` | The planner's own corrections to SAP lines (colour code, ship date, price) per PO + colour: validate, apply on read (raw value kept in `_raw`), group for the edit screen |
 | `src/browser/pages/editData.js` | Edit data screen (per SO): change a PO + colour's code / ship date / price with a reason; marked "edited"; Clear returns to the file's value |
 | `src/lib/classifyFile.js` | Says what a dropped file is (SAP files, daily reports, buyer plan, shipped-quantity file; PO number from a PDF's name) from headings only |
