@@ -76,7 +76,8 @@ export async function render(el, { soNo }) {
           unlinked ? h('span.warn-mark', `  ⚠ ${unlinked} not linked`) : '', '  ', itemTypeSelect(r.styleName)))] : [];
       if (closed.has(r.styleName)) return styleHead;
       const header = newGroup ? [h('tr.color-group', h('td', { colSpan: span }, h('strong', r.groupLabel)))] : [];
-      return [...styleHead, ...header, h('tr', { 'data-material': r.material }, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : ''),
+      return [...styleHead, ...header, h('tr', { 'data-material': r.material }, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : '',
+          r.role === 'body' ? h('span.part.role-body', 'Body') : r.role === 'trimFabric' ? h('span.part.role-trim', { title: 'Less fabric per piece than the body fabric of this color' }, 'Trim fabric') : ''),
         h('td.colors', r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link') : (r.alsoColors.length ? h('span', { title: `Shared with colors ${r.alsoColors.join(', ')}. This color takes ${Math.round(r.share * 100)}% of the fabric (by order qty). Excess and Leftover are for the whole fabric.` }, `${r.group} (+${r.alsoColors.join(', ')}) ${Math.round(r.share * 100)}%`) : r.linkedCodes.join(', '))),
         h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', fmt.dec(r.required)), h('td.num', manual('excess')),
         h('td.num', manual('leftover')), h('td.num', h('strong', fmt.dec(r.totalReq))), h('td.num.received', fmt.dec(r.received)), h('td.num.balance', r.balance ? h('span.warn-mark', fmt.dec(r.balance)) : h('span.pill.ok', '0')),

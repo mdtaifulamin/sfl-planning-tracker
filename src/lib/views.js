@@ -10,6 +10,8 @@ import { latestByColor } from './progress.js';
 import { isTrim } from './units.js';
 import { partRank } from './fabricPart.js';
 
+const ROLE_RANK = { '': 0, body: 0, trimFabric: 1, piece: 2 };
+
 export function buildFabricRows(order) {
   const rows = [];
   const allWeeks = new Set();
@@ -62,7 +64,15 @@ export function buildFabricRows(order) {
     // within a style: color groups in code order, "other" last; inside a color the kg / meter fabrics first, the pieces (collar, cuff, bottom,
     // placket, neck, other trims) at the bottom in that order; then material number
     const mine = rows.splice(rows.findIndex((r) => r.styleName === s.sap_name) === -1 ? rows.length : rows.findIndex((r) => r.styleName === s.sap_name));
-    mine.sort((a, b) => (a.group === 'other') - (b.group === 'other') || a.group.localeCompare(b.group) || isTrim(a.unit) - isTrim(b.unit) || partRank(a.description) - partRank(b.description) || a.material.localeCompare(b.material));
+    // role inside each color: the kg / meter fabric with the most fabric per piece is the Body, other kg fabrics are trim fabrics (piping, tape,
+    // contrast placket …), pieces (PC) are pieces. Unlinked ("other") fabrics get no role.
+    for (const r of mine) r.perPiece = r.orderQty ? Math.round((r.totalReq / r.orderQty) * 100000) / 100000 : 0;
+    for (const g of new Set(mine.map((r) => r.group))) {
+      const kg = mine.filter((r) => r.group === g && !isTrim(r.unit));
+      const body = g === 'other' ? null : kg.reduce((best, r) => (!best || r.perPiece > best.perPiece || (r.perPiece === best.perPiece && r.material < best.material) ? r : best), null);
+      for (const r of mine.filter((x) => x.group === g)) r.role = g === 'other' ? '' : isTrim(r.unit) ? 'piece' : r === body ? 'body' : 'trimFabric';
+    }
+    mine.sort((a, b) => (a.group === 'other') - (b.group === 'other') || a.group.localeCompare(b.group) || ROLE_RANK[a.role ?? ''] - ROLE_RANK[b.role ?? ''] || isTrim(a.unit) - isTrim(b.unit) || partRank(a.description) - partRank(b.description) || a.material.localeCompare(b.material));
     rows.push(...mine);
   }
   return { rows, weeks: [...allWeeks].sort() };

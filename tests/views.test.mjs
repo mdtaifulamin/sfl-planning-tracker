@@ -119,10 +119,8 @@ test('fabric rows: grouped by color (with its label), multi-color or unlinked tr
   const g002 = rows.filter((r) => r.group === '002');
   const kinds = g002.map((r) => /^pcs?$/i.test(r.unit ?? '') ? 'piece' : 'fabric');
   assert.deepEqual(kinds, [...kinds].sort((a, b) => (a === 'piece') - (b === 'piece')));     // kg / meter fabrics first, pieces at the bottom
-  for (const kind of ['fabric', 'piece']) {
-    const m = g002.filter((r, i) => kinds[i] === kind).map((r) => r.material);
-    assert.deepEqual(m, [...m].sort());                                                    // material order inside each
-  }
+  const pieces = g002.filter((r, i) => kinds[i] === 'piece').map((r) => r.material);
+  assert.deepEqual(pieces, [...pieces].sort());                                            // material order among the pieces
 });
 
 test('fabric rows: a fabric linked to several colors is listed under each of them; unlinked ones go to other', async () => {
@@ -155,5 +153,27 @@ test('fabric rows: inside a color the kg fabrics come first, the pieces at the b
   add('F4', '000000000000000003', 'BUTTON 18L', 'PC');
   add('F5', '000000000000000004', 'SD PIQUE B (001 BLACK)', 'KG');
   const { rows } = buildFabricRows(o);
-  assert.deepEqual(rows.map((r) => r.id), ['F5', 'F1', 'F3', 'F2', 'F4']);   // kg by material, then Collar, Cuff, other piece
+  assert.deepEqual(rows.map((r) => r.id), ['F1', 'F5', 'F3', 'F2', 'F4']);   // body (most kg per piece), other kg, then Collar, Cuff, other piece
+});
+
+test('fabric rows: in each color the kg fabric with the most fabric per piece is the Body, other kg fabrics are trim fabrics (piping, tape), pieces are pieces', async () => {
+  const { miniOrder } = await import('./helpers.mjs');
+  const o = miniOrder();
+  const st = o.styles[0];
+  const add = (id, material, description, unit, required) => {
+    st.fabrics.push({ id, material, description, unit, required, excess: 0, leftover: 0, color_code: '001', expected_delivery: null, fabric_receipts: [] });
+    st.color_links.push({ target_kind: 'fabric', sap_color_code: '001', target_ref: id });
+  };
+  add('F6', '000000000000000001', 'SD SJ PIPING (001 BLACK)', 'KG', 20);   // 0.02 kg per piece (1,000 pcs): lower material number but not the body
+  add('F7', '000000000000000002', 'YD LY JACQ (001 BLACK)CU', 'PC', 1000);
+  const { rows } = buildFabricRows(o);
+  assert.deepEqual(rows.map((r) => [r.id, r.role]), [['F1', 'body'], ['F6', 'trimFabric'], ['F7', 'piece']]);
+  assert.equal(rows[0].perPiece, 1);
+  assert.equal(rows[1].perPiece, 0.02);
+});
+
+test('fabric rows: the Body is chosen per color, and a lone kg fabric is the Body', async () => {
+  const { miniOrder } = await import('./helpers.mjs');
+  const { rows } = buildFabricRows(miniOrder());
+  assert.deepEqual(rows.map((r) => r.role), ['body']);
 });

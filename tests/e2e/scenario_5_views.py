@@ -131,3 +131,11 @@ def check_fabric_cells_move_with_keys_and_arrows_never_change_numbers(page, base
     # the saved value survives a reload
     page.reload(); page.wait_for_selector('input.excess')
     assert page.evaluate("(id) => document.querySelector(`input.excess[data-fid=\"${id}\"]`).value", first_id) == '5'
+
+def check_fabric_screen_marks_body_and_trim_fabric(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/fabric')
+    page.wait_for_selector('#fabric tbody tr[data-material]')
+    assert page.locator('#fabric .part.role-body').count() >= 1                 # one Body per color group
+    body = page.locator('#fabric tbody tr[data-material]', has=page.locator('.role-body')).first
+    assert body.locator('td').nth(3).inner_text().strip().upper() not in ('PC', 'PCS'), body.inner_text()   # the Body is never a piece item
