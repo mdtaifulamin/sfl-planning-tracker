@@ -106,3 +106,28 @@ def check_style_filter_and_collapse_on_fabric_and_shipment(page, base, fx):
     assert page.locator('table#shipment tbody tr:visible').count() == 0
     page.select_option('#style-pick', index=1)
     assert page.locator('table#shipment tbody tr:visible').count() > 0
+
+def check_fabric_cells_move_with_keys_and_arrows_never_change_numbers(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/fabric')
+    page.wait_for_selector('input.excess')
+    ex = page.locator('input.excess')
+    assert ex.first.get_attribute('type') == 'text'                         # no spinner: Up / Down never change the number
+    first_id = ex.first.get_attribute('data-fid')
+    ex.first.click(); page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp')
+    assert ex.first.input_value() == '0'                                    # Up on the first cell: stays, number unchanged
+    page.keyboard.type('5'); page.keyboard.press('ArrowDown')               # type, then move down: the 5 is saved and the cursor is in the cell below
+    page.wait_for_function("(id) => document.activeElement.matches('input.excess') && document.activeElement.dataset.fid !== id", arg=first_id)
+    page.wait_for_function("(id) => document.querySelector(`input.excess[data-fid=\"${id}\"]`).value === '5'", arg=first_id)
+    page.keyboard.press('ArrowDown'); page.keyboard.press('ArrowUp')
+    assert page.evaluate("(id) => document.querySelector(`input.excess[data-fid=\"${id}\"]`).value", first_id) == '5'
+    # Right moves from Excess to Leftover of the same row (whole value is selected on entering a cell)
+    page.evaluate("(id) => document.querySelector(`input.excess[data-fid=\"${id}\"]`).focus()", first_id)
+    page.keyboard.press('ArrowRight')
+    assert page.evaluate("document.activeElement.dataset.field") == 'leftover'
+    assert page.evaluate("document.activeElement.dataset.fid") == first_id
+    page.keyboard.press('ArrowLeft')
+    assert page.evaluate("document.activeElement.dataset.field") == 'excess'
+    # the saved value survives a reload
+    page.reload(); page.wait_for_selector('input.excess')
+    assert page.evaluate("(id) => document.querySelector(`input.excess[data-fid=\"${id}\"]`).value", first_id) == '5'

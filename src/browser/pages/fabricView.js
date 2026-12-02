@@ -32,7 +32,11 @@ export async function render(el, { soNo }) {
   const expectedInput = (id) => h('input.cell.expected', { type: 'date', value: fabricOf(id).expected_delivery ?? '',
     onchange: async (e) => { await db.setFabricExpectedDelivery(id, e.target.value || null); fabricOf(id).expected_delivery = e.target.value || null; draw(); } });
 
+  // Excel-like cells: the table is redrawn after each save, so remember which cell the planner is in (and what is typed in it) and put the cursor back.
+  let want = null;   // {id, field}: the cell a keyboard move is heading for
   const draw = () => {
+    const a = document.activeElement;
+    const keep = a?.matches?.('#fabric input.cell[data-fid]') ? { id: a.dataset.fid, field: a.dataset.field, value: a.value, start: a.selectionStart, end: a.selectionEnd } : null;
     const all = buildFabricRows(order);
     const weeks = all.weeks;
     const rows = all.rows.filter((r) => filter.matches(r.styleName));
@@ -44,14 +48,21 @@ export async function render(el, { soNo }) {
     const body = rows.flatMap((r) => {
       // Excess and leftover are typed by the planner (not taken from SAP); a re-import keeps them.
       const manual = (field) => {
-        const input = h(`input.cell.${field}`, { type: 'number', min: 0, step: 'any', value: String(r[field]),
-          onchange: async () => {
-            const v = Number(input.value);
-            if (Number.isNaN(v) || v < 0) { input.value = String(r[field]); return; }
-            await db.updateFabric(r.id, { [field]: v });
-            order.styles.flatMap((s) => s.fabrics).find((f) => f.id === r.id)[field] = v;
-            draw();
-          } });
+        const input = h(`input.cell.${field}`, { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: String(r[field]), 'data-fid': r.id, 'data-field': field,
+          onfocus: () => input.select() });
+        const commit = async () => {
+          const f = order.styles.flatMap((x) => x.fabrics).find((x) => x.id === r.id);
+          const typed = input.value.replace(/,/g, '').trim();
+          const v = typed === '' ? 0 : Number(typed);
+          if (Number.isNaN(v) || v < 0) { input.value = String(f[field]); return; }
+          if (v === Number(f[field])) return;
+          const before = f[field];
+          f[field] = v;
+          try { await db.updateFabric(r.id, { [field]: v }); } catch (ex) { f[field] = before; input.value = String(before); throw ex; }
+          draw();
+        };
+        input.addEventListener('change', commit);
+        input.addEventListener('blur', commit);
         return input;
       };
       const span = 12 + weeks.length * 2;
@@ -78,6 +89,39 @@ export async function render(el, { soNo }) {
         }))];
     });
     tableBox.replaceChildren(h('table', { id: 'fabric' }, h('thead', head1, head2), h('tbody', body)));
+    const target = want ?? keep;
+    want = null;
+    const box = target && tableBox.querySelector(`#fabric input.cell[data-fid="${target.id}"][data-field="${target.field}"]`);
+    if (box) {
+      box.focus();
+      if (keep && keep.id === target.id && keep.field === target.field && keep.value !== box.value) { box.value = keep.value; box.setSelectionRange(keep.start ?? box.value.length, keep.end ?? box.value.length); }
+      else box.select();
+    }
   };
+
+  // Keyboard: Up / Down / Enter move to the cell above / below (same column) instead of changing the number; Left / Right move between Excess and
+  // Leftover when the whole value is selected or the cursor is at the edge. Only typing changes a number.
+  const FIELDS = ['excess', 'leftover'];
+  tableBox.addEventListener('keydown', (e) => {
+    const input = e.target;
+    if (!input.matches?.('input.cell[data-fid]')) return;
+    const field = input.dataset.field;
+    let next = null;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter') {
+      const up = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey);
+      const col = [...tableBox.querySelectorAll(`#fabric input.cell[data-field="${field}"]`)];
+      next = col[col.indexOf(input) + (up ? -1 : 1)] ?? input;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const all = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+      const atEdge = e.key === 'ArrowLeft' ? input.selectionStart === 0 && input.selectionEnd === 0 : input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+      if (!all && !atEdge) return;
+      const i = FIELDS.indexOf(field) + (e.key === 'ArrowLeft' ? -1 : 1);
+      next = FIELDS[i] ? input.closest('tr').querySelector(`input.cell[data-field="${FIELDS[i]}"]`) : input;
+    } else return;
+    e.preventDefault();
+    if (next === input) { input.dispatchEvent(new Event('change')); input.select(); return; }   // edge of the table: save and stay
+    want = { id: next.dataset.fid, field: next.dataset.field };
+    next.focus();   // the cell being left saves itself (blur), the redraw puts the cursor in `want`
+  });
   draw();
 }
