@@ -183,3 +183,35 @@ nav.so-nav .pages { display: inline-flex; gap: 6px 12px; flex-wrap: wrap; }
 #orders td.styles { max-width: 360px; font-size: 12px; }
 #orders td.open-links a { display: inline-block; margin: 0 8px 2px 0; white-space: nowrap; }
 @media (max-width: 700px) { #fabric thead th:nth-child(10), #fabric tbody td:nth-child(10) { display: none; } }
+
+/* Excel-style column filters, risk window, shipment sheet readability */
+.f-hidden { display: none !important; }
+.filter-btn { border: none; background: transparent; padding: 0 3px; cursor: pointer; font-size: 11px; color: #6b7385; line-height: 1; }
+.filter-btn.on { background: #1f4e79; color: #fff; border-radius: 3px; }
+.f-menu { position: fixed; z-index: 1000; background: #fff; border: 1px solid #b9c2d0; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); padding: 8px; font-size: 13px; font-weight: 400; color: var(--ink); text-align: left; }
+.f-menu .f-title { font-weight: 700; margin-bottom: 6px; }
+.f-menu input[type=search], .f-menu .f-range input { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+.f-menu .f-range { display: flex; gap: 4px; align-items: center; } .f-menu .f-range input { width: 50%; }
+.f-menu .f-list { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.f-menu .f-list label { display: block; padding: 3px 2px; white-space: normal; }
+.f-menu .f-actions { display: flex; gap: 6px; margin-top: 8px; }
+.filter-bar { display: flex; gap: 10px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+dialog.risk-dialog { width: min(1100px, 96vw); max-height: 92vh; padding: 0; border: 1px solid #b9c2d0; border-radius: 10px; }
+dialog.risk-dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog.risk-dialog .risk-head { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; background: #1f4e79; color: #fff; }
+dialog.risk-dialog .risk-head h2 { margin: 0; font-size: 16px; flex: 1; color: #fff; }
+dialog.risk-dialog .risk-body { padding: 8px 12px 12px; }
+dialog.risk-dialog .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+dialog.risk-dialog .chip { border: 1px solid var(--line); border-radius: 14px; padding: 3px 10px; background: #fff; cursor: pointer; font-size: 12px; }
+dialog.risk-dialog .chip.on { background: #1f4e79; color: #fff; border-color: #1f4e79; }
+table.risk { font-size: 12px; border-collapse: collapse; width: 100%; }
+table.risk th { position: sticky; top: 0; background: #eef1f5; z-index: 2; white-space: nowrap; padding: 5px 6px; text-align: left; }
+table.risk td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.risk td.num { text-align: right; } table.risk td.nowrap { white-space: nowrap; }
+table.risk td.why { min-width: 260px; } table.risk td.why ul { margin: 0; padding-left: 16px; }
+table.risk tr:nth-child(even) td { background: #fafbfd; }
+button.risk-btn { background: #fdecea; border-color: #e5a29b; color: #9a2a1f; font-weight: 700; }
+table.sheet thead th { position: sticky; top: 0; z-index: 3; background: #eef1f5; padding: 5px 6px; text-align: left; }
+table.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.sheet tbody tr.line-row:hover td, table.sheet tbody tr.fabric-row:hover td { background: #f3f7fc; }
+table.sheet tbody:nth-of-type(even) tr:not(.style-total) td { background: #fbfcfe; }

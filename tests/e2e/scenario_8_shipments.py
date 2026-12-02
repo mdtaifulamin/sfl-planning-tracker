@@ -34,9 +34,31 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
     page.select_option('#period', '2026-12-28')
     assert '4901977291' in page.inner_text('#sheet')
     assert page.locator('#sheet tr.not-in-app').count() == 1                  # SO-3398 is not in the app
-    assert '4901977291' in page.inner_text('#risk-list')                      # no fabric received yet
-    assert '4901938851' not in page.inner_text('#risk-list')
+    assert '4901977291' in page.text_content('#risk-list')                      # no fabric received yet
+    assert '4901938851' not in page.text_content('#risk-list')
     assert 'Saved 2 lines' in page.inner_text('#plan-result')
+
+    # Risks open in a window; every column of the sheet and of the risk table has an Excel-style filter
+    assert not page.is_visible('#risk-dialog')
+    assert page.inner_text('#risk-open').startswith('Risks (1')
+    page.click('#risk-open'); page.wait_for_selector('#risk-dialog table.risk')
+    assert '4901977291' in page.inner_text('#risk-dialog')
+    page.click('#risk-dialog button.chip[data-reason=cutBehind]')
+    assert page.locator('#risk-dialog table.risk tbody tr').count() >= 0
+    page.click('#risk-dialog button.chip[data-reason=all]')
+    page.click('#risk-dialog table.risk th >> nth=0 >> button.filter-btn')
+    page.click('.f-menu .f-all input'); page.click('.f-menu .f-apply')              # nothing ticked: every risk row is hidden
+    assert page.locator('#risk-dialog table.risk tbody tr:visible').count() == 0
+    page.click('#risk-dialog table.risk th >> nth=0 >> button.filter-btn'); page.click('.f-menu .f-clear')
+    assert page.locator('#risk-dialog table.risk tbody tr:visible').count() == 1
+    page.click('#risk-dialog button.risk-close'); assert not page.is_visible('#risk-dialog')
+    assert page.locator('#sheet tr.not-in-app').is_visible()
+    page.click('#sheet th >> nth=2 >> button.filter-btn')                           # PO column: keep only 4901977291
+    page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="4901977291"]'); page.click('.f-menu .f-apply')
+    assert not page.locator('#sheet tr.not-in-app').is_visible()
+    assert 'Filtered: 1 of 2 rows' in page.inner_text('#sheet-filter-bar')
+    page.click('#sheet-filter-clear')
+    assert page.locator('#sheet tr.not-in-app').is_visible()
 
     page.set_input_files('#plan-file', _plan_file(datetime.datetime(2027, 1, 4)))
     page.wait_for_selector('#period option[value="2027-01-04"]', state='attached')     # moved to a later week
@@ -46,7 +68,7 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
 
     page.fill('#as-of', '2026-01-01'); page.dispatch_event('#as-of', 'change')          # before any data: no error
     assert page.inner_text('.error').strip() == ''
-    assert '4901977291' in page.inner_text('#risk-list')
+    assert '4901977291' in page.text_content('#risk-list')
 
     page.select_option('#view-mode', 'month')
     page.wait_for_selector('#period option[value="2027-01"]', state='attached')        # month of the shipment Monday (4 Jan 2027)

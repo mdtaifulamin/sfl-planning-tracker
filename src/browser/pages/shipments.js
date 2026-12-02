@@ -16,6 +16,7 @@ import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
 import { weekSheetLayout, pendingLayout } from '../../lib/sheetLayout.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { drawSheet, replaceBlock, patchTotals, blockKey } from './weekSheet.js';
+import { columnFilters } from '../columnFilter.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const FIELD_LABEL = { proposedIhod: 'Proposed IHOD', actualIhod: 'Actual IHOD', exfactoryDate: 'Ex-factory date', orderQty: 'Order qty', added: 'New line', removed: 'Removed from buyer file' };
@@ -26,7 +27,16 @@ export async function render(el) {
   const state = { plan: { upload: null, lines: [] }, changes: [], orders: new Map(), notes: { lines: [], fabrics: [] }, asOf: '', basis: 'proposed', mode: 'week', period: '', sheet: null };
   const err = h('div.error');
   const result = h('p.muted', { id: 'plan-result' });
+  // The risks open in a window (button next to Download); the week sheet and the risk table both have Excel-style column filters.
   const riskBox = h('div', { id: 'risk-list' });
+  const riskDialog = h('dialog.risk-dialog', { id: 'risk-dialog' });
+  const riskBtn = h('button.risk-btn', { id: 'risk-open', type: 'button', onclick: () => { drawRisk(); riskDialog.showModal(); } }, 'Risks');
+  let riskReason = 'all';
+  const sheetFilterBar = h('div.filter-bar', { id: 'sheet-filter-bar', hidden: true });
+  const sheetFilters = columnFilters({ onChange: ({ shown, total, active }) => {
+    sheetFilterBar.hidden = !active;
+    clear(sheetFilterBar).append(h('span.small', `Filtered: ${shown} of ${total} rows. Totals still show the whole ${state.mode}.`), h('button', { type: 'button', id: 'sheet-filter-clear', onclick: () => sheetFilters.clear() }, 'Clear filters'));
+  } });
   const movedBox = h('div', { id: 'moved-list' });
   const titleBox = h('h2', { id: 'sheet-title' });
   const sheetBox = h('div', { id: 'sheet' });
@@ -88,18 +98,33 @@ export async function render(el) {
   const asOfDay = () => state.asOf || today();
   const rowsNow = () => state.plan.lines.filter((l) => periodOfLine(l) === state.period)
     .map((l) => ({ l, date: weekBasisDate(l, state.basis), risk: shipmentRisk(l, state.orders.get(l.soNo) ?? null, state.asOf || null, asOfDay(), state.notes) }));
-  const lineCells = (r) => [h('td', r.l.poNo), h('td', r.l.itemNo), h('td', r.l.destination), h('td', r.l.styleName), h('td.num', fmt.qty(r.l.orderQty)),
-    h('td', fmt.date(r.l.proposedIhod)), h('td', fmt.date(r.l.actualIhod)), h('td', fmt.date(r.l.exfactoryDate)), h('td', r.l.trShoNo), h('td.small', r.l.buyerRemarks)];
-  const riskPill = (r) => (!r.risk.inApp ? h('span.muted.small', 'Not in app (SO or PO)')
-    : r.risk.atRisk ? h('span.pill.warn', { title: r.risk.details.join('\n') }, 'At risk') : h('span.pill.ok', 'OK'));
-  const HEAD = ['PO', 'Item', 'Destination', 'Style', 'Qty', 'Proposed IHOD', 'Actual IHOD', 'Ex-factory', 'TR & SHO', 'Buyer remarks', 'Status', 'Why'];
-  const riskTable = (rows) => h('div.table-wrap', h('table', h('thead', h('tr', HEAD.map((t) => h('th', t)))),
-    h('tbody', rows.map((r) => h(`tr${r.risk.inApp ? '' : '.not-in-app'}`, { 'data-po': r.l.poNo }, lineCells(r), h('td', riskPill(r)), h('td.small', r.risk.details.join('; ')))))));
+  const REASONS = [['all', 'All'], ['fabricOpen', 'Fabric open'], ['fabricLate', 'Fabric late'], ['cutBehind', 'Cutting behind']];
+  const riskRow = (r) => {
+    const l = r.l;
+    return h('tr', { 'data-frow': 1, 'data-po': l.poNo },
+      h('td.nowrap', l.poNo), h('td.nowrap', l.itemNo), h('td', l.destination), h('td', l.styleName), h('td.num', fmt.qty(l.orderQty)),
+      h('td.nowrap', fmt.date(l.proposedIhod)), h('td.nowrap', fmt.date(l.actualIhod)), h('td.nowrap', fmt.date(l.exfactoryDate)),
+      h('td.nowrap', l.trShoNo), h('td', l.buyerRemarks),
+      h('td.why', { 'data-f': r.risk.details.join(' | ') }, r.risk.details.length ? h('ul', r.risk.details.map((d) => h('li', d))) : ''));
+  };
+  const RISK_HEAD = ['PO', 'Item', 'Destination', 'Style', 'Qty', 'Proposed IHOD', 'Actual IHOD', 'Ex-factory', 'TR & SHO', 'Buyer remarks', 'Why'];
+  const riskFilters = columnFilters({ onChange: ({ shown, total }) => { const c = riskDialog.querySelector('.risk-count'); if (c) c.textContent = shown === total ? `${total}` : `${shown} of ${total}`; } });
 
   function drawRisk() {
     const risky = rowsNow().filter((r) => r.risk.atRisk).sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
-    clear(riskBox).append(h('h2', `At risk in this ${state.mode} (${risky.length})`),
-      risky.length ? riskTable(risky) : h('p.muted', state.plan.upload ? 'Nothing at risk for the SOs in the app.' : 'Upload the buyer file to start.'));
+    riskBtn.textContent = `Risks (${risky.length})`;
+    riskBtn.classList.toggle('on', risky.length > 0);
+    const shown = risky.filter((r) => riskReason === 'all' || r.risk.flags[riskReason]);
+    const chips = h('div.chips', REASONS.map(([k, t]) => h('button.chip', { type: 'button', className: `chip${riskReason === k ? ' on' : ''}`, 'data-reason': k,
+      onclick: () => { riskReason = k; drawRisk(); } }, `${t}${k === 'all' ? '' : ` (${risky.filter((r) => r.risk.flags[k]).length})`}`)));
+    const table = h('table.risk', h('thead', h('tr', RISK_HEAD.map((t) => h('th', t)))), h('tbody', shown.map(riskRow)));
+    clear(riskBox).append(shown.length || risky.length ? [chips, h('div.table-wrap', table)]
+      : h('p.muted', state.plan.upload ? 'Nothing at risk for the SOs in the app.' : 'Upload the buyer file to start.'));
+    clear(riskDialog).append(
+      h('div.risk-head', h('h2', `Risks — ${state.period ? periodName(state.period) : ''} (`, h('span.risk-count', `${shown.length}`), ')'),
+        h('button.risk-close', { type: 'button', onclick: () => riskDialog.close() }, 'Close')),
+      h('div.risk-body', riskBox));
+    if (shown.length) riskFilters.attach(table, 'tbody tr[data-frow]');
   }
 
   function drawMoved() {
@@ -142,7 +167,7 @@ export async function render(el) {
       state.sheet = sheetNow();
       const first = row.parts[0];
       const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === first.poNo && lb.line.itemNo === first.itemNo));
-      if (block) replaceBlock(sheetBox, block, handlers);
+      if (block) { replaceBlock(sheetBox, block, handlers); sheetFilters.apply(); }
       patchTotals(sheetBox, state.sheet);
       drawRisk();
     },
@@ -167,13 +192,14 @@ export async function render(el) {
     const lines = state.sheet.blocks.flatMap((b) => b.lines);
     const atRisk = rowsNow().filter((r) => r.risk.atRisk).length;
     clear(titleBox).append(state.period ? periodName(state.period) : 'Shipments', state.period ? h('span.muted.small', `  ${lines.length} lines · ${fmt.qty(state.sheet.totals.orderQty)} pcs`) : '', atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : '');
+    drawRisk();
     drawSheet(sheetBox, state.sheet, handlers, 'No shipment lines yet. Upload the buyer file to start.');
+    sheetFilters.attach(sheetBox.querySelector('table.sheet'), 'tbody tr.line-row, tbody tr.fabric-row, tbody tr.not-in-app');
   }
 
   function draw() {
     notice.textContent = notesMissing ? 'The typed values (scan qty, TR, cutting status, corrections, merchandiser) cannot be loaded or saved yet: run the shipment sheet SQL update (2026-12-03-shipment-sheet.sql) in Supabase.' : '';
     fillPeriods();
-    drawRisk();
     drawMoved();
     drawSheetBox();
   }
@@ -182,11 +208,11 @@ export async function render(el) {
   const select = (id, opts, key) => h('select', { id, onchange: (e) => { state[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: state[key] === v }, t)));
   el.append(h('h1', 'Shipments'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn,
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn, riskBtn,
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
-    notice, riskBox, movedBox, titleBox, sheetBox);
+    notice, movedBox, titleBox, sheetFilterBar, sheetBox, riskDialog);
   try { await load(); } catch (ex) { showError(err, ex); }
   draw();
   const waiting = take('shipments');
