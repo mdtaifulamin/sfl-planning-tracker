@@ -2,6 +2,7 @@
 // linked colors, order qty, required, excess, leftover (editable), total required, then per IHOD week the
 // order qty and fabric required, coloured by how much received fabric covers it (earliest week first). Depends on: db, ui, soNav, flagsPanel, lib/views.
 import { fabricPart } from '../../lib/fabricPart.js';
+import { isTrim } from '../../lib/units.js';
 import { db } from '../db.js';
 import { h, fmt } from '../ui.js';
 import { soNav } from './soNav.js';
@@ -14,14 +15,17 @@ export async function render(el, { soNo }) {
   let order = await db.getOrder(soNo);
   if (!order) { el.append(h('div.error', `SO ${soNo} not found`)); return; }
   const tableBox = h('div.table-wrap');
+  const legendBox = h('div');
+  let showWeeks = true;                            // the week columns can be hidden
   const closed = new Set();                       // style names the planner has collapsed
   const filter = styleFilter(order.styles.map((s) => s.sap_name), () => draw());
   const bulk = (collapse) => { closed.clear(); if (collapse) order.styles.forEach((s) => closed.add(s.sap_name)); draw(); };
   el.append(soNav(soNo, 'fabric'), h('h1', 'Fabric'), filter.el,
     h('div.style-filter', h('button', { type: 'button', id: 'expand-all', onclick: () => bulk(false) }, 'Expand all'),
-      h('button', { type: 'button', id: 'collapse-all', onclick: () => bulk(true) }, 'Collapse all')),
+      h('button', { type: 'button', id: 'collapse-all', onclick: () => bulk(true) }, 'Collapse all'),
+      h('button', { type: 'button', id: 'toggle-weeks', onclick: (e) => { showWeeks = !showWeeks; e.target.textContent = showWeeks ? 'Hide weeks' : 'Show weeks'; draw(); } }, 'Hide weeks')),
     h('p.muted.small', 'Week columns: order qty and fabric needed for shipments in that week (Monday date). * = from SAP dates (no PO PDF linked yet). Required cell colour: green = covered by fabric received, amber = partly, red = nothing yet (received fabric covers the earliest week first). Hover for covered / short.'),
-    tableBox, flagsPanel(order));
+    tableBox, legendBox, flagsPanel(order));
 
   // Item type per style (Jacket/Trouser need fabric 15 days before shipment, others 10) and expected fabric delivery per fabric.
   const styleOf = (name) => order.styles.find((s) => s.sap_name === name);
@@ -38,15 +42,20 @@ export async function render(el, { soNo }) {
     const a = document.activeElement;
     const keep = a?.matches?.('#fabric input.cell[data-fid]') ? { id: a.dataset.fid, field: a.dataset.field, value: a.value, start: a.selectionStart, end: a.selectionEnd } : null;
     const all = buildFabricRows(order);
-    const weeks = all.weeks;
+    const weeks = showWeeks ? all.weeks : [];
     const rows = all.rows.filter((r) => filter.matches(r.styleName));
     filter.shown(new Set(rows.map((r) => r.styleName)).size);
-    const head1 = h('tr', ['Material', 'Description', 'Colors', 'Unit', 'Order qty', 'Required', 'Excess', 'Leftover', 'Total req', 'Received', 'Balance', 'Expected delivery'].map((t) => h('th', { rowSpan: 2 }, t)),
-      weeks.map((w) => h('th', { colSpan: 2, className: 'num' }, `Ship wk ${fmt.date(w)}`)));
-    const head2 = h('tr', weeks.flatMap(() => [h('th.num', 'Qty'), h('th.num', 'Required')]));
-    let lastStyle = null, lastGroup = null;
+    const BASE = 10;                                   // columns before the week columns
+    const span = BASE + weeks.length * 2;
+    const wkLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `Mon ${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`; };
+    const head0 = h('tr.band', h('th.b-fabric', { colSpan: 3 }, 'Fabric'), h('th.b-qty', { colSpan: 5 }, 'Quantity'), h('th.b-recv', { colSpan: 2 }, 'Receiving'),
+      weeks.length ? h('th.b-week', { colSpan: weeks.length * 2 }, 'Shipments by week') : '');
+    const head1 = h('tr.wk', h('th', { colSpan: BASE }), weeks.map((w) => h('th.wk-name', { colSpan: 2 }, wkLabel(w))));
+    const head2 = h('tr.cols', ['Description', 'Unit', 'Order qty', 'Required', 'Excess', 'Leftover', 'Total req', 'Received', 'Balance', 'Expected delivery'].map((t, i) => h(`th${i >= 2 && i <= 8 ? '.num' : ''}`, t)),
+      weeks.flatMap(() => [h('th.num.wk-start', 'Order qty'), h('th.num', 'Fabric needed')]));
+    let lastStyle = null, lastGroup = null, lastRole = null;
     const body = rows.flatMap((r) => {
-      // Excess and leftover are typed by the planner (not taken from SAP); a re-import keeps them.
+      // Excess and leftover are typed by the planner (not taken from SAP); a re-import keeps them. A zero shows as a grey placeholder.
       const manual = (field) => {
         const input = h(`input.cell.${field}`, { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0', value: r[field] ? String(r[field]) : '', 'data-fid': r.id, 'data-field': field,
           onfocus: () => input.select() });
@@ -65,7 +74,6 @@ export async function render(el, { soNo }) {
         input.addEventListener('blur', commit);
         return input;
       };
-      const span = 12 + weeks.length * 2;
       const newStyle = r.styleName !== lastStyle;
       const newGroup = newStyle || r.group !== lastGroup;
       lastStyle = r.styleName; lastGroup = r.group;
@@ -75,21 +83,49 @@ export async function render(el, { soNo }) {
         h('td', { colSpan: span }, `${closed.has(r.styleName) ? '▶' : '▼'} `, h('strong', r.styleName), h('span.muted.small', `  ${mine.length} fabric lines`),
           unlinked ? h('span.warn-mark', `  ⚠ ${unlinked} not linked`) : '', '  ', itemTypeSelect(r.styleName)))] : [];
       if (closed.has(r.styleName)) return styleHead;
-      const header = newGroup ? [h('tr.color-group', h('td', { colSpan: span }, h('strong', r.groupLabel)))] : [];
-      return [...styleHead, ...header, h('tr', { 'data-material': r.material }, h('td.small', r.material.replace(/^0+/, '')), h('td', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : '',
+      // colour bar with the kg totals of that colour (pieces are not added to kg), and a total row for the week columns
+      let header = [];
+      if (newGroup) {
+        lastRole = null;
+        const g = mine.filter((x) => x.group === r.group && !isTrim(x.unit));
+        const sum = (f) => g.reduce((t, x) => t + f(x), 0);
+        const totalsText = r.group !== 'other' && g.length ? [h('span.sum', `Fabrics (kg): required ${fmt.dec(sum((x) => x.totalReq))} · received ${fmt.dec(sum((x) => x.received))} · balance `, h('strong', fmt.dec(sum((x) => x.balance))))] : [];
+        header = [h('tr.color-group', h('td', { colSpan: span }, h('strong', r.groupLabel), totalsText))];
+        if (g.length && weeks.length && r.group !== 'other') {
+          header.push(h('tr.color-sum', h('td', { colSpan: BASE }, 'Colour total (kg fabrics)'), weeks.flatMap((w) => {
+            const have = g.filter((x) => x.weeks[w]);
+            return have.length ? [h('td.num.wk-start', fmt.qty(have[0].weeks[w].qty)), h('td.num', fmt.dec(have.reduce((t, x) => t + x.weeks[w].required, 0)))] : [h('td.num.wk-start.dash', '–'), h('td.num.dash', '–')];
+          })));
+        }
+      }
+      const divider = r.role === 'piece' && lastRole !== 'piece' ? [h('tr.pieces-divider', h('td', { colSpan: span }, 'Pieces (not in the kg totals)'))] : [];
+      lastRole = r.role;
+      const isPiece = isTrim(r.unit);
+      const num = (n) => (isPiece ? fmt.qty(n) : fmt.dec(n));
+      const covered = r.totalReq > 0 ? Math.min(100, Math.round((r.received / r.totalReq) * 100)) : 0;
+      const colourNote = r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link')
+        : r.alsoColors.length ? h('span.muted.small', { title: `Shared with colors ${r.alsoColors.join(', ')}. This color takes ${Math.round(r.share * 100)}% of the fabric (by order qty). Excess and Leftover are for the whole fabric.` }, `shared with ${r.alsoColors.join(', ')} · ${Math.round(r.share * 100)}%`) : '';
+      return [...styleHead, ...header, ...divider, h(`tr.role-${r.role || 'none'}`, { 'data-material': r.material },
+        h('td.desc', h('div', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : '',
           r.role === 'body' ? h('span.part.role-body', 'Body') : r.role === 'trimFabric' ? h('span.part.role-trim', { title: 'Less fabric per piece than the body fabric of this color' }, 'Trim fabric') : ''),
-        h('td.colors', r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link') : (r.alsoColors.length ? h('span', { title: `Shared with colors ${r.alsoColors.join(', ')}. This color takes ${Math.round(r.share * 100)}% of the fabric (by order qty). Excess and Leftover are for the whole fabric.` }, `${r.group} (+${r.alsoColors.join(', ')}) ${Math.round(r.share * 100)}%`) : r.linkedCodes.join(', '))),
-        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', fmt.dec(r.required)), h('td.num', manual('excess')),
-        h('td.num', manual('leftover')), h('td.num', h('strong', fmt.dec(r.totalReq))), h('td.num.received', fmt.dec(r.received)), h('td.num.balance', r.balance ? h('span.warn-mark', fmt.dec(r.balance)) : h('span.pill.ok', '0')),
+          h('div.small.muted', r.material.replace(/^0+/, ''), colourNote ? ' · ' : '', h('span.colors', colourNote))),
+        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', num(r.required)), h('td.num.typed', manual('excess')),
+        h('td.num.typed', manual('leftover')), h('td.num', h('strong', num(r.totalReq))),
+        h('td.num.received', fmt.dec(r.received), h('span.bar', h('i', { style: { width: `${covered}%` } }))),
+        h('td.num.balance', r.balance ? h('span.bad-num', num(r.balance)) : h('span.ok-num', '0')),
         h('td', expectedInput(r.id)),
         weeks.flatMap((w) => {
           const c = r.weeks[w];
-          const cls = !c ? '' : c.short <= 0.0005 ? 'cov-ok' : c.covered > 0 ? 'cov-part' : 'cov-none';
-          return [h('td.num', c ? `${fmt.qty(c.qty)}${c.fromSap ? '*' : ''}` : ''),
-            h(`td.num${cls ? `.${cls}` : ''}`, { title: c ? `covered ${fmt.dec(c.covered)}, short ${fmt.dec(c.short)}` : '' }, c ? fmt.dec(c.required) : '')];
+          if (!c) return [h('td.num.wk-start.dash', '–'), h('td.num.dash', '–')];
+          const cls = c.short <= 0.0005 ? 'cov-ok' : c.covered > 0 ? 'cov-part' : 'cov-none';
+          return [h('td.num.wk-start', `${fmt.qty(c.qty)}${c.fromSap ? '*' : ''}`),
+            h(`td.num.${cls}`, { title: `covered ${fmt.dec(c.covered)}, short ${fmt.dec(c.short)}` }, h('div', fmt.dec(c.required)),
+              h('small', c.short <= 0.0005 ? 'covered' : `short ${fmt.dec(c.short)}`))];
         }))];
     });
-    tableBox.replaceChildren(h('table', { id: 'fabric' }, h('thead', head1, head2), h('tbody', body)));
+    const legend = h('div.legend.small.muted', h('span', h('i.sw.cov-ok'), 'Covered by received fabric'), h('span', h('i.sw.cov-part'), 'Partly covered (short amount shown)'), h('span', h('i.sw.cov-none'), 'Nothing received for it'), h('span', '* = dates from SAP, no PO PDF yet'));
+    tableBox.replaceChildren(h('table', { id: 'fabric' }, h('thead', head0, head1, head2), h('tbody', body)));
+    legendBox.replaceChildren(legend);
     const target = want ?? keep;
     want = null;
     const box = target && tableBox.querySelector(`#fabric input.cell[data-fid="${target.id}"][data-field="${target.field}"]`);

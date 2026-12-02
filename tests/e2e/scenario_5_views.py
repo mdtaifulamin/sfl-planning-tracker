@@ -21,7 +21,7 @@ def check_fabric_view_totals_weeks_and_leftover(page, base, fx):
     assert '300.65' in page.locator('tr[data-material="000000001500090040"]').inner_text()
     row.locator('input.excess').fill('20'); row.locator('input.excess').dispatch_event('change')
     page.wait_for_function("document.querySelector('tr[data-material=\"000000001500090040\"]').innerText.includes('769.26')")
-    assert page.locator('tr[data-material="000000001500090041"] td.colors .warn-mark').count() == 1     # 493 not linked
+    assert page.locator('tr[data-material="000000001500090041"] .colors .warn-mark').count() == 1     # 493 not linked
     assert '4901981183' in page.inner_text('#flags')
 
 def check_shipment_view_priority_and_flag_checked(page, base, fx):
