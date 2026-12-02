@@ -48,17 +48,17 @@ export async function render(el, { soNo }) {
     const body = rows.flatMap((r) => {
       // Excess and leftover are typed by the planner (not taken from SAP); a re-import keeps them.
       const manual = (field) => {
-        const input = h(`input.cell.${field}`, { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: String(r[field]), 'data-fid': r.id, 'data-field': field,
+        const input = h(`input.cell.${field}`, { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0', value: r[field] ? String(r[field]) : '', 'data-fid': r.id, 'data-field': field,
           onfocus: () => input.select() });
         const commit = async () => {
           const f = order.styles.flatMap((x) => x.fabrics).find((x) => x.id === r.id);
           const typed = input.value.replace(/,/g, '').trim();
           const v = typed === '' ? 0 : Number(typed);
-          if (Number.isNaN(v) || v < 0) { input.value = String(f[field]); return; }
+          if (Number.isNaN(v) || v < 0) { input.value = f[field] ? String(f[field]) : ''; return; }
           if (v === Number(f[field])) return;
           const before = f[field];
           f[field] = v;
-          try { await db.updateFabric(r.id, { [field]: v }); } catch (ex) { f[field] = before; input.value = String(before); throw ex; }
+          try { await db.updateFabric(r.id, { [field]: v }); } catch (ex) { f[field] = before; input.value = before ? String(before) : ''; throw ex; }
           draw();
         };
         input.addEventListener('change', commit);

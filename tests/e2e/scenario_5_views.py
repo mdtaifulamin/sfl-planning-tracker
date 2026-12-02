@@ -115,7 +115,8 @@ def check_fabric_cells_move_with_keys_and_arrows_never_change_numbers(page, base
     assert ex.first.get_attribute('type') == 'text'                         # no spinner: Up / Down never change the number
     first_id = ex.first.get_attribute('data-fid')
     ex.first.click(); page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp')
-    assert ex.first.input_value() == '0'                                    # Up on the first cell: stays, number unchanged
+    assert ex.first.input_value() == '' and ex.first.get_attribute('placeholder') == '0'   # zero shows as an empty cell with a grey 0 hint
+    assert ex.first.input_value() == ''                                     # Up on the first cell: stays, number unchanged
     page.keyboard.type('5'); page.keyboard.press('ArrowDown')               # type, then move down: the 5 is saved and the cursor is in the cell below
     page.wait_for_function("(id) => document.activeElement.matches('input.excess') && document.activeElement.dataset.fid !== id", arg=first_id)
     page.wait_for_function("(id) => document.querySelector(`input.excess[data-fid=\"${id}\"]`).value === '5'", arg=first_id)

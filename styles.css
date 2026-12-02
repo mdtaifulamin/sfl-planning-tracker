@@ -136,3 +136,4 @@ table.edit-data input.cell { min-width: 6rem; }
 table.edit-data input.e-reason { min-width: 12rem; }
 .part { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #e8eef5; color: #1f4e79; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .part.role-body { background: #e3f1e0; color: #2d5a1f; } .part.role-trim { background: #fdf0d9; color: #7a4a05; }
+input.cell::placeholder { color: #aab2bd; opacity: 1; }
