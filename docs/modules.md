@@ -31,6 +31,8 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/pages/login.js` | Sign-in screen |
 | `src/browser/pages/orders.js` | Orders list (start page) |
 | `tests/e2e/` | Browser checks in headless Chrome, demo mode (`npm run e2e`) |
+| `src/lib/soUpdate.js` | Update tab: new / changed fabric lines compared with the saved ones (nothing removed) |
+| `src/browser/pages/updateSo.js` | Update tab of one SO: fabric booking update, ship-date (+price) update with diff, new PO PDFs |
 | `src/lib/importDiff.js` | Re-import comparison (added/removed/changed); keeps PO corrections |
 | `src/lib/detectKind.js` | Recognises ship-date / price / fabric booking file from headers |
 | `src/lib/orderData.js` | Saved order → parsed shapes, so checks/calcs run on saved data |

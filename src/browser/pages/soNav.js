@@ -18,5 +18,5 @@ export function soNav(soNo, active) {
     const n = neighbours(list, soNo);
     for (const [btn, to] of [[prev, n.prev], [next, n.next]]) { if (to) { btn.href = go(to); btn.className = 'step'; } }
   }).catch(() => {});
-  return h('nav.so-nav', h('span.switcher', prev, pick, next), h('span.pages', link('po', 'PO PDFs'), link('colors', 'Colors'), link('edit', 'Edit data'), link('fabric', 'Fabric'), link('shipment', 'Shipment'), link('archive', 'Archive')));
+  return h('nav.so-nav', h('span.switcher', prev, pick, next), h('span.pages', link('po', 'PO PDFs'), link('colors', 'Colors'), link('edit', 'Edit data'), link('fabric', 'Fabric'), link('shipment', 'Shipment'), link('update', 'Update'), link('archive', 'Archive')));
 }

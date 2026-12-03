@@ -18,6 +18,7 @@ const routes = [
   ['#/so/:soNo/colors', () => import('./pages/colorMatch.js')],
   ['#/so/:soNo/fabric', () => import('./pages/fabricView.js')],
   ['#/so/:soNo/shipment', () => import('./pages/shipmentView.js')],
+  ['#/so/:soNo/update', () => import('./pages/updateSo.js')],
   ['#/so/:soNo/archive', () => import('./pages/archiveSo.js')],
   ['#/archived', () => import('./pages/archived.js')],
   ['#/settings', () => import('./pages/settings.js')],
