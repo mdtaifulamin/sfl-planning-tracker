@@ -98,7 +98,7 @@ export function drawSheet(box, sheet, handlers, emptyText) {
   clear(box);
   if (!sheet.blocks.length) { box.append(h('p.muted', emptyText)); return; }
   const foot = h('tr.sheet-total', h('td'), h('td', 'Total'), h('td'), h('td'), h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, sheet.totals[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => num(c, sheet.totals[c])), ...blanks(4));
-  box.append(h('div.table-wrap', h('table.sheet', h('thead', h('tr', HEAD.map((t) => h('th', t)))), ...sheet.blocks.map((b) => drawBlock(b, handlers)), h('tfoot', foot))));
+  box.append(h('div.table-wrap', h('table.sheet.navgrid', h('thead', h('tr', HEAD.map((t) => h('th', t)))), ...sheet.blocks.map((b) => drawBlock(b, handlers)), h('tfoot', foot))));
 }
 
 /** Replaces one style's block (after a correction). */

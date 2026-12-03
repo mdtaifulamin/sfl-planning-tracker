@@ -107,3 +107,24 @@ def check_sewing_balance_remarks_and_week_marks(page, base, fx):
     assert len(counts) == 1, counts
     total = page.locator(f'{t} tr.sew-total td').nth(1).inner_text()
     assert total.strip() != ''
+
+def check_sewing_cells_move_with_arrow_keys(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table.sewing')
+    t = 'table.sewing[data-style="PADDY PRO-9102"]'
+    first = page.locator(f'{t} tr[data-code] input.sew').nth(0)
+    first.focus(); first.fill('300')
+    page.keyboard.press('ArrowDown'); page.wait_for_timeout(300)
+    assert page.evaluate("document.activeElement.className") == 'cell sew', 'ArrowDown goes to the next colour\'s sewing input'
+    assert page.evaluate("document.activeElement === document.querySelectorAll('table.sewing[data-style=\"PADDY PRO-9102\"] input.sew')[1]")
+    assert page.locator(f'{t} tr[data-code] input.sew').nth(0).input_value() == '300', 'saved when leaving the cell'
+    page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowDown')
+    assert page.locator(f'{t} tr[data-code] input.sew').nth(0).input_value() == '300', 'arrow keys must not change the number'
+    page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowRight'); page.wait_for_timeout(100)
+    assert page.evaluate("document.activeElement.className") == 'cell remarks', 'ArrowRight goes to the remarks box'
+    page.keyboard.press('ArrowRight'); page.wait_for_timeout(100)
+    assert page.evaluate("document.activeElement.className").startswith('mark'), 'then to the week mark button'
+    page.keyboard.press('Space')
+    assert page.evaluate("document.activeElement.textContent") == '✓', 'Space marks the week'
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate("document.activeElement.className").startswith('mark'), 'ArrowDown goes to the next colour\'s mark'

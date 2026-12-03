@@ -11,6 +11,7 @@ import { styleFilter } from './styleFilter.js';
 import { buildShipmentRows } from '../../lib/views.js';
 import { latestByColor } from '../../lib/progress.js';
 import { columnFilters } from '../columnFilter.js';
+import { enableGridNav } from '../gridNav.js';
 import { inputBalance, weeksOf, weekQty, weekLines, nextMark } from '../../lib/sewingWeeks.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');   // local date, YYYY-MM-DD
@@ -39,7 +40,7 @@ export async function render(el, { soNo }) {
   const lineRow = (r) => {
     let pr = '';
     if (r.poItemId) {
-      pr = h('input.cell.priority', { type: 'number', min: 1, step: 1, value: r.priority ?? '', title: 'Blank = automatic (earliest IHOD first, last-country last). 1 = filled first.',
+      pr = h('input.cell.priority', { type: 'number', min: 1, step: 1, 'data-pk': `${r.poItemId}|${r.colorCode}`, value: r.priority ?? '', title: 'Blank = automatic (earliest IHOD first, last-country last). 1 = filled first.',
         onchange: async () => {
           const v = pr.value === '' ? null : Math.max(1, Math.round(Number(pr.value)));
           await db.setPriority(r.poItemId, v);
@@ -64,7 +65,7 @@ export async function render(el, { soNo }) {
       h('td', { colSpan: cols.length }, h('span.chev', folded.has(name) ? '▶' : '▼'), ' ', h('strong', name), h('span.muted.small', `  ${[styleNo, season].filter(Boolean).join(' · ')}  ${list.length} lines · ${fmt.qty(sum(list, 'qty'))} pcs`)));
     return h(`tbody${folded.has(name) ? '.folded' : ''}`, { 'data-style': name }, head, ...list.map(lineRow), totalsRow('style-sub', `${name} subtotal`, list));
   });
-  return h('table', { id: 'shipment' }, h('thead', h('tr', cols.map((t) => h('th', t)))), ...bodies, h('tfoot', totalsRow('grand-total', 'Total (all styles)', rows)));
+  return h('table.navgrid', { id: 'shipment' }, h('thead', h('tr', cols.map((t) => h('th', t)))), ...bodies, h('tfoot', totalsRow('grand-total', 'Total (all styles)', rows)));
   };
 
   // Style filter: rows and sewing blocks carry data-style and are hidden/shown in place (no redraw).
@@ -81,9 +82,14 @@ export async function render(el, { soNo }) {
     filterBar.replaceChildren(h('span.small', `Filtered: ${shown} of ${total} lines. Subtotals still show every line of the style.`), h('button', { type: 'button', onclick: () => filters.clear() }, 'Clear filters'));
   } });
   // After a save the table is redrawn in place from fresh data (no page reload): folded styles, filters and scroll position stay.
-  const redrawTable = () => { const t = buildTable(); tableWrap.replaceChildren(t); filters.attach(t, 'tbody tr[data-frow]'); applyStyleFilter(); };
+  const redrawTable = () => {
+    const pk = document.activeElement?.dataset?.pk;              // keep the cursor in its priority box (PO item + colour row) when the table is redrawn after a save
+    const t = buildTable(); tableWrap.replaceChildren(t); filters.attach(t, 'tbody tr[data-frow]'); applyStyleFilter();
+    if (pk) [...tableWrap.querySelectorAll('input.priority')].find((i) => i.dataset.pk === pk)?.focus();
+  };
   const reloadData = async () => { order = await db.getOrder(soNo); rows = buildShipmentRows(order); redrawTable(); return order; };
   redrawTable();
+  enableGridNav(el);
   el.append(soNav(soNo, 'shipment'), h('h1', 'Shipment & production'), filter.el,
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
@@ -162,7 +168,7 @@ function sewingPanel(order, getRows, notes, reloadData) {
     const total = h('tr.sew-total', h('td', 'Total'), h('td.num', fmt.qty(totOrder)), h('td.num', fmt.qty(totCut)), h('td'), h('td'), h('td.num', { 'data-t': 'in' }, fmt.qty(totIn)), h('td'),
       h('td.num', { 'data-t': 'bal' }, fmt.qty(Math.round(totBal))), h('td'), ...weeks.flatMap((w) => [h('td.num.wk-start', weekTot[w] ? fmt.qty(weekTot[w]) : '–'), h('td')]));
     const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [190, 54])];
-    const table = h('table.sewing', { 'data-style': s.sap_name, style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
+    const table = h('table.sewing.navgrid', { 'data-style': s.sap_name, style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead',
         h('tr', SEW_COLS.map(([t]) => h('th', { rowSpan: 2 }, t)), weeks.map((w) => h('th.wk-name', { colSpan: 2 }, `Wk ${weekLabel(w)}`))),
@@ -200,7 +206,7 @@ function sewingPanel(order, getRows, notes, reloadData) {
 }
 
 function allowancesPanel(order) {
-  return h('div.card', h('h3', 'Allowances per style'), h('table', { id: 'allowances' },
+  return h('div.card', h('h3', 'Allowances per style'), h('table.navgrid', { id: 'allowances' },
     h('thead', h('tr', h('th', 'Style'), h('th.num', 'Cutting allowance %'), h('th.num', 'Sewing allowance %'))),
     h('tbody', order.styles.map((s) => {
       const cut = h('input.cell.cut', { type: 'number', min: 0, step: 'any', value: String(s.cut_pct) });

@@ -163,3 +163,24 @@ def check_fabric_header_text_is_readable(page, base, fx):
     }""")
     bad = [r for r in ratios if r[1] < 4.5]
     assert not bad, bad
+
+def check_shipment_cells_move_with_arrow_keys_and_never_change_numbers(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table#shipment input.priority')
+    pri = page.locator('table#shipment input.priority')
+    assert pri.count() >= 3
+    pri.nth(0).focus()
+    pri.nth(0).fill('5')
+    key = page.keyboard.press
+    pk0 = pri.nth(0).get_attribute('data-pk'); pid0 = pk0.split('|')[0]
+    key('ArrowDown'); page.wait_for_timeout(400)
+    active = page.evaluate("document.activeElement.className + '|' + (document.activeElement.dataset.pk || '')")
+    assert active.startswith('cell priority') and not active.endswith('|' + pk0), active           # moved to the next row's priority box
+    assert page.locator(f'table#shipment input.priority[data-pk^="{pid0}"]').first.input_value() == '5', 'moving saved the typed value'
+    key('ArrowUp'); key('ArrowUp'); key('ArrowDown'); page.wait_for_timeout(400)
+    vals = page.locator('table#shipment input.priority').evaluate_all("els => els.map(e => e.value)")
+    assert sorted(vals) == sorted(['5', '5'] + [''] * (len(vals) - 2)), vals                      # arrow keys must not step any number
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table#allowances input.cell')
+    cut = page.locator('table#allowances input.cut').first
+    before = cut.input_value(); cut.focus(); page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowDown')
+    assert cut.input_value() == before, 'allowance number changed with the arrow keys'

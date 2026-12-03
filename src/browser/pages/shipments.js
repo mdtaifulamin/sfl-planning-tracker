@@ -17,6 +17,7 @@ import { weekSheetLayout, pendingLayout } from '../../lib/sheetLayout.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { drawSheet, replaceBlock, patchTotals, blockKey } from './weekSheet.js';
 import { columnFilters } from '../columnFilter.js';
+import { enableGridNav } from '../gridNav.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const FIELD_LABEL = { proposedIhod: 'Proposed IHOD', actualIhod: 'Actual IHOD', exfactoryDate: 'Ex-factory date', orderQty: 'Order qty', added: 'New line', removed: 'Removed from buyer file' };
@@ -206,6 +207,7 @@ export async function render(el) {
 
   const input = h('input', { type: 'file', id: 'plan-file', accept: '.xls,.xlsx', onchange: () => input.files[0] && onFile(input.files[0]) });
   const select = (id, opts, key) => h('select', { id, onchange: (e) => { state[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: state[key] === v }, t)));
+  enableGridNav(el);
   el.append(h('h1', 'Shipments'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
     h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn, riskBtn,
