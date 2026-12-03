@@ -35,7 +35,7 @@ unit (kg or yds); trims counted in pieces are left out of fabric columns.
 - **Price/pcs** = qty-weighted average of line prices; each line's price is the PO PDF colour price, else SAP net price.
   **Month value** = planned qty × each line's own price (not the average).
 - **Planned qty by month/day** = the open balance of each PO line, placed on that line's shipment date (Proposed IHOD,
-  fallback Actual — same week/month rules as the Shipments tab: month of the shipment Monday for months; the exact date for day columns).
+  fallback Actual — every quantity sits on its exact date, so a month is the calendar month of that date (owner, 4 Dec 2026: the Shipments tab keeps its Monday weeks, the Forecast does not use them).
   Open balance of a PO line comes from the shipped qty of that PO (shipped file is per PO), taken against its lines earliest first.
 - **Shipped value per month** = shipped qty by date × that PO line's price, shown for the months/days in range that are already past.
 - **Fabric required (order)** = Required + Excess − Leftover of the style's fabrics (existing `totalRequired`), fabric received = sum of receipts, balance = required − received.

@@ -207,7 +207,7 @@ export async function render(el) {
   el.append(h('h1', 'Shipment forecast'), err, notice,
     h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), dashBtn, addBtn, dl, flagsBtn),
     unmatchedNote, dashBox, formBox, flagsBox, gridBox,
-    h('p.muted.small', 'Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. A month is the month of its shipment Monday; [+] opens its days.'));
+    h('p.muted.small', 'Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. Each PO qty sits on its exact date, so a month is the calendar month; [+] opens its days.'));
   flagsBox.hidden = true;
   try { await load(); compute(); drawAll(); } catch (ex) { showError(err, ex); }
 }

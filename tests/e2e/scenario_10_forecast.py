@@ -116,13 +116,16 @@ def check_forecast_grid_keys_numbers_and_month_days(page, base, fx):
     assert page.locator('#forecast-grid td.range').count() >= 2
     page.keyboard.press('Control+Home')
     assert page.locator('#forecast-grid td.sel').get_attribute('data-c') == '0' and page.locator('#forecast-grid td.sel').get_attribute('data-r') == '0'
-    # month days: 1-3 Dec belong to the shipment week of Monday 30 Nov, so they open under November
+    # month days: each qty sits on its exact date, so 1 Dec opens under December (not under November's last week)
     assert page.locator('#forecast-grid th[data-key="d:2026-12-01"]').count() == 0
+    page.click('#forecast-grid button[data-month="2026-11"]'); page.wait_for_timeout(200)
+    assert page.locator('#forecast-grid th[data-key="d:2026-12-01"]').count() == 0, 'December days never open under November'
     page.click('#forecast-grid button[data-month="2026-11"]')
+    page.click('#forecast-grid button[data-month="2026-12"]')
     page.wait_for_selector('#forecast-grid th[data-key="d:2026-12-01"]')
     assert page.locator('#forecast-grid th[data-key="d:2026-12-02"]').count() == 1
     assert _num(_row(page).locator('td[data-col="d:2026-12-01"]').inner_text()) == 100
-    page.click('#forecast-grid button[data-month="2026-11"]')
+    page.click('#forecast-grid button[data-month="2026-12"]')
     assert page.locator('#forecast-grid th[data-key="d:2026-12-01"]').count() == 0
     # a wrong range is refused
     page.fill('#fc-from', '2027-05'); page.dispatch_event('#fc-from', 'change')

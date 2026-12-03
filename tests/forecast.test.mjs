@@ -106,3 +106,13 @@ test('sortForecastRows: by style (default) or SO wise, numbers in numeric order'
   assert.deepEqual(sortForecastRows(rows, 'so').map((r) => `${r.styleName}${r.soNo.slice(-3)}`), ['A500', 'B525', 'C525', 'A600']);
   assert.notEqual(sortForecastRows(rows), rows, 'a copy');
 });
+
+test('a PO counts in the calendar month of its own date, even when its week opened in the month before', () => {
+  // Sat 2 Jan 2027 sits in the shipment week of Mon 28 Dec 2026; the forecast still plots it in January
+  const [r] = run({ orders: [order({ p2Ihod: '2027-01-02' })] }).rows;
+  assert.equal(r.byMonth['2027-01'].qty, 600);
+  assert.equal(r.byMonth['2026-12'].qty, 700);
+  assert.equal(r.byDay['2027-01-02'].month, '2027-01');
+  const [s] = run({ orders: [order({ p2Ihod: '2027-01-02' })], shipped: [file({ shipDate: '2027-01-01', shipped: 700, excess: 20 })] }).rows;
+  assert.equal(s.byMonth['2027-01'].qty, 1300, 'shipped on Fri 1 Jan counts in January too');
+});

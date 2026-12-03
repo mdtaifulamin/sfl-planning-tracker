@@ -146,7 +146,7 @@ export async function render(el) {
         h('thead', h('tr', h('th', 'Style'), h('th', 'PO'), grid.days.map((d) => h('th.num', Number(d.slice(8)))), h('th.num', 'Total'))),
         h('tbody', grid.rows.map((r) => h(`tr.${r.level}-row${r.differs ? '.differs' : ''}`, h('td', r.level === 'style' ? r.label : ''), h('td', r.level === 'po' ? r.label : ''), grid.days.map((d) => cell(r.byDay[d])), cell(r.total, 'num.total-col')))),
         h('tfoot', h('tr.grand', h('td', 'Total'), h('td'), grid.days.map((d) => cell(grid.total.byDay[d])), cell(grid.total.total, 'num.total-col'))))),
-      h('p.muted.small', 'Calendar days of the month. The Forecast tab counts a month by its shipment Monday, like the Shipments tab.'));
+      h('p.muted.small', 'Calendar days of the month. The Forecast tab uses the same calendar months (each PO on its exact date).'));
   }
   function drawUploads() {
     clear(uploadsBox).append(state.meta.uploads.length ? h('details', h('summary', `Last uploads (${state.meta.uploads.length})`),

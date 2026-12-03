@@ -1,14 +1,17 @@
 // forecast.js — the numbers of the Shipment forecast tab: one row per style with order qty (all colors, plus excess shipped), shipped, short,
 // balance, price/pcs, fabric required/received/balance, what is past due, and per month (and per day) the shipped + planned qty, its value
 // and the fabric required/received/balance for the shipments still to go. Shipped rows come from the planner's shipped file (matched by
-// PO, then SO + style, then alias). Dates: the buyer plan's Proposed IHOD (fallback Actual, then the app's PO date); a month is the month of
-// the shipment Monday (shipmentWeeks.js). Excess shipped is added on top of the order; short shipped is counted as short, not open.
+// PO, then SO + style, then alias). Dates: the buyer plan's Proposed IHOD (fallback Actual, then the app's PO date); a month is the calendar
+// month of the exact date (the Shipments tab's Monday weeks are not used here). Excess shipped is added on top of the order; short shipped is counted as short, not open.
 // Depends on: views, lineFacts, shipLines, shipmentWeeks, shippedMatch. Used by: Forecast tab, forecastGrid.
 
 import { buildFabricRows, buildShipmentRows } from './views.js';
 import { lineFabricFacts, isTrim } from './lineFacts.js';
 import { shipLinesForColor } from './shipLines.js';
-import { weekBasisDate, monthOf } from './shipmentWeeks.js';
+import { weekBasisDate } from './shipmentWeeks.js';
+
+/** The forecast plots every quantity on its exact date, so its month is the calendar month of that date (the Shipments tab keeps its Monday weeks). */
+const monthOf = (iso) => (iso ? iso.slice(0, 7) : null);
 import { buildIndex, matchShipped } from './shippedMatch.js';
 
 export const LATE_DAYS = 14;
