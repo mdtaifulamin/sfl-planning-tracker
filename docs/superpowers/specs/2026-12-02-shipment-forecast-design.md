@@ -23,7 +23,7 @@ The new **Forecast** tab shows it as an Excel-like grid for the next four months
 
 ## The grid (left to right)
 Frozen left: **Style · Order qty · Shipped · Balance · Price/pcs · Fabric required · Fabric received · Fabric balance**.
-Then **Past due** (balance whose ship date has already passed, so the balance always adds up), then for each month in range:
+Then **Past due** (open balance dated before the first month of the range whose date has already passed; owner, 4 Dec 2026: open qty dated inside a shown month stays in that month even when its date has passed, so a month always matches the buyer plan), then for each month in range:
 **Qty · Value · Fabric req. · Fabric rec. · Fabric bal.**, with a `+` on the month header that opens its **day columns**
 (planned qty per day; for past days in the range, shipped qty per day). Bottom row: totals. Fabric columns show the fabric's
 unit (kg or yds); trims counted in pieces are left out of fabric columns.

@@ -28,11 +28,12 @@ test('order qty carries excess, balance is what is still open, price is the quan
   assert.equal(r.price, 10.75);
 });
 
-test('open qty is split into past due and months; shipped days count in their month', () => {
-  const [r] = run().rows;
-  assert.equal(r.pastDue, 320);
+test('open qty stays in its month even when its date has passed; shipped days count in their month', () => {
+  const [r] = run().rows;   // P1 still has 320 open, due 8 Dec; today is 10 Dec and December is in the range
+  assert.equal(r.pastDue, 0);
   assert.deepEqual([r.byMonth['2027-01'].qty, r.byMonth['2027-01'].value], [600, 7200]);
-  assert.deepEqual([r.byMonth['2026-12'].qty, r.byMonth['2026-12'].value], [700, 7000]);
+  assert.deepEqual([r.byMonth['2026-12'].qty, r.byMonth['2026-12'].value], [1020, 10200]);
+  assert.equal(r.byDay['2026-12-08'].qty, 320);
   assert.equal(r.byDay['2026-12-07'].qty, 700);
   assert.equal(r.byDay['2027-01-12'].qty, 600);
   assert.equal(r.later, 0);
@@ -42,7 +43,7 @@ test('fabric: order totals and months (received fabric covers the earliest shipm
   const [r] = run().rows;
   assert.deepEqual([r.unit, r.fabricReq, r.fabricRec, r.fabricBal], ['KG', 1600, 800, 800]);
   assert.deepEqual([r.byMonth['2027-01'].fabReq, r.byMonth['2027-01'].fabRec, r.byMonth['2027-01'].fabBal], [600, 0, 600]);
-  assert.equal(r.byMonth['2026-12'].fabReq, 0);
+  assert.equal(r.byMonth['2026-12'].fabReq, 320, 'P1\'s 320 open pcs (due 8 Dec) stay in December');
 });
 
 test('short counts as short, not as open', () => {
@@ -97,7 +98,7 @@ test('unmatched file rows are listed, a different style name on a PO raises a no
   assert.equal(out.unmatched.length, 1); assert.equal(out.unmatched[0].poNo, 'ZZ');
   assert.ok(out.flags.some((f) => f.kind === 'style' && f.poNo === 'P1' && f.fileStyle === 'Other name'));
   assert.equal(out.totals.shipped, 710); assert.equal(out.totals.balance, out.rows.reduce((t, r) => t + r.balance, 0));
-  assert.equal(out.totals.byMonth['2026-12'].qty, 710 * 1);
+  assert.equal(out.totals.byMonth['2026-12'].qty, 710 + 290, 'shipped 710 plus the 290 still open on P1');
 });
 
 test('sortForecastRows: by style (default) or SO wise, numbers in numeric order', () => {
@@ -111,8 +112,16 @@ test('a PO counts in the calendar month of its own date, even when its week open
   // Sat 2 Jan 2027 sits in the shipment week of Mon 28 Dec 2026; the forecast still plots it in January
   const [r] = run({ orders: [order({ p2Ihod: '2027-01-02' })] }).rows;
   assert.equal(r.byMonth['2027-01'].qty, 600);
-  assert.equal(r.byMonth['2026-12'].qty, 700);
+  assert.equal(r.byMonth['2026-12'].qty, 1020);
   assert.equal(r.byDay['2027-01-02'].month, '2027-01');
   const [s] = run({ orders: [order({ p2Ihod: '2027-01-02' })], shipped: [file({ shipDate: '2027-01-01', shipped: 700, excess: 20 })] }).rows;
   assert.equal(s.byMonth['2027-01'].qty, 1300, 'shipped on Fri 1 Jan counts in January too');
+});
+
+test('past due only holds open qty dated before the range', () => {
+  const [r] = run({ from: '2027-01', to: '2027-02' }).rows;   // 8 Dec is before January and already passed
+  assert.equal(r.pastDue, 320);
+  assert.equal(r.byMonth['2027-01'].qty, 600);
+  const [f] = run({ from: '2027-01', to: '2027-02', today: '2026-12-01' }).rows;   // 8 Dec before the range but not due yet: not past due
+  assert.equal(f.pastDue, 0);
 });

@@ -159,13 +159,10 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
         if (o <= 0) continue;
         row.balance += o;
         if (!l.date) { row.later += o; row.noDate += o; flags.push({ kind: 'nodate', poNo: l.poNo, styleName: style.sap_name, soNo: order.so_no, open: o, text: `${o} pcs have no shipment date.` }); continue; }
-        if (l.date < today) {
-          row.pastDue += o;
-          if (daysBetween(l.date, today) > LATE_DAYS) flags.push({ kind: 'late', poNo: l.poNo, styleName: style.sap_name, soNo: order.so_no, open: o, date: l.date, text: `${o} pcs were due ${l.date} and have not shipped.` });
-          continue;
-        }
+        if (l.date < today && daysBetween(l.date, today) > LATE_DAYS) flags.push({ kind: 'late', poNo: l.poNo, styleName: style.sap_name, soNo: order.so_no, open: o, date: l.date, text: `${o} pcs were due ${l.date} and have not shipped.` });
+        // open qty stays in its own month when that month is shown, even if its date has passed; Past due only holds what is before the range
         const m = monthOf(l.date);
-        if (!inRange.has(m)) { row.later += o; continue; }
+        if (!inRange.has(m)) { if (l.date < today && m < months[0]) row.pastDue += o; else row.later += o; continue; }
         const mm = row.byMonth[m], dd = day(l.date);
         const value = o * (l.price ?? 0);
         mm.qty += o; mm.value += value; dd.qty += o; dd.value += value;
