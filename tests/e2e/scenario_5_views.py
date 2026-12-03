@@ -33,6 +33,8 @@ def check_shipment_view_priority_and_flag_checked(page, base, fx):
     first = page.locator('table#shipment tbody tr.line').first.inner_text()
     assert 'Canada' in first or 'USA' in first, first
     assert page.locator('table#shipment tbody tr', has_text='4901981183*').count() == 1      # no PDF yet -> SAP row
+    # the sewing table's week cells name the country (from the PO PDF) next to the last 3 digits of the PO
+    assert any(t.strip() for t in page.locator('table.sewing td.wk-lines .ctry').all_inner_texts()), 'country in the week cells'
     # grouped by style: a header and a subtotal per style, and a grand total whose Qty is the sum of the subtotals
     assert page.locator('table#shipment tbody tr.style-head').count() == page.locator('table#shipment tbody tr.style-sub').count() >= 1
     qty = lambda loc: sum(int(t.replace(',', '') or 0) for t in loc.all_inner_texts())

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inputBalance, weeksOf, weekQty, nextMark } from '../src/lib/sewingWeeks.js';
+import { inputBalance, weeksOf, weekQty, weekLines, nextMark } from '../src/lib/sewingWeeks.js';
 
 const rows = [
   { styleName: 'A', colorCode: '001', qty: 100, ihod: '2026-12-29' },   // Tue → Monday 28 Dec
@@ -25,4 +25,20 @@ test('weekQty adds a colour\'s lines per week and only for that style and colour
 });
 test('nextMark cycles none → ok → not → none', () => {
   assert.equal(nextMark(null), 'ok'); assert.equal(nextMark('ok'), 'not'); assert.equal(nextMark('not'), null); assert.equal(nextMark(undefined), 'ok');
+});
+
+test('weekLines lists PO last 3 digits, country and qty per week; same PO + country is added up', () => {
+  const r = [
+    { styleName: 'A', colorCode: '001', poNo: '4901909269', country: 'USA', qty: 1000, ihod: '2026-12-21' },
+    { styleName: 'A', colorCode: '001', poNo: '4901909269', country: 'Canada', qty: 300, ihod: '2026-12-21' },
+    { styleName: 'A', colorCode: '001', poNo: '4901909269', country: 'Canada', qty: 50, ihod: '2026-12-22' },
+    { styleName: 'A', colorCode: '001', poNo: '4901908111', country: null, qty: 7, ihod: '2026-12-21' },
+    { styleName: 'A', colorCode: '002', poNo: '4901909269', country: 'USA', qty: 9, ihod: '2026-12-21' },
+  ];
+  assert.deepEqual(weekLines(r, 'A', '001'), { '2026-12-21': [
+    { po: '4901908111', po3: '111', country: '', qty: 7 },
+    { po: '4901909269', po3: '269', country: 'Canada', qty: 350 },
+    { po: '4901909269', po3: '269', country: 'USA', qty: 1000 },
+  ] });
+  assert.deepEqual(weekLines(r, 'A', '003'), {});
 });

@@ -22,3 +22,23 @@ export function weekQty(rows, styleName, colorCode) {
 
 /** nextMark(mark) → the planner's tap cycle for a week: none → 'ok' → 'not' → none. */
 export const nextMark = (mark) => (mark === 'ok' ? 'not' : mark === 'not' ? null : 'ok');
+
+/**
+ * weekLines(rows, styleName, colorCode) → { 'YYYY-MM-DD': [{ po, po3, country, qty }] } — the lines behind a colour's week quantity:
+ * one entry per PO + country (items of the same PO and country are added up), in PO then country order. po3 = last 3 digits of the PO.
+ */
+export function weekLines(rows, styleName, colorCode) {
+  const out = {};
+  for (const r of rows) {
+    if (r.styleName !== styleName || r.colorCode !== colorCode) continue;
+    const w = weekOf(r.ihod);
+    if (!w) continue;
+    const list = (out[w] ??= []);
+    const country = r.country ?? '';
+    const hit = list.find((x) => x.po === r.poNo && x.country === country);
+    if (hit) hit.qty += Number(r.qty) || 0;
+    else list.push({ po: r.poNo, po3: String(r.poNo ?? '').slice(-3), country, qty: Number(r.qty) || 0 });
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => String(a.po).localeCompare(String(b.po)) || a.country.localeCompare(b.country));
+  return out;
+}

@@ -250,3 +250,9 @@ button.mark { width: 40px; height: 30px; border: 1px solid #b9c2d0; border-radiu
 button.mark.ok { background: #e3f3e6; border-color: #67b077; color: #1e6b32; font-weight: 700; }
 button.mark.not { background: #fdecea; border-color: #e5a29b; color: #9a2a1f; font-weight: 700; }
 button.mark:disabled { opacity: .5; cursor: not-allowed; }
+
+table.sewing td.wk-lines { text-align: left; vertical-align: top; padding: 3px 6px; }
+table.sewing .wk-line { display: grid; grid-template-columns: 38px 1fr auto; gap: 6px; align-items: baseline; line-height: 1.5; }
+table.sewing .wk-line .po3 { color: #5b3f7a; font-weight: 600; } table.sewing .wk-line .ctry { color: #4b5565; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.sewing .wk-line .q { font-variant-numeric: tabular-nums; text-align: right; }
+table.sewing .wk-sum { text-align: right; font-weight: 700; border-bottom: 1px dashed #c7cedb; margin-bottom: 2px; }

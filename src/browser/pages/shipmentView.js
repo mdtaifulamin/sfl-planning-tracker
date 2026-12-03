@@ -11,7 +11,7 @@ import { styleFilter } from './styleFilter.js';
 import { buildShipmentRows } from '../../lib/views.js';
 import { latestByColor } from '../../lib/progress.js';
 import { columnFilters } from '../columnFilter.js';
-import { inputBalance, weeksOf, weekQty, nextMark } from '../../lib/sewingWeeks.js';
+import { inputBalance, weeksOf, weekQty, weekLines, nextMark } from '../../lib/sewingWeeks.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');   // local date, YYYY-MM-DD
 
@@ -123,6 +123,7 @@ function sewingPanel(order, getRows, notes, reloadData) {
     };
     const qtyOf = (code) => s.sap_lines.filter((l) => l.color_code === code).reduce((t, l) => t + Number(l.qty), 0);
     const wq = new Map(codes.map((c) => [c, weekQty(rows, s.sap_name, c)]));
+    const wl = new Map(codes.map((c) => [c, weekLines(rows, s.sap_name, c)]));
     const colLabel = (code) => s.sap_lines.find((l) => l.color_code === code)?.color_label ?? code;
     const markCell = (code, w) => {
       const b = h('button.mark', { type: 'button', disabled: notes === null, title: 'Tap: ✓ OK → ✗ not OK → not checked' });
@@ -150,12 +151,17 @@ function sewingPanel(order, getRows, notes, reloadData) {
         ...weeks.flatMap((w) => {
           const q = wq.get(code)[w];
           if (q) weekTot[w] += q;
-          return q ? [h('td.num.wk-start', fmt.qty(q)), markCell(code, w)] : [h('td.num.wk-start.dash', '–'), h('td.mark-cell.dash', '–')];
+          // each line behind the week: last 3 digits of the PO, country and qty; a total on top when there is more than one
+          const lines = wl.get(code)[w] ?? [];
+          const cell = h('td.num.wk-start.wk-lines', { 'data-qty': q },
+            lines.length > 1 ? h('div.wk-sum', fmt.qty(q)) : '',
+            ...lines.map((x) => h('div.wk-line', h('span.po3', { title: `PO ${x.po}` }, `…${x.po3}`), h('span.ctry', x.country), h('span.q', fmt.qty(x.qty)))));
+          return q ? [cell, markCell(code, w)] : [h('td.num.wk-start.dash', '–'), h('td.mark-cell.dash', '–')];
         }));
     });
     const total = h('tr.sew-total', h('td', 'Total'), h('td.num', fmt.qty(totOrder)), h('td.num', fmt.qty(totCut)), h('td'), h('td'), h('td.num', { 'data-t': 'in' }, fmt.qty(totIn)), h('td'),
       h('td.num', { 'data-t': 'bal' }, fmt.qty(Math.round(totBal))), h('td'), ...weeks.flatMap((w) => [h('td.num.wk-start', weekTot[w] ? fmt.qty(weekTot[w]) : '–'), h('td')]));
-    const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [74, 54])];
+    const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [190, 54])];
     const table = h('table.sewing', { 'data-style': s.sap_name, style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead',

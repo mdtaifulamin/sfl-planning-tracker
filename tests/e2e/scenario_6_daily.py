@@ -99,7 +99,9 @@ def check_sewing_balance_remarks_and_week_marks(page, base, fx):
     assert row.locator('input.remarks').input_value() == 'waiting for trims'
     assert row.locator('button.mark').first.inner_text() == '✓'
     # week order qtys add up to the colour's order qty, and every style table has the same columns (so they line up)
-    wk = sum(int(x.replace(',', '')) for x in row.locator('td.wk-start').all_inner_texts() if x.strip() not in ('', '–'))
+    wk = sum(int(x) for x in row.locator('td.wk-start').evaluate_all("els => els.map((e) => e.dataset.qty || '0')"))
+    assert row.locator('td.wk-lines .po3').first.inner_text().startswith('…') and len(row.locator('td.wk-lines .po3').first.inner_text()) == 4, 'last 3 digits of the PO'
+    assert row.locator('td.wk-lines .ctry').count() >= 1
     assert wk == order, (wk, order)
     counts = {page.locator(f'table.sewing >> nth={i} >> thead tr >> nth=0 >> th').count() for i in range(page.locator('table.sewing').count())}
     assert len(counts) == 1, counts
