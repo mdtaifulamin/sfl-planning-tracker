@@ -202,11 +202,12 @@ def check_forecast_dashboard_summary_follows_range_and_hides(page, base, fx):
     _upload_shipped(page, base, FIRST, True)
     _open_forecast(page, base, '2026-11', '2027-02')
     page.wait_for_selector('#forecast-dashboard .dash-card')
-    assert page.locator('#forecast-dashboard .dash-card').count() == 7
+    assert page.locator('#forecast-dashboard .dash-card').count() == 5
     text = page.inner_text('#forecast-dashboard')
-    for word in ['Shipped', 'Open balance', 'Past due', 'Planned in range', 'Fabric still to get', 'Flags', 'Shipment value by month']:
+    for word in ['Shipments in range', 'Shipment value', 'Fabric required', 'Fabric still to get', 'Biggest by value']:
         assert word.lower() in text.lower(), word
     assert page.locator('#forecast-dashboard .mb').count() == 4, 'one bar per month in the range'
+    assert 'past due' not in text.lower() and 'open balance' not in text.lower(), 'no past-due figures on the dashboard'
     page.fill('#fc-to', '2026-12'); page.dispatch_event('#fc-to', 'change')
     page.wait_for_function("document.querySelectorAll('#forecast-dashboard .mb').length === 2")
     page.screenshot(path='/tmp/forecast_dashboard.png', full_page=False)
