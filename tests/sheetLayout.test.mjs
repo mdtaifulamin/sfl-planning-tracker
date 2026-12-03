@@ -76,3 +76,21 @@ test('the painted workbook has the look: colors, number formats, frozen panes, f
   const p = back.getWorksheet('Fabrics');
   assert.ok(p.getCell('A1').value.includes('Hugo Boss'));
 });
+
+test('the Excel file has live formulas: Deli. Bal, Cut Bal and the style total row', async () => {
+  const sh = sheet();
+  const wb = buildWorkbook(ExcelJS, [weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info)]);
+  const back = new ExcelJS.Workbook(); await back.xlsx.load(await wb.xlsx.writeBuffer());
+  const ws = back.getWorksheet('7-Dec');
+  const f = (a) => ws.getCell(a).value?.formula;
+  assert.equal(f('Q4'), 'ROUND(O4-P4,3)', 'Deli. Bal = Fabric QTY - Received');
+  assert.equal(f('T4'), 'ROUND(R4-S4,3)', 'Cut Bal = Colorwise qty - Cut Qty');
+  const total = ws.getColumn(2).values.findIndex((v) => typeof v === 'string' && v.endsWith(' Total'));
+  assert.ok(total > 4, 'total row found');
+  assert.match(f(`F${total}`), /^SUM\(F4:F\d+\)$/, 'order qty total sums the block');
+  assert.match(f(`O${total}`), /^SUM\(O\d+(:O\d+)?(,O\d+(:O\d+)?)*\)$/, 'fabric total sums the kg rows only, not the pieces');
+  assert.ok(!f(`O${total}`).includes(`O${total - 1}`) || ws.getCell(`L${total - 1}`).value !== 'PCS', 'the collar (pieces) row is left out of the fabric total');
+  assert.equal(f(`T${total}`), `ROUND(R${total}-S${total},3)`);
+  // the shown result is still the app's figure
+  assert.ok(Number.isFinite(ws.getCell(`F${total}`).value.result));
+});

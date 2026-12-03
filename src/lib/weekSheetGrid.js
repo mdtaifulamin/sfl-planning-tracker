@@ -25,13 +25,15 @@ export function weekSheetGrid(sheet, period, mode = 'week') {
   const grid = [['Shipment Schedule', ...Array(HEAD.length - 1).fill('')], HEAD];
   const meta = [{ kind: 'title', block: -1 }, { kind: 'header', block: -1 }];
   for (const [bi, b] of sheet.blocks.entries()) {
+    const colors = new Set();   // the first fabric row of each colour carries that colour's Colorwise / Cut qty (the total counts it once)
     // like the owner's sheet: the lines (PO, country, order qty ...) go down the left, the cumulative fabric rows down the right of the same rows
     for (let i = 0; i < Math.max(b.lines.length, b.fabrics.length); i++) {
       const lb = b.lines[i], f = b.fabrics[i];
       const left = lb ? [lb.line.poNo, lb.line.destination, blank(lb.line.styleNo), lb.line.orderQty, blank(lb.note.scanQty), blank(lb.note.shortQty), lb.note.tr, lb.note.lineNumber, lb.note.remarks] : Array(9).fill('');
       const right = f ? [f.unit, withPart(f.description) || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType] : Array(12).fill('');
       grid.push([soShort(b.soNo), b.styleName, ...left, ...right]);
-      meta.push({ kind: f?.isTrim ? 'trim' : 'line', block: bi });
+      const colorFirst = !!f && !f.isTrim && !colors.has(f.color) && !!colors.add(f.color);
+      meta.push({ kind: f?.isTrim ? 'trim' : 'line', block: bi, colorFirst });
     }
     const t = b.total;
     grid.push(['', `${b.styleName} Total`, '', b.merchandiser, '', t.orderQty, t.scanQty, t.shortQty, '', '', '', '', '', '', t.fabricQty, t.received, t.deliBal, t.colorQty, t.cutQty, t.cutBal, '', '', '']);

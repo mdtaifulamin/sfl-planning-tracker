@@ -11,6 +11,11 @@ const SHIPMENT_COLS = 11;            // SO … Remarks (columns 0–10); the fab
 const FMT = ['', '', '', '', '', 'int', 'int', 'int', '', '', '', '', '', 'dec2', 'dec2', 'dec2', 'dec2', 'int', 'int', 'int', '', 'date', ''];
 const WIDTHS = [7, 18, 12, 21, 12, 10, 9, 9, 9, 9, 16, 6, 40, 12, 12, 11, 11, 11, 10, 10, 18, 12, 10];
 const BALANCE_COLS = [16, 19];       // Deli. Bal, Cut Bal: red while open, green when done
+// column letters of the formulas (0-based column index → A, B, …)
+const L = (c) => String.fromCharCode(65 + c);
+const COL = { order: 5, scan: 6, short: 7, unit: 11, cons: 13, fabric: 14, recv: 15, deli: 16, colorQty: 17, cutQty: 18, cutBal: 19 };
+const r3 = (n) => Math.round(n * 1000) / 1000;
+const num = (v) => typeof v === 'number';
 const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
 
 const periodLabel = (period, mode) => (mode === 'month'
@@ -31,12 +36,41 @@ export function weekSheetLayout(main, { period, mode = 'week', buyer = '', lines
   rows.push({ kind: 'title', values: title }, { kind: 'band', values: band }, { kind: 'header', values: [...main.grid[1]] });
   merges.push([0, 0, 0, width - 1], [1, 0, 1, SHIPMENT_COLS - 1], [1, SHIPMENT_COLS, 1, width - 1]);
 
+  // Formulas, so the file keeps working when someone edits a number in Excel. A formula is only written when it gives exactly
+  // the figure the app shows; otherwise the plain value stays.
+  let block = [];
+  const rowFormulas = (xr, v) => {
+    const f = {};
+    if (num(v[COL.fabric]) && num(v[COL.recv]) && num(v[COL.deli]) && r3(v[COL.fabric] - v[COL.recv]) === v[COL.deli]) f[COL.deli] = { formula: `ROUND(${L(COL.fabric)}${xr}-${L(COL.recv)}${xr},3)`, result: v[COL.deli] };
+    if (num(v[COL.colorQty]) && num(v[COL.cutQty]) && num(v[COL.cutBal]) && r3(v[COL.colorQty] - v[COL.cutQty]) === v[COL.cutBal]) f[COL.cutBal] = { formula: `ROUND(${L(COL.colorQty)}${xr}-${L(COL.cutQty)}${xr},3)`, result: v[COL.cutBal] };
+    if (num(v[COL.cons]) && num(v[COL.fabric]) && num(v[COL.colorQty]) && v[COL.colorQty] > 0 && r3((v[COL.fabric] / v[COL.colorQty]) * 12) === v[COL.cons]) f[COL.cons] = { formula: `ROUND(${L(COL.fabric)}${xr}/${L(COL.colorQty)}${xr}*12,3)`, result: v[COL.cons] };
+    return f;
+  };
+  const totalFormulas = (xr, v, b) => {
+    const f = {};
+    if (!b.length) return f;
+    const a = b[0].xr, z = b.at(-1).xr, rng = (c) => `${L(c)}${a}:${L(c)}${z}`;
+    const sum = (c, items) => items.reduce((t, x) => t + (num(x.values[c]) ? x.values[c] : 0), 0);
+    for (const c of [COL.order, COL.scan, COL.short]) if (num(v[c]) && r3(sum(c, b)) === v[c]) f[c] = { formula: `SUM(${rng(c)})`, result: v[c] };
+    const kg = b.filter((x) => x.kind === 'line' && num(x.values[COL.fabric]));  // kg fabrics only, pieces (collar, cuff) are not in the totals
+    const ranges = (c) => kg.reduce((out, x) => { const last = out.at(-1); if (last && last.to === x.xr - 1) last.to = x.xr; else out.push({ from: x.xr, to: x.xr }); return out; }, [])
+      .map((g) => (g.from === g.to ? `${L(c)}${g.from}` : `${L(c)}${g.from}:${L(c)}${g.to}`)).join(',');
+    for (const c of [COL.fabric, COL.recv, COL.deli]) if (kg.length && num(v[c]) && r3(sum(c, kg)) === v[c]) f[c] = { formula: `SUM(${ranges(c)})`, result: v[c] };
+    const first = b.filter((x) => x.colorFirst);                                 // each colour once
+    for (const c of [COL.colorQty, COL.cutQty]) if (num(v[c]) && first.length && r3(sum(c, first)) === v[c]) f[c] = { formula: first.map((x) => `${L(c)}${x.xr}`).join('+'), result: v[c] };
+    if (num(v[COL.cutBal]) && f[COL.colorQty] && f[COL.cutQty] && r3(v[COL.colorQty] - v[COL.cutQty]) === v[COL.cutBal]) f[COL.cutBal] = { formula: `ROUND(${L(COL.colorQty)}${xr}-${L(COL.cutQty)}${xr},3)`, result: v[COL.cutBal] };
+    return f;
+  };
   for (let i = 2; i < main.grid.length; i++) {
     const m = main.meta[i];
     const values = [...main.grid[i]];
+    const xr = rows.length + 1;                                                  // the Excel row this one will be
     const tones = values.map((v, c) => (BALANCE_COLS.includes(c) && typeof v === 'number' ? (v > OPEN_LIMIT ? 'red' : 'green') : null));
-    rows.push({ kind: m.kind, values, tones });
+    const formulas = m.kind === 'total' ? totalFormulas(xr, values, block) : rowFormulas(xr, values);
+    rows.push({ kind: m.kind, values, tones, formulas });
+    if (m.kind === 'line' || m.kind === 'trim') block.push({ xr, values, kind: m.kind, colorFirst: m.colorFirst });
     if (m.kind === 'total') {
+      block = [];
       if (i < main.grid.length - 1) rows.push({ kind: 'gap', values: blank() });
     }
   }

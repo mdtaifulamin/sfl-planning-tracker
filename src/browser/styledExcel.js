@@ -25,6 +25,7 @@ function paintSheet(ws, L) {
   ws.columns = L.widths.map((w) => ({ width: w }));
   L.rows.forEach((row, ri) => {
     const r = ws.addRow(row.values.map((v, c) => (row.kind === 'gap' ? null : L.colFormats[c] === 'date' ? toDate(v) : (v === '' ? null : v))));
+    for (const [c, fx] of Object.entries(row.formulas ?? {})) r.getCell(Number(c) + 1).value = { formula: fx.formula, result: fx.result };   // live formulas, with the app's figure as the shown result
     if (row.kind === 'gap') { r.height = 7; return; }
     r.height = row.kind === 'title' ? 24 : row.kind === 'header' ? 32 : 16;
     row.values.forEach((_, c) => {
