@@ -37,7 +37,7 @@ export async function render(el, { soNo }) {
   if (!order) { el.append(h('div.error', `SO ${soNo} not found`)); return; }
   let selectedLine = null;   // { section, key }
   const removeBtn = h('button', { disabled: true, onclick: () => selectedLine?.remove() }, 'Remove selected link');
-  el.append(soNav(soNo, 'colors'), h('div.row', h('h1', 'Link colors'), removeBtn),
+  el.append(h('div.sticky-head', soNav(soNo, 'colors'), h('div.row', h('h1', 'Link colors'), removeBtn)),
     h('p.muted', 'Drag from a dot to a dot to link (or click one dot, then the other). Click a line to select it: a ✕ Remove link button appears on it (or press Delete). One fabric may serve several colors.'));
 
   window.addEventListener('keydown', (e) => {

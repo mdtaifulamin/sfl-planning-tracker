@@ -7,7 +7,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
-header#top { display: flex; align-items: center; gap: 20px; padding: 10px 24px; background: var(--brand); color: #fff; }
+header#top { display: flex; align-items: center; gap: 20px; padding: 10px 24px; background: var(--brand); color: #fff; position: sticky; top: 0; z-index: 100; }
 header#top .brand { font-weight: 700; letter-spacing: .3px; }
 header#top nav a { color: #dce8f5; text-decoration: none; margin-right: 14px; }
 header#top nav a.active, header#top nav a:hover { color: #fff; text-decoration: underline; }
@@ -265,3 +265,9 @@ table.sewing .wk-line .q { font-variant-numeric: tabular-nums; text-align: right
 .link-area svg path.hit { stroke: transparent; stroke-width: 14; }
 .link-area .link-remove { position: absolute; z-index: 6; transform: translate(-50%, -50%); padding: 3px 10px; font-size: 12px; color: #fff; background: var(--bad); border: 0; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.3); cursor: pointer; white-space: nowrap; }
 .link-area .link-remove[hidden] { display: none; }
+
+/* The top bar and the SO menu stay in view while scrolling (--top-h is the top bar's height, set by app.js). */
+main > nav.so-nav, main > .sticky-head { position: sticky; top: var(--top-h, 46px); z-index: 90; background: var(--bg); margin: -20px -24px 10px; padding: 10px 24px 6px; border-bottom: 1px solid var(--line); }
+main > .sticky-head nav.so-nav { margin-bottom: 4px; }
+.sticky-head .row { margin-bottom: 0; }
+.sticky-head h1 { margin: 2px 0 8px; }

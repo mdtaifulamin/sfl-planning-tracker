@@ -56,3 +56,21 @@ def check_selected_link_shows_remove_button_on_the_line(page, base, fx):
     st.locator('svg path.hit').first.click(force=True); st.locator('.link-remove').wait_for(state='visible')
     page.keyboard.press('Delete')                                               # Delete key does the same
     page.wait_for_function(f"document.querySelectorAll('.style-links[data-style=\"PAULE X(4210\"] svg path.link').length === {n - 2}")
+
+def check_top_bar_and_so_menu_stay_in_view_while_scrolling(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-92.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977292")')
+    page.goto(base + '#/so/30003525/colors')
+    _style(page, 'PAULE X(4210').wait_for()
+    page.evaluate('window.scrollTo(0, 900)'); page.wait_for_timeout(200)
+    assert page.evaluate('window.scrollY') > 300
+    bar, menu, title = (page.locator(s).bounding_box() for s in ('header#top', 'nav.so-nav', '.sticky-head h1'))
+    assert bar['y'] == 0 and bar['height'] > 20, bar                                    # top bar stays at the top
+    assert 0 <= menu['y'] - (bar['y'] + bar['height']) <= 16, (bar, menu)               # SO menu sits right under it
+    assert menu['y'] + menu['height'] <= title['y'] + 1 and title['y'] < 140, (menu, title)   # and the title row with the Remove button
+    assert page.locator('button:has-text("Remove selected link")').is_visible()
+    page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('nav.so-nav')
+    page.evaluate('window.scrollTo(0, 400)'); page.wait_for_timeout(200)
+    assert page.locator('nav.so-nav').bounding_box()['y'] < 80 and page.locator('#so-switch').is_visible()   # the SO menu stays on every SO screen

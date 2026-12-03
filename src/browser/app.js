@@ -37,6 +37,8 @@ function match(hash) {
 
 async function drawHeader(profile) {
   const top = clear(document.getElementById('top'));
+  const setH = () => document.documentElement.style.setProperty('--top-h', `${top.offsetHeight}px`);
+  if (!top.dataset.sized) { top.dataset.sized = '1'; window.addEventListener('resize', setH); }
   const here = location.hash.split('/')[1] ?? '';
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
   top.append(h('span.brand', 'Planning Tracker'));
@@ -49,6 +51,7 @@ async function drawHeader(profile) {
     top.append(h('span', profile.name || 'planner'),
       h('button', { onclick: async () => { await db.signOut(); location.hash = '#/login'; } }, 'Sign out'));
   }
+  setH();
 }
 
 export async function route() {
