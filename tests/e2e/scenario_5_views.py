@@ -42,8 +42,10 @@ def check_shipment_view_priority_and_flag_checked(page, base, fx):
     page.click('table#shipment tr.style-head >> nth=0'); assert page.locator('table#shipment tbody.folded').count() == 1
     page.click('table#shipment tr.style-head >> nth=0'); assert page.locator('table#shipment tbody.folded').count() == 0
     pr = page.locator('table#shipment input.priority').first
+    page.evaluate('window.__same_page = 1')
     pr.fill('1'); pr.dispatch_event('change')
-    page.wait_for_timeout(200)
+    page.wait_for_timeout(300)
+    assert page.evaluate('window.__same_page') == 1, 'the page reloaded after changing a priority'
     page.reload()
     page.wait_for_selector('table#shipment')
     assert page.locator('table#shipment input.priority').first.input_value() == '1'

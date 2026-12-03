@@ -73,8 +73,14 @@ def check_sewing_balance_remarks_and_week_marks(page, base, fx):
     row = page.locator(f'{t} tr[data-code="002"]')
     order = int(row.locator('td').nth(1).inner_text().replace(',', ''))
     assert int(row.locator('td.bal').inner_text().replace(',', '')) == round(order * 1.03), 'no input yet: balance = order qty + 3%'
+    page.evaluate('window.__same_page = 1')
     row.locator('input.sew').fill('1200'); row.locator('input.sew').dispatch_event('change')
     page.wait_for_selector(f'{t} tr[data-code="002"] .source:has-text("manual")')
+    # no page reload: the balance, the style total and the production table all update in place
+    assert page.evaluate('window.__same_page') == 1, 'the page reloaded after typing'
+    assert int(row.locator('td.bal').inner_text().replace(',', '')) == round(order * 1.03 - 1200)
+    assert int(page.locator(f'{t} tr.sew-total td[data-t="in"]').inner_text().replace(',', '')) == 1200
+    assert page.locator('table#shipment tbody[data-style="PADDY PRO-9102"] tr.style-sub td.sew-sub').inner_text().replace(',', '') == '1200'
     page.reload(); page.wait_for_selector('table.sewing')
     row = page.locator(f'{t} tr[data-code="002"]')
     assert int(row.locator('td.bal').inner_text().replace(',', '')) == round(order * 1.03 - 1200), row.inner_text()
