@@ -248,6 +248,18 @@ export function createSupabaseDb(url, key) {
     },
     async setStyleItemType(styleId, itemType) { ok(await sb.from('styles').update({ item_type: itemType }).eq('id', styleId)); },
     async setFabricExpectedDelivery(fabricId, isoDate) { ok(await sb.from('fabrics').update({ expected_delivery: isoDate || null }).eq('id', fabricId)); },
+    // ───────── Sewing input notes: remarks per style + colour (week ''), ok / not-ok mark per shipment week ─────────
+    async getSewingNotes() {
+      const rows = await selectAll(() => sb.from('sewing_notes').select('*').order('style_id').order('color_code').order('week'));
+      return rows.map((r) => ({ styleId: r.style_id, colorCode: r.color_code, week: r.week, remarks: r.remarks ?? '', mark: r.mark ?? null }));
+    },
+    async saveSewingNote(styleId, colorCode, week, values) {
+      const patch = {};
+      if ('remarks' in values) patch.remarks = values.remarks?.trim() ? values.remarks.trim() : null;
+      if ('mark' in values) patch.mark = values.mark ?? null;
+      const [row] = ok(await sb.from('sewing_notes').upsert({ style_id: styleId, color_code: colorCode, week: week ?? '', ...patch, updated_at: new Date().toISOString() }, { onConflict: 'style_id,color_code,week' }).select());
+      if (row && !row.remarks && !row.mark) ok(await sb.from('sewing_notes').delete().eq('style_id', styleId).eq('color_code', colorCode).eq('week', week ?? ''));
+    },
     // ───────── Shipments: typed week-sheet values ─────────
     async getShipmentNotes() {
       const lines = await selectAll(() => sb.from('shipment_line_notes').select('*').order('po_no').order('item_no').order('seq'));

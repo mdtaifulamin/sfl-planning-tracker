@@ -65,3 +65,37 @@ def check_shipment_production_and_sewing_input(page, base, fx):
     row.locator('button:has-text("Use")').click()
     page.wait_for_selector('table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"] .source:has-text("cutting report")')
     assert row.locator('input.sew').input_value() == '0'
+
+def check_sewing_balance_remarks_and_week_marks(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table.sewing')
+    t = 'table.sewing[data-style="PADDY PRO-9102"]'
+    row = page.locator(f'{t} tr[data-code="002"]')
+    order = int(row.locator('td').nth(1).inner_text().replace(',', ''))
+    assert int(row.locator('td.bal').inner_text().replace(',', '')) == round(order * 1.03), 'no input yet: balance = order qty + 3%'
+    row.locator('input.sew').fill('1200'); row.locator('input.sew').dispatch_event('change')
+    page.wait_for_selector(f'{t} tr[data-code="002"] .source:has-text("manual")')
+    page.reload(); page.wait_for_selector('table.sewing')
+    row = page.locator(f'{t} tr[data-code="002"]')
+    assert int(row.locator('td.bal').inner_text().replace(',', '')) == round(order * 1.03 - 1200), row.inner_text()
+    # remarks are saved and survive a reload
+    row.locator('input.remarks').fill('waiting for trims'); row.locator('input.remarks').dispatch_event('change')
+    page.wait_for_timeout(200)
+    # the planner's mark for the first shipment week: · → ✓ → ✗ → ·
+    mark = row.locator('button.mark').first
+    assert mark.inner_text() == '·'
+    mark.click(); assert mark.inner_text() == '✓'
+    mark.click(); assert mark.inner_text() == '✗'
+    mark.click(); assert mark.inner_text() == '·'
+    mark.click(); page.wait_for_timeout(200)
+    page.reload(); page.wait_for_selector('table.sewing')
+    row = page.locator(f'{t} tr[data-code="002"]')
+    assert row.locator('input.remarks').input_value() == 'waiting for trims'
+    assert row.locator('button.mark').first.inner_text() == '✓'
+    # week order qtys add up to the colour's order qty, and every style table has the same columns (so they line up)
+    wk = sum(int(x.replace(',', '')) for x in row.locator('td.wk-start').all_inner_texts() if x.strip() not in ('', '–'))
+    assert wk == order, (wk, order)
+    counts = {page.locator(f'table.sewing >> nth={i} >> thead tr >> nth=0 >> th').count() for i in range(page.locator('table.sewing').count())}
+    assert len(counts) == 1, counts
+    total = page.locator(f'{t} tr.sew-total td').nth(1).inner_text()
+    assert total.strip() != ''

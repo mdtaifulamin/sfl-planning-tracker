@@ -19,7 +19,7 @@ function emptyData() {
     buyers: [{ id: uid(), name: 'HUGO BOSS', last_country: 'Germany', address_map: {} }],
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
-    shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [],
+    shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [], sewing_notes: [],
     shipped_uploads: [], shipped_qty: [], shipped_column_maps: {}, shipped_style_aliases: {}, forecast_corrections: {}, forecast_columns: [], forecast_cells: [],
   };
 }
@@ -328,6 +328,21 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     async setStyleItemType(styleId, itemType) { need(); stamp(Object.assign(data.styles.find((x) => x.id === styleId), { item_type: itemType })); save(); },
     async setFabricExpectedDelivery(fabricId, isoDate) { need(); stamp(Object.assign(data.fabrics.find((f) => f.id === fabricId), { expected_delivery: isoDate || null })); save(); },
 
+    // ───────── Sewing input notes: remarks per style + colour (week ''), ok / not-ok mark per shipment week ─────────
+    async getSewingNotes() {
+      need();
+      return JSON.parse(JSON.stringify((data.sewing_notes ?? []).map((r) => ({ styleId: r.style_id, colorCode: r.color_code, week: r.week, remarks: r.remarks ?? '', mark: r.mark ?? null }))));
+    },
+    async saveSewingNote(styleId, colorCode, week, values) {
+      need();
+      const list = (data.sewing_notes ??= []);
+      let row = list.find((r) => r.style_id === styleId && r.color_code === colorCode && r.week === (week ?? ''));
+      if (!row) list.push(row = { style_id: styleId, color_code: colorCode, week: week ?? '', remarks: null, mark: null });
+      if ('remarks' in values) row.remarks = values.remarks?.trim() ? values.remarks.trim() : null;
+      if ('mark' in values) row.mark = values.mark ?? null;
+      if (!row.remarks && !row.mark) list.splice(list.indexOf(row), 1);
+      save();
+    },
     // ───────── Shipments: typed week-sheet values ─────────
     async getShipmentNotes() {
       need();
@@ -441,7 +456,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       data.pos = data.pos.filter((p) => !sIds.has(p.style_id));
       const fIds = new Set(data.fabrics.filter((f) => sIds.has(f.style_id)).map((f) => f.id));
       data.fabric_receipts = (data.fabric_receipts ?? []).filter((r) => !fIds.has(r.fabric_id));
-      for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress', 'line_edits']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
+      for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress', 'line_edits', 'sewing_notes']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
       data.style_aliases = (data.style_aliases ?? []).filter((a) => a.so_id !== so.id);
       data.styles = data.styles.filter((s) => !sIds.has(s.id));
       data.flags = data.flags.filter((f) => f.so_id !== so.id);

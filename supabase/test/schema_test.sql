@@ -190,7 +190,23 @@ do $$ begin
   if (select count(*) from shipment_plan_lines) <> 0 then raise exception 'admin could not delete plan lines'; end if;
 end $$;
 update sales_orders set ready_manual = true where so_no = '30003525';
+-- Sewing notes: one row per style + colour + week, only valid marks, and they go with the style
+insert into sewing_notes (style_id, color_code, week, remarks) select id, '001', '', 'wait for trims' from styles where sap_name = 'PADDY PROX6736';
+insert into sewing_notes (style_id, color_code, week, mark) select id, '001', '2026-12-28', 'ok' from styles where sap_name = 'PADDY PROX6736';
+do $$ begin
+  if (select count(*) from sewing_notes) <> 2 then raise exception 'sewing notes not stored'; end if;
+  begin
+    insert into sewing_notes (style_id, color_code, week, mark) select style_id, '001', '2027-01-04', 'maybe' from sewing_notes limit 1;
+    raise exception 'a bad mark was accepted';
+  exception when check_violation then null; end;
+  begin
+    insert into sewing_notes (style_id, color_code, week, mark) select style_id, '001', '2026-12-28', 'not' from sewing_notes limit 1;
+    raise exception 'a duplicate week row was accepted';
+  exception when unique_violation then null; end;
+end $$;
+
 delete from sales_orders where so_no = '30003525';
+do $$ begin if (select count(*) from sewing_notes) <> 0 then raise exception 'sewing notes stayed behind after the style was deleted'; end if; end $$;
 do $$ begin
   if (select count(*) from fabrics) <> 0 then raise exception 'cascade delete failed'; end if;
 end $$;

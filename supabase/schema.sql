@@ -563,3 +563,24 @@ create policy read_all on line_edits for select to authenticated using (true);
 create policy write_all on line_edits for insert to authenticated with check (true);
 create policy update_all on line_edits for update to authenticated using (true) with check (true);
 create policy delete_all on line_edits for delete to authenticated using (true);
+
+-- Sewing input notes (remarks per style + colour; ok / not ok mark per shipment week). Row only where the planner typed or marked something.
+create table if not exists sewing_notes (
+  style_id    uuid not null references styles(id) on delete cascade,
+  color_code  text not null,
+  week        text not null default '',
+  remarks     text,
+  mark        text check (mark in ('ok', 'not')),
+  updated_at  timestamptz not null default now(),
+  primary key (style_id, color_code, week)
+);
+
+alter table sewing_notes enable row level security;
+drop policy if exists read_all on sewing_notes;
+drop policy if exists write_all on sewing_notes;
+drop policy if exists update_all on sewing_notes;
+drop policy if exists delete_all on sewing_notes;
+create policy read_all on sewing_notes for select to authenticated using (true);
+create policy write_all on sewing_notes for insert to authenticated with check (true);
+create policy update_all on sewing_notes for update to authenticated using (true) with check (true);
+create policy delete_all on sewing_notes for delete to authenticated using (true);

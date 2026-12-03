@@ -27,6 +27,7 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null && echo "LINE EDITS UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
 # the Slim log update script too, twice
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null && echo "SLIM LOG UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null && echo "SEWING NOTES UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null
 # and on a database created from the original Phase 1 schema (what is live)
 "${PSQL[@]}" -c "create database old" >/dev/null
 sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null   # roles are cluster-wide, already created
@@ -40,6 +41,7 @@ sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-04-forecast.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-05-line-edits.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null
 # on the old database the log is full of old-format rows: the clean-up must keep only real changes/deletes and the new trigger must apply
 "${PSQL[@]}" -d old -c "insert into auth.users values ('00000000-0000-0000-0000-00000000000a','a@sfl') on conflict do nothing" >/dev/null
 "${PSQL[@]}" -d old -c "insert into buyers (name) values ('B1')" >/dev/null

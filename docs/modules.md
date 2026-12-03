@@ -77,6 +77,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/units.js` | Which fabric lines are counted in pieces (trims) |
 | `src/lib/columnFilter.js` | Rules of the Excel-style column filters (values, from/to, row visible) |
 | `src/browser/columnFilter.js` | The ▾ filter pop-up in table headings (week sheet, risk window) |
+| `src/lib/sewingWeeks.js` | Input balance, order qty per shipment week and the ✓ / ✗ mark cycle of the Sewing input table |
 | `src/lib/orderList.js` | Sort (default SO number), search and neighbours for the Orders list and the SO switcher |
 | `src/lib/fabricPart.js` | Garment part from the letters after the bracketed colour in a fabric description (CO collar, CU cuff, BO bottom, PL placket, NE neck) |
 | `src/lib/sheetLayout.js` | The Excel look of the week sheet as plain data: row kinds, number formats, widths, SO + Style merges, frozen panes, filter, print setup |

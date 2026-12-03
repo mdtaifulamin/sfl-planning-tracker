@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inputBalance, weeksOf, weekQty, nextMark } from '../src/lib/sewingWeeks.js';
+
+const rows = [
+  { styleName: 'A', colorCode: '001', qty: 100, ihod: '2026-12-29' },   // Tue → Monday 28 Dec
+  { styleName: 'A', colorCode: '001', qty: 50, ihod: '2026-12-31' },    // same week
+  { styleName: 'A', colorCode: '001', qty: 70, ihod: '2027-01-04' },
+  { styleName: 'A', colorCode: '002', qty: 30, ihod: '2027-01-04' },
+  { styleName: 'B', colorCode: '001', qty: 9, ihod: null },
+];
+test('input balance is order qty with the 3% allowance minus input', () => {
+  assert.equal(inputBalance(1000, 400, 3), 630);
+  assert.equal(inputBalance(1000, 0), 1030);
+  assert.equal(inputBalance(1000, 1100, 3), -70);
+  assert.ok(Math.abs(inputBalance(2771, 0, 3) - 2854.13) < 0.001);
+});
+test('weeksOf lists each shipment Monday once, sorted, ignoring lines without a date', () => {
+  assert.deepEqual(weeksOf(rows), ['2026-12-28', '2027-01-04']);
+});
+test('weekQty adds a colour\'s lines per week and only for that style and colour', () => {
+  assert.deepEqual(weekQty(rows, 'A', '001'), { '2026-12-28': 150, '2027-01-04': 70 });
+  assert.deepEqual(weekQty(rows, 'A', '002'), { '2027-01-04': 30 });
+  assert.deepEqual(weekQty(rows, 'B', '001'), {});
+});
+test('nextMark cycles none → ok → not → none', () => {
+  assert.equal(nextMark(null), 'ok'); assert.equal(nextMark('ok'), 'not'); assert.equal(nextMark('not'), null); assert.equal(nextMark(undefined), 'ok');
+});

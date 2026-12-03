@@ -229,8 +229,24 @@ table.sheet tbody:nth-of-type(even) tr:not(.style-total) td { background: #fbfcf
 #shipment tfoot td { background: #1f4e79; color: #fff; font-weight: 700; padding: 6px 7px; position: sticky; bottom: 0; }
 #shipment tbody.folded tr.line { display: none; }
 #shipment tbody tr.line:nth-child(even) td { background: #fafbfd; }
-table.sewing { table-layout: fixed; width: 100%; min-width: 620px; border-collapse: collapse; }
+table.sewing { table-layout: fixed; border-collapse: collapse; font-size: 12.5px; }
 table.sewing th { text-align: left; padding: 5px 7px; background: #eef1f5; }
 table.sewing td { padding: 4px 7px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; }
 table.sewing td.num, table.sewing th:nth-child(2), table.sewing th:nth-child(3), table.sewing th:nth-child(4), table.sewing th:nth-child(6) { text-align: right; }
 table.sewing input.sew { width: 90px; box-sizing: border-box; text-align: right; }
+
+/* Sewing input table: balance, remarks and week columns with the planner's ✓ / ✗ marks */
+.sew-wrap { max-height: none; }
+table.sewing thead th { position: sticky; top: 0; z-index: 3; background: #eef1f5; vertical-align: middle; white-space: normal; }
+table.sewing th.wk-name { background: #e6dff0; color: #3f2c58; text-align: center; border-left: 2px solid #5b3f7a; }
+table.sewing td.wk-start, table.sewing th.wk-start { border-left: 2px solid #5b3f7a; }
+table.sewing td:first-child, table.sewing th:first-child { position: sticky; left: 0; z-index: 2; background: #fff; }
+table.sewing thead th:first-child { z-index: 4; background: #eef1f5; }
+table.sewing td.bal { font-weight: 700; } table.sewing td.bal.done { color: var(--ok); font-weight: 400; }
+table.sewing input.remarks { width: 100%; box-sizing: border-box; }
+table.sewing tr.sew-total td { background: #e8eef6; font-weight: 700; color: #1f4e79; }
+table.sewing td.mark-cell { text-align: center; padding: 2px; } table.sewing .dash { color: #aab2bd; text-align: center; }
+button.mark { width: 40px; height: 30px; border: 1px solid #b9c2d0; border-radius: 6px; background: #fff; font-size: 16px; line-height: 1; cursor: pointer; color: #8a93a3; }
+button.mark.ok { background: #e3f3e6; border-color: #67b077; color: #1e6b32; font-weight: 700; }
+button.mark.not { background: #fdecea; border-color: #e5a29b; color: #9a2a1f; font-weight: 700; }
+button.mark:disabled { opacity: .5; cursor: not-allowed; }

@@ -11,6 +11,7 @@ import { styleFilter } from './styleFilter.js';
 import { buildShipmentRows } from '../../lib/views.js';
 import { latestByColor } from '../../lib/progress.js';
 import { columnFilters } from '../columnFilter.js';
+import { inputBalance, weeksOf, weekQty, nextMark } from '../../lib/sewingWeeks.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');   // local date, YYYY-MM-DD
 
@@ -20,6 +21,9 @@ export async function render(el, { soNo }) {
   const order = await db.getOrder(soNo);
   if (!order) { el.append(h('div.error', `SO ${soNo} not found`)); return; }
   const rows = buildShipmentRows(order);
+  // remarks and the weekly ok / not-ok marks live in their own small table (SQL update 2026-12-07); without it the page still works but cannot save them
+  let notes = null;
+  try { notes = await db.getSewingNotes(); } catch { notes = null; }
   // Grouped by style: a header per style (tap to fold), its lines (PO / item / colour), then a subtotal; a grand total at the bottom.
   const cols = ['PO', 'Item', 'Form', 'Country', 'IHOD', 'Color', 'Price', 'Qty', 'Priority',
     'Cutting', 'Cut bal', 'Print in', 'Print out', 'Emb in', 'Emb out', 'Sewing input', 'Sew bal', 'Status'];
@@ -77,33 +81,72 @@ export async function render(el, { soNo }) {
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
     filterBar,
     h('div.table-wrap', table),
-    sewingPanel(order),
+    sewingPanel(order, rows, notes),
     allowancesPanel(order),
     flagsPanel(order));
 }
 
-function sewingPanel(order) {
+const SEW_COLS = [['Color', 170], ['Order qty', 80], ['Cutting', 80], ['Cutting report input', 110], ['', 56], ['Sewing input', 100], ['Source', 100], ['Input balance', 100], ['Remarks', 200]];
+const weekLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`; };
+
+function sewingPanel(order, rows, notes) {
+  const weeks = weeksOf(rows);                                   // the same week columns on every style so the tables line up
+  const noteOf = new Map((notes ?? []).map((n) => [`${n.styleId}|${n.colorCode}|${n.week}`, n]));
   const box = h('div.card', h('h3', 'Sewing input (running total per color)'),
-    h('p.muted.small', 'Type the total sewing input to date, or use the figure from the latest cutting report. Nothing is copied automatically.'));
+    h('p.muted.small', 'Type the total sewing input to date, or use the figure from the latest cutting report. Nothing is copied automatically. Input balance = order qty + sewing allowance − sewing input. In each shipment week tap the box to mark whether the real sewing input for that week is OK (✓), not OK (✗) or not checked.'),
+    notes === null ? h('p.error', 'Remarks and week marks cannot be saved yet: run the sewing notes SQL update (2026-12-07-sewing-notes.sql) in Supabase.') : '');
   for (const s of order.styles) {
     const latest = latestByColor(s.daily_progress ?? []);
     const codes = [...new Set(s.sap_lines.map((l) => l.color_code))].sort();
     const save = async (code, value, source) => { await db.setSewInput(s.id, code, today(), value, source); location.reload(); };
-    const table = h('table.sewing', { 'data-style': s.sap_name },
-      h('colgroup', ['26%', '12%', '12%', '16%', '10%', '14%', '10%'].map((w) => h('col', { style: { width: w } }))),
-      h('thead', h('tr', ['Color', 'Order qty', 'Cutting', 'Cutting report input', '', 'Sewing input', 'Source'].map((t) => h('th', t)))),
-      h('tbody', codes.map((code) => {
-        const p = latest.get(`${s.id}|${code}`) ?? {};
-        const report = p.sew_input_report;
-        const input = h('input.cell.sew', { type: 'number', min: 0, step: 1, value: p.sew_input ?? '',
-          onchange: () => { if (input.value !== '' && Number(input.value) >= 0) save(code, Math.round(Number(input.value)), 'manual'); } });
-        const label = s.sap_lines.find((l) => l.color_code === code)?.color_label ?? code;
-        return h('tr', { 'data-code': code }, h('td', label),
-          h('td.num', fmt.qty(s.sap_lines.filter((l) => l.color_code === code).reduce((t, l) => t + Number(l.qty), 0))),
-          h('td.num', fmt.qty(p.cut_total)), h('td.num', report === undefined ? '—' : fmt.qty(report)),
-          h('td', report === undefined ? '' : h('button', { onclick: () => save(code, Number(report), `cutting report ${p.day}`) }, 'Use ▸')),
-          h('td.num', input), h('td.small.source', p.sew_source ?? ''));
-      })));
+    const saveNote = async (code, week, values) => {
+      try { await db.saveSewingNote(s.id, code, week, values); } catch (ex) { alert(`Could not save: ${ex.message ?? ex}`); return false; }
+      const key = `${s.id}|${code}|${week}`;
+      const cur = noteOf.get(key) ?? { styleId: s.id, colorCode: code, week, remarks: '', mark: null };
+      noteOf.set(key, Object.assign(cur, values));
+      return true;
+    };
+    const qtyOf = (code) => s.sap_lines.filter((l) => l.color_code === code).reduce((t, l) => t + Number(l.qty), 0);
+    const wq = new Map(codes.map((c) => [c, weekQty(rows, s.sap_name, c)]));
+    const colLabel = (code) => s.sap_lines.find((l) => l.color_code === code)?.color_label ?? code;
+    const markCell = (code, w) => {
+      const b = h('button.mark', { type: 'button', disabled: notes === null, title: 'Tap: ✓ OK → ✗ not OK → not checked' });
+      const paint = () => { const m = noteOf.get(`${s.id}|${code}|${w}`)?.mark ?? null; b.textContent = m === 'ok' ? '✓' : m === 'not' ? '✗' : '·'; b.className = `mark${m ? ` ${m}` : ''}`; };
+      b.onclick = async () => { const next = nextMark(noteOf.get(`${s.id}|${code}|${w}`)?.mark ?? null); if (await saveNote(code, w, { mark: next })) paint(); };
+      paint();
+      return h('td.mark-cell', b);
+    };
+    let totOrder = 0, totCut = 0, totIn = 0, totBal = 0;
+    const weekTot = Object.fromEntries(weeks.map((w) => [w, 0]));
+    const body = codes.map((code) => {
+      const p = latest.get(`${s.id}|${code}`) ?? {};
+      const report = p.sew_input_report;
+      const input = h('input.cell.sew', { type: 'number', min: 0, step: 1, value: p.sew_input ?? '',
+        onchange: () => { if (input.value !== '' && Number(input.value) >= 0) save(code, Math.round(Number(input.value)), 'manual'); } });
+      const qty = qtyOf(code), bal = inputBalance(qty, p.sew_input ?? 0, s.sew_pct ?? 3);
+      totOrder += qty; totCut += Number(p.cut_total) || 0; totIn += Number(p.sew_input) || 0; totBal += bal;
+      const remarks = h('input.cell.remarks', { type: 'text', maxLength: 200, placeholder: 'Remarks', disabled: notes === null, value: noteOf.get(`${s.id}|${code}|`)?.remarks ?? '',
+        onchange: () => saveNote(code, '', { remarks: remarks.value }) });
+      return h('tr', { 'data-code': code }, h('td.color', colLabel(code)), h('td.num', fmt.qty(qty)),
+        h('td.num', fmt.qty(p.cut_total)), h('td.num', report === undefined ? '—' : fmt.qty(report)),
+        h('td', report === undefined ? '' : h('button', { onclick: () => save(code, Number(report), `cutting report ${p.day}`) }, 'Use ▸')),
+        h('td.num', input), h('td.small.source', p.sew_source ?? ''),
+        h(`td.num.bal${bal > 0.5 ? '' : '.done'}`, fmt.qty(Math.round(bal))), h('td', remarks),
+        ...weeks.flatMap((w) => {
+          const q = wq.get(code)[w];
+          if (q) weekTot[w] += q;
+          return q ? [h('td.num.wk-start', fmt.qty(q)), markCell(code, w)] : [h('td.num.wk-start.dash', '–'), h('td.mark-cell.dash', '–')];
+        }));
+    });
+    const total = h('tr.sew-total', h('td', 'Total'), h('td.num', fmt.qty(totOrder)), h('td.num', fmt.qty(totCut)), h('td'), h('td'), h('td.num', fmt.qty(totIn)), h('td'),
+      h('td.num', fmt.qty(Math.round(totBal))), h('td'), ...weeks.flatMap((w) => [h('td.num.wk-start', weekTot[w] ? fmt.qty(weekTot[w]) : '–'), h('td')]));
+    const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [74, 54])];
+    const table = h('table.sewing', { 'data-style': s.sap_name, style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
+      h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
+      h('thead',
+        h('tr', SEW_COLS.map(([t]) => h('th', { rowSpan: 2 }, t)), weeks.map((w) => h('th.wk-name', { colSpan: 2 }, `Wk ${weekLabel(w)}`))),
+        h('tr', weeks.flatMap(() => [h('th.num.wk-start', 'Order'), h('th', 'OK?')]))),
+      h('tbody', body), h('tfoot', total));
     const fillAll = h('button', { onclick: async () => {
       for (const code of codes) {
         const p = latest.get(`${s.id}|${code}`);
@@ -111,7 +154,7 @@ function sewingPanel(order) {
       }
       location.reload();
     } }, 'Fill all from cutting report');
-    box.append(h('div', { 'data-style': s.sap_name }, h('div.row', h('h3', s.sap_name), fillAll), table));
+    box.append(h('div', { 'data-style': s.sap_name }, h('div.row', h('h3', s.sap_name), fillAll), h('div.table-wrap.sew-wrap', table)));
   }
   return box;
 }
