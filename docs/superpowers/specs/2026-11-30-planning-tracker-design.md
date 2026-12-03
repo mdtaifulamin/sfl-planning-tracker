@@ -109,7 +109,7 @@ Rules:
 - **Style aliases:** a report style name not yet known for that SO (e.g. embroidery `Paule X ` for SAP `PAULE X(4210`) is shown to the planner once to pick the matching style; the choice is remembered per SO. Exact SAP names match automatically.
 - Subtotal / total / blank rows are skipped.
 
-**Fabric received** (`Fabric_Received_at_<date>.xlsx`, Sheet1): columns `Sales order`, `Sales order item`, `STYLE`, `Material`, `Material Description`, `Batch`, `Unit of Entry`, `Qty in unit of entry`, `Movement Type`, `Posting Date`. Match to booking on SO + material (ignore leading zeros: `1500080844` = `000000001500080844`). Movement `101` = receipt; any reversal movement (e.g. `102`) counts negative. Uploading a file **replaces** stored receipts for the posting dates it contains.
+**Fabric received** (`Fabric_Received_at_<date>.xlsx`, Sheet1): columns `Sales order`, `Sales order item`, `STYLE`, `Material`, `Material Description`, `Batch`, `Unit of Entry`, `Qty in unit of entry`, `Movement Type`, `Posting Date`. Match to booking on SO + material (ignore leading zeros: `1500080844` = `000000001500080844`). Every movement type is added with the sign the file gives it (returns and transfers are already negative in SAP, so they subtract by themselves). Uploading a file **replaces** stored receipts for the posting dates it contains.
 
 **Cutting summary** (`.xls`, first sheet): header rows 4–5; data from row 6. SO, buyer and style are filled only on the first row of a block (carry down). SO is shown as the last digits (`3525`, `02258`) — match against the end of the app's SO number. Columns used: `Color`, `Order Qty`, `Total Cutting`, `Total Input` (sewing input, helper only). Its print/embroidery columns are not used (often empty).
 

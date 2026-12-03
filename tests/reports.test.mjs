@@ -32,11 +32,12 @@ test('fabric received', () => {
   assert.ok(recs.every((r) => r.material && r.postingDate));          // subtotal rows skipped
 });
 
-test('fabric received: reversal movements count negative', () => {
-  const grid = [['Sales order', 'Sales order item', 'STYLE', 'Material', 'Material Description', 'Batch', 'Unit of Entry', 'Qty in unit of entry', 'Movement Type', 'Posting Date'],
-    ['30003525', '1', 'X', '000000001500080821', 'd', 'b', 'KG', 12.5, '102', '29.11.2026']];
-  const [r] = parseFabricReceived(grid);
-  assert.equal(r.qty, -12.5); assert.equal(r.material, '1500080821'); assert.equal(r.postingDate, '2026-11-29');
+test('fabric received: every movement keeps the sign SAP gives it (nothing is forced negative)', () => {
+  const head = ['Sales order', 'Sales order item', 'STYLE', 'Material', 'Material Description', 'Batch', 'Unit of Entry', 'Qty in unit of entry', 'Movement Type', 'Posting Date'];
+  const row = (q, mv) => ['30003525', '1', 'X', '000000001500080821', 'd', 'b', 'KG', q, mv, '29.11.2026'];
+  const recs = parseFabricReceived([head, row(12.5, '101'), row(-12.5, '102'), row(30, '301'), row(-5, '301'), row(-2, '302'), row(7, '999')]);
+  assert.deepEqual(recs.map((r) => r.qty), [12.5, -12.5, 30, -5, -2, 7]);
+  assert.equal(recs[0].material, '1500080821'); assert.equal(recs[0].postingDate, '2026-11-29');
 });
 
 test('cutting summary', () => {

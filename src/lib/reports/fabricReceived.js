@@ -1,5 +1,6 @@
 // fabricReceived.js — reads the daily "Fabric Received" SAP report: one receipt per material line.
-// Subtotal/total rows are skipped; movement 101 = receipt, any other movement counts negative.
+// Subtotal/total rows are skipped. Every movement (101, 102, 301, 302, …) is added with the sign SAP gives it: returns and transfers are already
+// negative in the file, so they subtract by themselves. The app never changes a sign.
 // Depends on: grid, normalize. Used by: daily uploads.
 import { findRow, col, text, num } from './grid.js';
 import { normalizeSo, toIsoDate } from '../normalize.js';
@@ -19,7 +20,7 @@ export function parseFabricReceived(grid) {
     const q = num(r[ix.qty]);
     out.push({ so: normalizeSo(text(r[ix.so])), styleName: text(r[ix.style]), material: normalizeSo(text(r[ix.mat])),
       description: text(r[ix.desc]), batch: text(r[ix.batch]), unit: text(r[ix.unit]), movement,
-      qty: movement === '101' ? q : -Math.abs(q), postingDate: toIsoDate(r[ix.date]) });
+      qty: q, postingDate: toIsoDate(r[ix.date]) });
   }
   return out;
 }
