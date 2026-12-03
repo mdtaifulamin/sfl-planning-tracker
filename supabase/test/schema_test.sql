@@ -236,6 +236,28 @@ do $$ begin
   begin insert into sewing_line_notes (style_id, color_code, po_no, item_no) select style_id, '001', '4901', '00010' from sewing_line_notes; raise exception 'a duplicate line row was accepted';
   exception when unique_violation then null; end;
 end $$;
+-- Read-only users can look but not write; admins and normal planners can; nobody can make themselves read-write again from the app
+reset role; update profiles set read_only = true where user_id = '00000000-0000-0000-0000-00000000000b';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  if (select count(*) from sales_orders) < 1 then raise exception 'a read-only user cannot read'; end if;
+  begin insert into buyers (name) values ('READONLY TEST'); raise exception 'a read-only user could insert';
+  exception when insufficient_privilege then null; end;
+  begin update buyers set last_country = 'X' where name = 'HUGO BOSS'; raise exception 'a read-only user could update';
+  exception when insufficient_privilege then null; end;
+  begin delete from buyers where name = 'HUGO BOSS'; raise exception 'a read-only user could delete';
+  exception when insufficient_privilege then null; end;
+  begin update profiles set read_only = false where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a read-only user lifted their own limit';
+  exception when insufficient_privilege then null; end;
+  if (select read_only from profiles where user_id = '00000000-0000-0000-0000-00000000000b') is not true then raise exception 'the limit was lifted'; end if;
+end $$;
+reset role; update profiles set read_only = true where user_id = '00000000-0000-0000-0000-00000000000a';   -- an admin is never held back, even with the flag set
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ begin insert into buyers (name) values ('ADMIN CAN WRITE'); delete from buyers where name = 'ADMIN CAN WRITE'; end $$;
+reset role; update profiles set read_only = false where user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin insert into buyers (name) values ('PLANNER CAN WRITE'); delete from buyers where name = 'PLANNER CAN WRITE'; end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);   -- back to the admin for the checks below
 do $$ begin
   begin perform restore_fabric(current_setting('app.rid')::uuid); raise exception 'restored after 15 days';
   exception when others then if sqlerrm = 'restored after 15 days' then raise; end if; end;

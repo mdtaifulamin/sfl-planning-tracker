@@ -47,6 +47,7 @@ async function drawHeader(profile) {
   }
   top.append(h('span.spacer'));
   if (db.mode === 'demo') top.append(h('span.badge', { title: 'Data stays in this browser only. Fill src/config.js to share.' }, 'DEMO MODE'));
+  if (profile && profile.read_only && !profile.is_admin) top.append(h('span.badge.ro', { title: 'You can look at everything but cannot save changes. Ask an admin for read/write access.' }, 'READ ONLY'));
   if (profile) {
     top.append(h('span', profile.name || 'planner'),
       h('button', { onclick: async () => { await db.signOut(); location.hash = '#/login'; } }, 'Sign out'));

@@ -299,3 +299,7 @@ table.sheet td.exp-range .dash { color: #8a93a3; }
 .note-pop { position: fixed; z-index: 1000; width: 300px; background: #fff; border: 1px solid #b9c2d0; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); padding: 10px; font-size: 13px; }
 .note-pop textarea { width: 100%; box-sizing: border-box; margin: 6px 0; font: inherit; }
 .note-pop .row { display: flex; gap: 6px; }
+
+.badge.ro { background: #fde8e8; color: #a02020; border: 1px solid #e9a3a3; font-weight: 700; }
+#users select.role { min-width: 15rem; } #users input.pw { font-family: ui-monospace, monospace; }
+#users .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }

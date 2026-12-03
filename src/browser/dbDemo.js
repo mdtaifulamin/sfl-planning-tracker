@@ -2,6 +2,7 @@
 // (and in localStorage when available). Used when src/config.js has no Supabase URL, and by tests.
 // Anyone can sign in; data stays on this one computer. Depends on: lib/checks (flagKey).
 
+import { flagsOf, checkNewUser, checkPassword } from '../lib/userRoles.js';
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
 import { isCommonItem } from '../lib/commonItems.js';
 import { flagKey } from '../lib/checks.js';
@@ -48,7 +49,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
   const api = {
     mode: 'demo',
     async signIn(email) {
-      user = data.profiles.find((p) => p.name === email);
+      user = data.profiles.find((p) => p.email === email || p.name === email);
       if (!user) { user = { user_id: uid(), name: email, is_admin: admin }; data.profiles.push(user); }
       save(); rememberUser();
       return { user };
@@ -182,7 +183,29 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     },
     async setFlagChecked(flagId, checked, note) { need(); stamp(Object.assign(data.flags.find((f) => f.id === flagId), { checked, note })); save(); },
 
-    async getSettings() { need(); return JSON.parse(JSON.stringify({ buyers: data.buyers, profiles: data.profiles })); },
+    async adminUser(action, payload) {
+      need();
+      if (!user.is_admin) throw new Error('Only an admin can manage users.');
+      if (action === 'create') {
+        const bad = checkNewUser(payload); if (bad) throw new Error(bad);
+        const email = payload.email.trim().toLowerCase();
+        if (data.profiles.some((p) => p.email === email || p.name === email)) throw new Error('A user with this email already exists.');
+        const p = { user_id: uid(), name: payload.name?.trim() || email, email, ...flagsOf(payload.role), password: payload.password };
+        data.profiles.push(p); save(); return { ok: true, userId: p.user_id };
+      }
+      const target = data.profiles.find((p) => p.user_id === payload.userId);
+      if (!target) throw new Error('User not found.');
+      if (action === 'setPassword') { const bad = checkPassword(payload.password); if (bad) throw new Error(bad); target.password = payload.password; }
+      else if (action === 'setRole') {
+        if (target.user_id === user.user_id && payload.role !== 'admin') throw new Error('You cannot take your own admin rights away. Ask another admin.');
+        Object.assign(target, flagsOf(payload.role));
+      } else if (action === 'remove') {
+        if (target.user_id === user.user_id) throw new Error('You cannot remove yourself.');
+        data.profiles = data.profiles.filter((p) => p !== target);
+      } else throw new Error('Unknown action.');
+      save(); return { ok: true };
+    },
+    async getSettings() { need(); return JSON.parse(JSON.stringify({ buyers: data.buyers, profiles: data.profiles.map(({ password, ...p }) => p) })); },
     async saveBuyer(b) { need(); stamp(Object.assign(data.buyers.find((x) => x.id === b.id), { last_country: b.last_country, address_map: b.address_map })); save(); },
     async saveStyleAllowances(styleId, cut, sew) { need(); stamp(Object.assign(data.styles.find((s) => s.id === styleId), { cut_pct: cut, sew_pct: sew })); save(); },
 

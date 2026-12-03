@@ -95,10 +95,22 @@ their monthly credits.)
 - **Sewing input notes (remarks + week marks):** same way with `supabase/updates/2026-12-07-sewing-notes.sql`. Without it the Shipment screen still works, but remarks and the ✓ / ✗ week marks cannot be saved.
 - **Sewing input per line (Production screen):** same way with `supabase/updates/2026-12-09-sewing-lines.sql`. Without it the sewing input, the two remarks and the ✓ / ✗ on each Production line cannot be saved.
 - **Fabric delivery date range (Shipments sheet):** same way with `supabase/updates/2026-12-10-fabric-date-range.sql`. Without it the from – to boxes in the Fab. Del. Date column cannot be saved.
+- **User roles (Settings → Users):** `supabase/updates/2026-12-12-user-roles.sql`, then deploy the `admin-users` function (section above).
 - **Notes on Excess / Leftover cells (Fabric screen):** same way with `supabase/updates/2026-12-11-fabric-cell-notes.sql`. Without it a note cannot be saved (the pop-up says so).
 - **Slim change log (frees most of the database):** same way with `supabase/updates/2026-12-06-slim-log.sql`. Imports are no longer logged, a change keeps only the changed fields, old rows are trimmed to 90 days (Settings does the trimming), and the existing log is cleaned once.
   Run it **after** the forecast script. Safe to run more than once. Then upload the new site zip. Until it is run, the Edit data screen
   cannot save (orders still open normally).
+
+## Adding users from the app (roles and passwords)
+
+Settings → **Users** lets an admin add a user, choose **Admin / Read & write / Read only**, set or reset a password and remove a user.
+Two one-time steps make it work on the real database (the demo mode needs neither):
+
+1. **Roles:** SQL Editor → run `supabase/updates/2026-12-12-user-roles.sql` (safe to run twice). From then on a *Read only* user can look at everything but every save is refused by the database itself, and sees a red READ ONLY tag at the top.
+2. **The user function** (it holds the secret key, so the browser never sees it): Supabase → **Edge Functions** → **Deploy a new function** → name it exactly `admin-users` → paste the code of `supabase/functions/admin-users/index.ts` → **Deploy**. Nothing else to configure.
+   (Or ask Claude to deploy it with the Supabase connector.)
+
+Notes: a new user can sign in at once with the email and password you typed (no email is sent: pass the password on yourself and ask them to keep it private). You cannot remove yourself or lift your own admin rights (so the app is never left without an admin). Removing a user keeps their past changes in the history.
 
 ## Everyday notes
 

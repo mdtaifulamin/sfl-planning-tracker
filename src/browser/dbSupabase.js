@@ -10,7 +10,7 @@ import { diffPlans } from '../lib/shipmentDiff.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
-const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+const ok = ({ data, error }) => { if (error) throw new Error(/row-level security/i.test(error.message) ? 'Read-only access: ask an admin to give you read/write access.' : error.message); return data; };
 const chunks = (rows, n = 500) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
 
 export function createSupabaseDb(url, key) {
@@ -127,6 +127,19 @@ export function createSupabaseDb(url, key) {
     },
     async setFlagsChecked(flagIds, checked, note) { ok(await sb.from('flags').update({ checked, note }).in('id', flagIds)); },
     async setFlagChecked(flagId, checked, note) { ok(await sb.from('flags').update({ checked, note }).eq('id', flagId)); },
+
+    /** admin only, through the admin-users function: 'create' {email,name,password,role} · 'setRole' {userId,role} · 'setPassword' {userId,password} · 'remove' {userId} */
+    async adminUser(action, payload) {
+      const res = await sb.functions.invoke('admin-users', { body: { action, ...payload } });
+      if (res.error) {
+        let msg = res.error.message;
+        try { const j = await res.error.context.json(); if (j?.error) msg = j.error; } catch { /* keep the generic message */ }
+        if (/failed to send|not found|404/i.test(msg)) msg = 'The user function is not set up yet. See docs/setup.md, "Adding users from the app".';
+        throw new Error(msg);
+      }
+      if (res.data?.error) throw new Error(res.data.error);
+      return res.data;
+    },
 
     async getSettings() {
       return { buyers: ok(await sb.from('buyers').select('*').order('name')), profiles: ok(await sb.from('profiles').select('*').order('name')) };

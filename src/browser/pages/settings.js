@@ -1,11 +1,12 @@
 // settings.js — buyers (which country is filled last when IHODs tie; extra address → country pairs)
-// and the list of users. Users are invited in the Supabase dashboard (docs/setup.md).
+// and the users: an admin adds users, sets each one's role (admin / read & write / read only), sets or resets passwords and removes users.
 // Depends on: db, ui, lib/countries. Used by: app.js route #/settings.
 import { db } from '../db.js';
 import { h } from '../ui.js';
 import { DEFAULT_ADDRESS_MAP } from '../../lib/countries.js';
+import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../../lib/userRoles.js';
 
-export async function render(el) {
+export async function render(el, _params, me) {
   const { buyers, profiles } = await db.getSettings();
   const countries = [...new Set([...Object.values(DEFAULT_ADDRESS_MAP), ...buyers.flatMap((b) => Object.values(b.address_map ?? {}))])].sort();
   el.append(h('h1', 'Settings'));
@@ -37,8 +38,67 @@ export async function render(el) {
         msg.replaceChildren(h('div.notice.ok', 'Saved'));
       } }, 'Save'), msg)));
   }
-  el.append(box, h('div.card', h('h2', 'Users'),
-    h('table', h('thead', h('tr', h('th', 'Name / email'), h('th', 'Admin'))),
-      h('tbody', profiles.map((p) => h('tr', h('td', p.name), h('td', p.is_admin ? 'yes' : ''))))),
-    h('p.muted.small', 'To add a planner: Supabase → Authentication → Users → Add user (see docs/setup.md).')));
+  el.append(box, usersCard(profiles, me));
+}
+
+function usersCard(profiles, me) {
+  const isAdmin = !!me?.is_admin;
+  const card = h('div.card', { id: 'users' }, h('h2', 'Users'));
+  const msg = h('div', { id: 'users-msg' });
+  const say = (text, ok = true) => msg.replaceChildren(h(`div.notice${ok ? '.ok' : '.error'}`, text));
+  const reload = async () => { const fresh = await db.getSettings(); profiles = fresh.profiles; draw(); };
+  const act = async (action, payload, done) => { try { await db.adminUser(action, payload); say(done); await reload(); } catch (ex) { say(ex.message, false); } };
+  const roleName = (r) => ROLES.find(([k]) => k === r)[1];
+  const table = h('div');
+
+  function draw() {
+    table.replaceChildren(h('table', h('thead', h('tr', h('th', 'Name / email'), h('th', 'Role'), isAdmin ? h('th', 'Password') : null, isAdmin ? h('th', '') : null)),
+      h('tbody', profiles.map((p) => {
+        const self = p.user_id === me?.user_id;
+        const role = h('select.role', { 'data-user': p.user_id, disabled: !isAdmin || self, title: self ? 'You cannot change your own role' : '',
+          onchange: () => act('setRole', { userId: p.user_id, role: role.value }, `${p.name} is now: ${roleName(role.value)}.`) },
+          ROLES.map(([k, label]) => h('option', { value: k, selected: roleOf(p) === k }, label)));
+        const pwBox = h('span');
+        const openPw = () => {
+          const pw = h('input.pw', { type: 'text', placeholder: 'new password (8+ letters)', size: 18, autocomplete: 'off' });
+          pwBox.replaceChildren(pw, ' ', h('button.suggest', { type: 'button', onclick: () => { pw.value = suggestPassword(); } }, 'Suggest'), ' ',
+            h('button.primary.pw-save', { type: 'button', onclick: () => {
+              const bad = checkPassword(pw.value); if (bad) { say(bad, false); return; }
+              act('setPassword', { userId: p.user_id, password: pw.value }, `New password for ${p.name}: ${pw.value} — tell them, they can use it right away.`);
+              pwBox.replaceChildren(setBtn);
+            } }, 'Save'), ' ', h('button', { type: 'button', onclick: () => pwBox.replaceChildren(setBtn) }, 'Cancel'));
+          pw.focus();
+        };
+        const setBtn = h('button.set-pw', { type: 'button', onclick: openPw }, 'Set password');
+        pwBox.append(setBtn);
+        const rm = h('button.remove-user', { type: 'button', disabled: self, title: self ? 'You cannot remove yourself' : '', onclick: () => {
+          if (!confirm(`Remove ${p.name}? They will no longer be able to sign in. Their past changes stay in the history.`)) return;
+          act('remove', { userId: p.user_id }, `${p.name} was removed.`);
+        } }, 'Remove');
+        return h('tr', { 'data-user': p.user_id }, h('td', p.name, self ? h('span.muted.small', ' (you)') : null),
+          h('td', isAdmin ? role : roleName(roleOf(p))), isAdmin ? h('td', pwBox) : null, isAdmin ? h('td', rm) : null);
+      }))));
+  }
+  draw();
+  card.append(table, msg);
+
+  if (!isAdmin) { card.append(h('p.muted.small', 'Only an admin can add users, change roles or set passwords.')); return card; }
+
+  const email = h('input', { id: 'nu-email', type: 'email', placeholder: 'name@squaregroup.com', size: 26, autocomplete: 'off' });
+  const name = h('input', { id: 'nu-name', type: 'text', placeholder: 'Display name', size: 18 });
+  const role = h('select', { id: 'nu-role' }, ROLES.map(([k, label]) => h('option', { value: k, selected: k === 'editor' }, label)));
+  const pw = h('input', { id: 'nu-pw', type: 'text', placeholder: 'first password (8+ letters)', size: 20, autocomplete: 'off' });
+  const add = h('button.primary', { id: 'nu-add', type: 'button', onclick: async () => {
+    const u = { email: email.value.trim(), name: name.value.trim(), role: role.value, password: pw.value };
+    const bad = checkNewUser(u); if (bad) { say(bad, false); return; }
+    add.disabled = true;
+    try {
+      await db.adminUser('create', u);
+      say(`${u.name || u.email} was added (${roleName(u.role)}). Sign-in: ${u.email} / ${u.password} — tell them, and ask them to keep it private.`);
+      email.value = name.value = pw.value = ''; await reload();
+    } catch (ex) { say(ex.message, false); } finally { add.disabled = false; }
+  } }, 'Add user');
+  card.append(h('h3', 'Add a user'), h('div.row', email, name, role), h('div.row', pw, h('button', { type: 'button', id: 'nu-suggest', onclick: () => { pw.value = suggestPassword(); } }, 'Suggest a password'), add),
+    h('p.muted.small', 'Read only: can look at everything but cannot change anything. Read & write: the normal planner. Admin: also manages users, archives and deletes SOs.'));
+  return card;
 }

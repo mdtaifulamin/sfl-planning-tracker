@@ -1,5 +1,5 @@
 # Task 12: fabric view, shipment view, flags panel, settings.
-from common import save_so, upload_pdfs
+from common import save_so, upload_pdfs, sign_in
 
 def _with_po91(page, base, fx):
     save_so(page, base, fx)
@@ -75,6 +75,35 @@ def check_settings_buyer_and_allowance(page, base, fx):
     cut.fill('5'); cut.dispatch_event('change')
     page.wait_for_timeout(200); page.reload(); page.wait_for_selector('table#allowances')
     assert page.locator('table#allowances input.cut').first.input_value() == '5'
+
+def check_settings_admin_adds_user_sets_role_and_password(page, base, fx):
+    ANN = '#users tbody tr:has(td:first-child:text-is("Ann"))'
+    sign_in(page, base)
+    page.goto(base + '#/settings'); page.wait_for_selector('#users')
+    page.fill('#nu-email', 'bad'); page.click('#nu-add')
+    assert 'valid email' in page.inner_text('#users-msg')
+    page.fill('#nu-email', 'ann@sfl.com'); page.fill('#nu-name', 'Ann'); page.select_option('#nu-role', 'viewer')
+    page.click('#nu-suggest'); pw = page.input_value('#nu-pw'); assert len(pw) == 10
+    page.click('#nu-add')
+    page.wait_for_selector(ANN)
+    assert 'ann@sfl.com' in page.inner_text('#users-msg') and pw in page.inner_text('#users-msg')
+    row = page.locator(ANN)
+    assert row.locator('select.role').input_value() == 'viewer'
+    row.locator('select.role').select_option('editor')
+    page.wait_for_function("document.querySelector('#users-msg').innerText.includes('Read & write')")
+    page.reload(); page.wait_for_selector('#users')
+    assert page.locator(ANN).locator('select.role').input_value() == 'editor'
+    page.locator(ANN).locator('button.set-pw').click()
+    page.fill('#users input.pw', 'abc'); page.click('#users button.pw-save')
+    assert 'at least 8' in page.inner_text('#users-msg')
+    page.fill('#users input.pw', 'newpass99'); page.click('#users button.pw-save')
+    page.wait_for_function("document.querySelector('#users-msg').innerText.includes('newpass99')")
+    # you cannot change or remove yourself
+    mine = page.locator('#users tbody tr', has_text='(you)')
+    assert mine.locator('select.role').is_disabled() and mine.locator('button.remove-user').is_disabled()
+    page.once('dialog', lambda d: d.accept())
+    page.locator(ANN).locator('button.remove-user').click()
+    page.wait_for_function("!document.querySelector('#users tbody').innerText.split('\\n').some((l) => l.startsWith('Ann'))")
 
 def check_grouped_flags_one_click_and_collapse(page, base, fx):
     save_so(page, base, fx)
