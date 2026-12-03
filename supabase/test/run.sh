@@ -30,6 +30,7 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null && echo "SEWING NOTES UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-08-removed-fabrics.sql" >/dev/null && echo "REMOVED FABRICS UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-08-removed-fabrics.sql" >/dev/null
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-09-sewing-lines.sql" >/dev/null && echo "SEWING LINES UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-09-sewing-lines.sql" >/dev/null
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-10-fabric-date-range.sql" >/dev/null && echo "FABRIC DATE RANGE UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-10-fabric-date-range.sql" >/dev/null
 # and on a database created from the original Phase 1 schema (what is live)
 "${PSQL[@]}" -c "create database old" >/dev/null
 sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null   # roles are cluster-wide, already created
@@ -63,3 +64,6 @@ sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-09-sewing-lines.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-09-sewing-lines.sql" >/dev/null
 "${PSQL[@]}" -d old -At -c "select 'OLD DB SEWING LINES: ' || count(*) from information_schema.tables where table_name = 'sewing_line_notes'"
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-10-fabric-date-range.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-10-fabric-date-range.sql" >/dev/null
+"${PSQL[@]}" -d old -At -c "select 'OLD DB FABRIC DATE RANGE: ' || count(*) from information_schema.columns where table_name = 'fabrics' and column_name = 'expected_from'"

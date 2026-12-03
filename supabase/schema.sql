@@ -665,3 +665,6 @@ create policy read_all on sewing_line_notes for select to authenticated using (t
 create policy write_all on sewing_line_notes for insert to authenticated with check (true);
 create policy update_all on sewing_line_notes for update to authenticated using (true) with check (true);
 create policy delete_all on sewing_line_notes for delete to authenticated using (true);
+
+-- Fabric delivery date range: same as supabase/updates/2026-12-10-fabric-date-range.sql
+alter table fabrics add column if not exists expected_from date;

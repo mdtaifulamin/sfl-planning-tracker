@@ -7,11 +7,41 @@
 // Depends on: ui.js. Used by: pages/shipments.js.
 import { fabricPart } from '../../lib/fabricPart.js';
 import { h, fmt, clear } from '../ui.js';
+import { rowVisible } from '../../lib/columnFilter.js';
 
-const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty', 'TR', 'Line Number', 'Remarks', 'Unit', 'Fabric color',
+export const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty', 'TR', 'Line Number', 'Remarks', 'Unit', 'Fabric color',
   'Fabric consumption', 'Fabric QTY', 'Received', 'Deli. Bal', 'Colorwise qty', 'Cut Qty', 'Cut Bal', 'Remarks (cutting)', 'Fab. Del. Date', 'Item', 'Fix'];
+export const LEFT_COLS = 11;      // SO … Remarks belong to the shipment lines (left); Unit … Fix to the fabric rows (right)
 const FIELD_LABEL = { fabricQty: 'Fabric QTY', received: 'Received', cutQty: 'Cut Qty' };
 const TOTAL_COLS = ['orderQty', 'scanQty', 'shortQty', 'fabricQty', 'received', 'deliBal', 'colorQty', 'cutQty', 'cutBal'];
+
+const dec = (v) => (v === null || v === undefined ? '' : fmt.dec(v));
+export const expectedText = (row) => (row.expectedFrom && row.expected && row.expectedFrom < row.expected ? `${fmt.date(row.expectedFrom)} – ${fmt.date(row.expected)}` : fmt.date(row.expected));
+/** Texts of a shipment line's cells by column index (0 … 10): what the column filters look at. */
+export const lineTexts = (lb, block) => {
+  const l = lb.line, n = lb.note;
+  return [l.soNo ?? block.soNo, block.styleName, l.poNo, l.destination, l.styleNo, dec(l.orderQty), dec(n.scanQty), dec(n.shortQty), n.tr, n.lineNumber, n.remarks].map((v) => (v === null || v === undefined ? '' : String(v)));
+};
+/** Texts of a fabric row's cells by column index (11 … 23; the first 11 stay empty). */
+export const fabricTexts = (row) => [...Array(LEFT_COLS).fill(''), row.unit, `${row.description || row.material}${fabricPart(row.description) ? ` ${fabricPart(row.description)}` : ''}`, dec(row.consumption), dec(row.fabricQty), dec(row.received),
+  dec(row.deliBal), dec(row.colorQty), dec(row.cutQty), dec(row.cutBal), row.cuttingStatus ?? '', expectedText(row), row.itemType ?? '', ''].map((v) => (v === null || v === undefined ? '' : String(v)));
+
+/**
+ * filterBlock(block, filters) → the block with only the lines and fabric rows that pass, or null when it has nothing to show.
+ * The left (lines) and right (fabric rows) of a style are two separate lists, so a filter on a left column only narrows the lines and
+ * a filter on a right column only narrows the fabric rows. SO and Style filter the whole style. `total` stays the whole week's.
+ */
+export function filterBlock(block, filters) {
+  if (!filters?.size) return block;
+  const part = (from, to) => new Map([...filters].filter(([c]) => c >= from && c < to));
+  const styleF = part(0, 2), leftF = part(2, LEFT_COLS), rightF = part(LEFT_COLS, HEAD.length);
+  if (!rowVisible([block.soNo, block.styleName], styleF)) return null;
+  const lines = block.lines.filter((lb) => rowVisible(lineTexts(lb, block), leftF));
+  const fabrics = block.fabrics.filter((row) => rowVisible(fabricTexts(row), rightF));
+  if (leftF.size && !lines.length) return null;
+  if (rightF.size && !fabrics.length) return null;
+  return { ...block, lines, fabrics };
+}
 
 export const blockKey = (b) => `${b.soNo}|${b.styleId ?? b.styleName}`;
 const num = (col, v, extra = {}) => h('td.num', { 'data-col': col, ...extra }, v === null || v === undefined ? '' : fmt.dec(v));
@@ -43,6 +73,31 @@ function correctForm(row, handlers, close) {
     h('p.small.muted', 'One correction per fabric row: a new one replaces the old one. Clear it to go back to the app\'s number.'), msg);
 }
 
+/** Cut Qty: typed straight into the cell (kept as a correction with the reason "typed on the sheet"); "Use ▸" goes back to the cutting report's figure. */
+function cutCell(row, handlers) {
+  if (row.isTrim) return h('td.num', { 'data-col': 'cutQty' });
+  const typedHere = row.corrected?.field === 'cutQty';
+  const input = h('input.cut-input', { type: 'number', step: 'any', min: 0, value: row.cutQty ?? '', title: typedHere ? `Typed. Cutting report: ${fmt.dec(row.corrected.appValue)}` : 'Type the cut qty, or leave the cutting report figure',
+    onchange: () => {
+      if (input.value.trim() === '') { if (typedHere) handlers.correct(row, null); else input.value = row.cutQty ?? ''; return; }
+      const v = Number(input.value);
+      if (!Number.isFinite(v) || v < 0) { input.value = row.cutQty ?? ''; return; }
+      if (row.corrected && row.corrected.field !== 'cutQty' && !confirm(`This row already has a typed ${FIELD_LABEL[row.corrected.field]}. A row keeps one typed number, so this replaces it. Continue?`)) { input.value = row.cutQty ?? ''; return; }
+      handlers.correct(row, { field: 'cutQty', value: v, reason: 'typed on the sheet' });
+    } });
+  return h(`td.num.cut-cell${typedHere ? '.corrected' : ''}`, { 'data-col': 'cutQty' }, input,
+    typedHere ? h('button.cut-use', { type: 'button', title: `Use the cutting report figure (${fmt.dec(row.corrected.appValue)})`, onclick: () => handlers.correct(row, null) }, 'Use ▸') : '');
+}
+
+/** Fab. Del. Date: a from – to range typed in the cell (a single date = leave "from" empty). The "to" day is the one the risk rules use. */
+function expectedCell(row, handlers) {
+  const from = h('input.exp-from', { type: 'date', value: row.expectedFrom ?? '', title: 'First delivery day (optional)' });
+  const to = h('input.exp-to', { type: 'date', value: row.expected ?? '', title: 'Last delivery day' });
+  const save = () => handlers.expected(row, from.value, to.value);
+  from.onchange = save; to.onchange = save;
+  return h('td.exp-range', { 'data-col': 'expected', 'data-f': expectedText(row) }, from, h('span.dash', ' – '), to);
+}
+
 /** Right half of a sheet row (Unit … Fix) for one cumulative fabric row; `getTr` finds the row the Fix form opens under. */
 function fabricCells(row, handlers, getTr) {
   const mark = (field, v) => {
@@ -51,9 +106,9 @@ function fabricCells(row, handlers, getTr) {
   };
   return [h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material, fabricPart(row.description) ? h('span.part', ` ${fabricPart(row.description)}`) : ''),
     num('consumption', row.consumption), mark('fabricQty', row.fabricQty), mark('received', row.received), num('deliBal', row.deliBal), num('colorQty', row.colorQty),
-    mark('cutQty', row.cutQty), num('cutBal', row.cutBal),
+    cutCell(row, handlers), num('cutBal', row.cutBal),
     h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(row, { cuttingStatus: e.target.value }))),
-    h('td', { 'data-col': 'expected' }, fmt.date(row.expected)), h('td', { 'data-col': 'itemType' }, row.itemType),
+    expectedCell(row, handlers), h('td', { 'data-col': 'itemType' }, row.itemType),
     h('td', h('button.correct', { type: 'button', title: 'Correct a number (with a reason)', onclick: () => {
       const tr = getTr();
       const open = tr.nextElementSibling?.classList.contains('correct-form-row');
@@ -94,17 +149,22 @@ export function drawBlock(block, handlers) {
 }
 
 /** Draws the whole sheet into `box` (a message when there is nothing to show). */
-export function drawSheet(box, sheet, handlers, emptyText) {
+export function drawSheet(box, sheet, handlers, emptyText, f = {}) {
   clear(box);
   if (!sheet.blocks.length) { box.append(h('p.muted', emptyText)); return; }
+  const shownBlocks = sheet.blocks.map((b) => filterBlock(b, f.filters)).filter(Boolean);
+  const heads = HEAD.map((t, col) => h('th', t, ' ', h('button.filter-btn', { type: 'button', 'data-col': col, title: 'Filter this column', className: `filter-btn${f.filters?.has(col) ? ' on' : ''}`,
+    onclick: (e) => { e.stopPropagation(); f.onFilter?.(col, e.currentTarget); } }, '▾')));
   const foot = h('tr.sheet-total', h('td'), h('td', 'Total'), h('td'), h('td'), h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, sheet.totals[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => num(c, sheet.totals[c])), ...blanks(4));
-  box.append(h('div.table-wrap', h('table.sheet.navgrid', h('thead', h('tr', HEAD.map((t) => h('th', t)))), ...sheet.blocks.map((b) => drawBlock(b, handlers)), h('tfoot', foot))));
+  box.append(h('div.table-wrap', h('table.sheet.navgrid', h('thead', h('tr', heads)), ...shownBlocks.map((b) => drawBlock(b, handlers)), h('tfoot', foot))),
+    shownBlocks.length ? '' : h('p.muted', 'No rows match the filters.'));
 }
 
 /** Replaces one style's block (after a correction). */
-export function replaceBlock(box, block, handlers) {
+export function replaceBlock(box, block, handlers, filters) {
   const old = [...box.querySelectorAll('tbody[data-style]')].find((t) => t.dataset.style === blockKey(block));
-  if (old) old.replaceWith(drawBlock(block, handlers));
+  const shown = filterBlock(block, filters);
+  if (old) shown ? old.replaceWith(drawBlock(shown, handlers)) : old.remove();
 }
 
 /** Updates only the totals cells in place (typing in a box keeps its focus). */

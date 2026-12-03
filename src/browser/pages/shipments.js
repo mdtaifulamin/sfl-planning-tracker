@@ -15,8 +15,8 @@ import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
 import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
 import { weekSheetLayout, pendingLayout } from '../../lib/sheetLayout.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
-import { drawSheet, replaceBlock, patchTotals, blockKey } from './weekSheet.js';
-import { columnFilters } from '../columnFilter.js';
+import { drawSheet, replaceBlock, patchTotals, blockKey, filterBlock, lineTexts, fabricTexts, HEAD, LEFT_COLS } from './weekSheet.js';
+import { columnFilters, openFilterMenu } from '../columnFilter.js';
 import { enableGridNav } from '../gridNav.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -34,10 +34,20 @@ export async function render(el) {
   const riskBtn = h('button.risk-btn', { id: 'risk-open', type: 'button', onclick: () => { drawRisk(); riskDialog.showModal(); } }, 'Risks');
   let riskReason = 'all';
   const sheetFilterBar = h('div.filter-bar', { id: 'sheet-filter-bar', hidden: true });
-  const sheetFilters = columnFilters({ onChange: ({ shown, total, active }) => {
-    sheetFilterBar.hidden = !active;
-    clear(sheetFilterBar).append(h('span.small', `Filtered: ${shown} of ${total} rows. Totals still show the whole ${state.mode}.`), h('button', { type: 'button', id: 'sheet-filter-clear', onclick: () => sheetFilters.clear() }, 'Clear filters'));
-  } });
+  // The sheet's filters work on the data, not on the screen rows: the lines (left) and the fabric rows (right) of a style are two separate lists.
+  const sheetCols = new Map();                          // column index → filter ({values,min,max})
+  const columnTexts = (col) => (state.sheet?.blocks ?? []).flatMap((b) => (col < 2 ? b.lines.map((lb) => lineTexts(lb, b)[col])
+    : col < LEFT_COLS ? b.lines.map((lb) => lineTexts(lb, b)[col]) : b.fabrics.map((row) => fabricTexts(row)[col])));
+  const onSheetFilter = (col, btn) => openFilterMenu({ btn, title: HEAD[col], texts: columnTexts(col), current: sheetCols.get(col),
+    onApply: (f) => { if (f) sheetCols.set(col, f); else sheetCols.delete(col); drawSheetBox(); } });
+  const drawFilterBar = () => {
+    const blocks = state.sheet?.blocks ?? [];
+    const shown = blocks.map((b) => filterBlock(b, sheetCols)).filter(Boolean);
+    const n = (list, f) => list.reduce((t, b) => t + f(b).length, 0);
+    sheetFilterBar.hidden = !sheetCols.size;
+    clear(sheetFilterBar).append(h('span.small', `Filtered: ${n(shown, (b) => b.lines)} of ${n(blocks, (b) => b.lines)} lines, ${n(shown, (b) => b.fabrics)} of ${n(blocks, (b) => b.fabrics)} fabric rows. Totals still show the whole ${state.mode}.`),
+      h('button', { type: 'button', id: 'sheet-filter-clear', onclick: () => { sheetCols.clear(); drawSheetBox(); } }, 'Clear filters'));
+  };
   const movedBox = h('div', { id: 'moved-list' });
   const titleBox = h('h2', { id: 'sheet-title' });
   const sheetBox = h('div', { id: 'sheet' });
@@ -168,12 +178,39 @@ export async function render(el) {
       state.sheet = sheetNow();
       const first = row.parts[0];
       const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === first.poNo && lb.line.itemNo === first.itemNo));
-      if (block) { replaceBlock(sheetBox, block, handlers); sheetFilters.apply(); }
+      if (block) replaceBlock(sheetBox, block, handlers, sheetCols);
       patchTotals(sheetBox, state.sheet);
       drawRisk();
     },
+    // the delivery range typed in the Fab. Del. Date cell goes to every fabric line behind the row; "to" is what the risk rules use
+    expected: guard(async (row, fromIn, toIn) => {
+      let from = fromIn || '', to = toIn || '';
+      if (from && !to) to = from;
+      if (from && to && from > to) throw new Error('"From" cannot be after "To".');
+      const ids = [...new Set(row.parts.map((p) => p.fabricId))];
+      await db.setFabricExpectedRange(ids, from || null, to || null);
+      for (const [so, order] of state.orders) {                       // a new order object, so the sheet's cached facts are rebuilt
+        if (!order.styles.some((st) => st.fabrics.some((f) => ids.includes(f.id)))) continue;
+        for (const st of order.styles) for (const f of st.fabrics) if (ids.includes(f.id)) { f.expected_from = from || null; f.expected_delivery = to || null; }
+        state.orders.set(so, { ...order });
+      }
+      state.sheet = sheetNow();
+      const first = row.parts[0];
+      const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === first.poNo && lb.line.itemNo === first.itemNo));
+      if (block) replaceBlock(sheetBox, block, handlers, sheetCols);
+      drawRisk();
+    }),
   };
 
+  // every Cut Qty typed on the sheet goes back to the cutting report's figure (the corrections are cleared; other corrections stay)
+  const useReportForCut = guard(async () => {
+    const rows = (state.sheet?.blocks ?? []).flatMap((b) => b.fabrics).filter((r) => r.corrected?.field === 'cutQty');
+    if (!rows.length) { alert('No Cut Qty has been typed for this period: the sheet already shows the cutting report.'); return; }
+    if (!confirm(`Use the cutting report for ${rows.length} typed Cut Qty figure${rows.length > 1 ? 's' : ''} in ${periodName(state.period)}?`)) return;
+    for (const row of rows) for (const w of correctionWrites(row, null)) await db.saveFabricNote(w.poNo, w.itemNo, w.seq, w.fabricId, w.values);
+    state.notes = await db.getShipmentNotes();
+    drawSheetBox(); drawRisk();
+  });
   const buyerName = () => { const n = [...state.orders.values()].find((o) => o.buyer?.name)?.buyer.name ?? 'Hugo Boss'; return n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()); };
   async function download() {
     const sheet = sheetNow();
@@ -194,11 +231,14 @@ export async function render(el) {
     const atRisk = rowsNow().filter((r) => r.risk.atRisk).length;
     clear(titleBox).append(state.period ? periodName(state.period) : 'Shipments', state.period ? h('span.muted.small', `  ${lines.length} lines · ${fmt.qty(state.sheet.totals.orderQty)} pcs`) : '', atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : '');
     drawRisk();
-    drawSheet(sheetBox, state.sheet, handlers, 'No shipment lines yet. Upload the buyer file to start.');
-    sheetFilters.attach(sheetBox.querySelector('table.sheet'), 'tbody tr.line-row, tbody tr.fabric-row, tbody tr.not-in-app');
+    drawSheet(sheetBox, state.sheet, handlers, 'No shipment lines yet. Upload the buyer file to start.', { filters: sheetCols, onFilter: onSheetFilter });
+    drawFilterBar();
   }
 
+  let lastKey = '';
   function draw() {
+    const key = `${state.period}|${state.mode}|${state.basis}`;
+    if (key !== lastKey) { sheetCols.clear(); lastKey = key; }   // a filter made for one week would hide everything in the next
     notice.textContent = notesMissing ? 'The typed values (scan qty, TR, cutting status, corrections, merchandiser) cannot be loaded or saved yet: run the shipment sheet SQL update (2026-12-03-shipment-sheet.sql) in Supabase.' : '';
     fillPeriods();
     drawMoved();
@@ -210,7 +250,7 @@ export async function render(el) {
   enableGridNav(el);
   el.append(h('h1', 'Shipments'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn, riskBtn,
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), riskBtn,
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),

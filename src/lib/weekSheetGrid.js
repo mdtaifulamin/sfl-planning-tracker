@@ -22,6 +22,8 @@ export function periodSheetName(period, mode) {
 
 /** @returns {{name:string, grid:any[][], meta:{kind:'title'|'header'|'line'|'trim'|'total', block:number}[]}} meta[i] describes grid[i] (used by sheetLayout for the Excel look) */
 export function weekSheetGrid(sheet, period, mode = 'week') {
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const shortDate = (iso) => `${iso.slice(8, 10)}-${MON[Number(iso.slice(5, 7)) - 1]}-${iso.slice(2, 4)}`;
   const grid = [['Shipment Schedule', ...Array(HEAD.length - 1).fill('')], HEAD];
   const meta = [{ kind: 'title', block: -1 }, { kind: 'header', block: -1 }];
   for (const [bi, b] of sheet.blocks.entries()) {
@@ -30,7 +32,7 @@ export function weekSheetGrid(sheet, period, mode = 'week') {
     for (let i = 0; i < Math.max(b.lines.length, b.fabrics.length); i++) {
       const lb = b.lines[i], f = b.fabrics[i];
       const left = lb ? [lb.line.poNo, lb.line.destination, blank(lb.line.styleNo), lb.line.orderQty, blank(lb.note.scanQty), blank(lb.note.shortQty), lb.note.tr, lb.note.lineNumber, lb.note.remarks] : Array(9).fill('');
-      const right = f ? [f.unit, withPart(f.description) || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expected ?? '', f.itemType] : Array(12).fill('');
+      const right = f ? [f.unit, withPart(f.description) || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expectedFrom && f.expected && f.expectedFrom < f.expected ? `${shortDate(f.expectedFrom)} – ${shortDate(f.expected)}` : f.expected ?? '', f.itemType] : Array(12).fill('');
       grid.push([soShort(b.soNo), b.styleName, ...left, ...right]);
       const colorFirst = !!f && !f.isTrim && !colors.has(f.color) && !!colors.add(f.color);
       meta.push({ kind: f?.isTrim ? 'trim' : 'line', block: bi, colorFirst });

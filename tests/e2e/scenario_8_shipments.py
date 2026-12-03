@@ -77,3 +77,87 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
     page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
     page.select_option('#period', '2026-12-28')
     assert '4901977291' in page.inner_text('#sheet')
+
+
+def _open_week(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-91.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977291")')
+    page.goto(base + '#/so/30003525/colors'); page.wait_for_selector('.style-links .link-status')
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file(datetime.datetime(2026, 12, 29)))
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    page.select_option('#period', '2026-12-28')
+    page.wait_for_selector('#sheet table.sheet')
+
+def check_sheet_filters_work_on_every_column_and_each_side_alone(page, base, fx):
+    _open_week(page, base, fx)
+    fabric_rows = page.locator('#sheet tr.fabric-row').count()
+    assert fabric_rows >= 2, fabric_rows
+    heads = page.locator('#sheet th')
+    assert heads.count() == page.locator('#sheet th button.filter-btn').count(), 'every column has a filter'
+    # a filter on a LINE column (PO) removes the other PO's line and leaves every fabric row
+    page.click('#sheet th >> nth=2 >> button.filter-btn')
+    page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="4901977291"]'); page.click('.f-menu .f-apply')
+    assert page.locator('#sheet tr.not-in-app').count() == 0
+    assert page.locator('#sheet tr.fabric-row').count() == fabric_rows, 'fabric rows are not hidden by a line filter'
+    assert 'lines' in page.inner_text('#sheet-filter-bar') and 'fabric rows' in page.inner_text('#sheet-filter-bar')
+    page.click('#sheet-filter-clear')
+    assert page.locator('#sheet tr.not-in-app').count() == 1 and page.locator('#sheet-filter-bar').is_hidden()
+    # a filter on a FABRIC column (Unit) narrows the fabric rows only: the lines stay
+    lines = page.locator('#sheet tr.line-row:not(.not-in-app)').count()      # the lines of styles that are in the app
+    page.click('#sheet th >> nth=11 >> button.filter-btn')
+    keys = page.locator('.f-menu .f-list input[data-key]').evaluate_all('els => els.map((e) => e.dataset.key)')
+    assert len(keys) >= 1
+    page.click('.f-menu .f-all input'); page.click(f'.f-menu input[data-key="{keys[0]}"]'); page.click('.f-menu .f-apply')
+    assert page.locator('#sheet tr.line-row:not(.not-in-app)').count() == lines, 'lines are not hidden by a fabric filter'
+    assert 0 < page.locator('#sheet tr.fabric-row').count() <= fabric_rows
+    assert page.locator('#sheet th >> nth=11 >> button.filter-btn.on').count() == 1
+    # a filter nobody matches shows a message instead of an empty page, and Clear brings everything back
+    page.click('#sheet th >> nth=2 >> button.filter-btn')
+    page.click('.f-menu .f-all input'); page.click('.f-menu .f-apply')
+    assert 'No rows match' in page.inner_text('#sheet')
+    page.click('#sheet-filter-clear')
+    assert page.locator('#sheet tr.fabric-row').count() == fabric_rows and page.locator('#sheet tr.line-row:not(.not-in-app)').count() == lines
+    # a filter does not carry over to another week
+    page.click('#sheet th >> nth=2 >> button.filter-btn')
+    page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="4901977291"]'); page.click('.f-menu .f-apply')
+    page.select_option('#view-mode', 'month'); page.select_option('#view-mode', 'week')
+    assert page.locator('#sheet-filter-bar').is_hidden()
+
+def check_sheet_cut_qty_typed_with_use_and_fill_and_delivery_range(page, base, fx):
+    _open_week(page, base, fx)
+    page.on('dialog', lambda d: d.accept())
+    row = page.locator('#sheet tr.fabric-row').filter(has=page.locator('input.cut-input')).first
+    report = row.locator('input.cut-input').input_value()
+    assert row.locator('button.cut-use').count() == 0, 'nothing typed yet'
+    row.locator('input.cut-input').fill('77'); row.locator('input.cut-input').dispatch_event('change')
+    page.wait_for_selector('#sheet tr.fabric-row button.cut-use')
+    page.reload(); page.wait_for_selector('#sheet table.sheet')
+    row = page.locator('#sheet tr.fabric-row').filter(has=page.locator('button.cut-use')).first
+    assert row.locator('input.cut-input').input_value() == '77', 'typed Cut Qty survives a reload'
+    # Cut Bal follows: colorwise qty - 77
+    cq = float(row.locator('td[data-col="colorQty"]').inner_text().replace(',', ''))
+    assert abs(float(row.locator('td[data-col="cutBal"]').inner_text().replace(',', '')) - (cq - 77)) < 0.01
+    row.locator('button.cut-use').click()
+    page.wait_for_selector('#sheet tr.fabric-row button.cut-use', state='detached')
+    assert page.locator('#sheet tr.fabric-row input.cut-input').first.input_value() == report, 'Use ▸ goes back to the cutting report'
+    # fill all: type again, then one click on "use report for all"
+    first = page.locator('#sheet tr.fabric-row input.cut-input').first
+    first.fill('55'); first.dispatch_event('change'); page.wait_for_selector('#sheet button.cut-use')
+    page.click('#cut-use-all'); page.wait_for_selector('#sheet button.cut-use', state='detached')
+    assert page.locator('#sheet tr.fabric-row input.cut-input').first.input_value() == report
+    # delivery range: from – to, kept after a reload; a range with from after to is refused
+    r = page.locator('#sheet tr.fabric-row').first
+    r.locator('input.exp-from').fill('2026-12-10'); r.locator('input.exp-from').dispatch_event('change')
+    page.wait_for_timeout(300)
+    r = page.locator('#sheet tr.fabric-row').first
+    assert r.locator('input.exp-to').input_value() == '2026-12-10', 'only "from" typed: the last day is the same day'
+    r.locator('input.exp-to').fill('2026-12-15'); r.locator('input.exp-to').dispatch_event('change')
+    page.wait_for_timeout(300)
+    page.reload(); page.wait_for_selector('#sheet table.sheet')
+    r = page.locator('#sheet tr.fabric-row').first
+    assert (r.locator('input.exp-from').input_value(), r.locator('input.exp-to').input_value()) == ('2026-12-10', '2026-12-15')
+    r.locator('input.exp-from').fill('2026-12-20'); r.locator('input.exp-from').dispatch_event('change')
+    page.wait_for_selector('.error:has-text("cannot be after")')

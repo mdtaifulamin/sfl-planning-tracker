@@ -171,3 +171,13 @@ test('two fabric lines with the same material and description under one style me
   assert.equal(b.fabrics.length, 1);
   assert.ok(b.fabrics[0].fabricQty > 1500);
 });
+
+test('a typed delivery range: from – to on the row; a single date has no "from", a bad range is ignored', () => {
+  const at = (from, to) => { const o = miniOrder({ cutDay: [] }); Object.assign(o.styles[0].fabrics[0], { expected_from: from, expected_delivery: to });
+    const { blocks } = buildWeekSheet({ lines: [line()], orders: new Map([['30003525', o]]), notes: none, period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: null });
+    return [blocks[0].fabrics[0].expectedFrom, blocks[0].fabrics[0].expected]; };
+  assert.deepEqual(at('2026-12-10', '2026-12-15'), ['2026-12-10', '2026-12-15']);
+  assert.deepEqual(at(null, '2026-12-15'), [null, '2026-12-15']);
+  assert.deepEqual(at('2026-12-15', '2026-12-15'), ['2026-12-15', '2026-12-15'], 'same day: both boxes show it');
+  assert.deepEqual(at('2026-12-20', '2026-12-15'), [null, '2026-12-15'], 'from after to is ignored');
+});

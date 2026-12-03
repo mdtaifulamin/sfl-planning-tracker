@@ -8,8 +8,8 @@ const cut = (n, day = '2026-11-20') => [{ style_id: 's1', color_code: '001', day
 test('one fabric of one line: quantities, received and cut as of a day', () => {
   const facts = lineFabricFacts(miniOrder({ cutDay: cut(900) }), '2026-11-25').get('P1|00010');
   assert.equal(facts.length, 1);
-  assert.deepEqual({ ...facts[0], expected: undefined }, { fabricId: 'F1', material: 'M1', description: 'SD PIQUE (001 BLACK)', unit: 'KG', isTrim: false, color: '001',
-    colorQty: 1000, fabricQty: 1000, received: 995, cutQty: 900, expected: undefined, itemType: 'Polo' });
+  assert.deepEqual({ ...facts[0], expected: undefined, expectedFrom: undefined }, { fabricId: 'F1', material: 'M1', description: 'SD PIQUE (001 BLACK)', unit: 'KG', isTrim: false, color: '001',
+    colorQty: 1000, fabricQty: 1000, received: 995, cutQty: 900, expected: undefined, expectedFrom: undefined, itemType: 'Polo' });
 });
 
 test('as of a day before any receipt or cutting day: received 0, cut 0', () => {

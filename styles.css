@@ -198,6 +198,7 @@ nav.so-nav .pages { display: inline-flex; gap: 6px 12px; flex-wrap: wrap; }
 .f-menu .f-list label { display: block; padding: 3px 2px; white-space: normal; }
 .f-menu .f-actions { display: flex; gap: 6px; margin-top: 8px; }
 .filter-bar { display: flex; gap: 10px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+.filter-bar[hidden] { display: none; }   /* the bar is only there while a filter is on */
 dialog.risk-dialog { width: min(1100px, 96vw); max-height: 92vh; padding: 0; border: 1px solid #b9c2d0; border-radius: 10px; }
 dialog.risk-dialog::backdrop { background: rgba(0,0,0,.45); }
 dialog.risk-dialog .risk-head { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; background: #1f4e79; color: #fff; }
@@ -276,3 +277,10 @@ main > .sticky-head nav.so-nav { margin-bottom: 4px; }
 #shipment input.line-remark { width: 150px; box-sizing: border-box; }
 #shipment td.mark-cell { text-align: center; }
 button.mark.part { background: #fff6dd; border-color: #e0c36a; color: #8a6a00; font-weight: 700; }
+/* Shipments sheet: typed Cut Qty and the fabric delivery range */
+table.sheet input.cut-input { width: 72px; text-align: right; }
+table.sheet td.cut-cell { white-space: nowrap; }
+table.sheet button.cut-use { font-size: 11px; padding: 1px 5px; margin-left: 3px; }
+table.sheet td.exp-range { white-space: nowrap; }
+table.sheet td.exp-range input { width: 112px; font-size: 12px; box-sizing: border-box; }
+table.sheet td.exp-range .dash { color: #8a93a3; }

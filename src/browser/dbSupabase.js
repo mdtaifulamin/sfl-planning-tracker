@@ -256,6 +256,8 @@ export function createSupabaseDb(url, key) {
         .eq('sales_orders.so_no', soNo).gte('removed_at', since).order('removed_at', { ascending: false }));
       return rows.map((r) => ({ id: r.id, styleName: r.style_name, material: r.material, description: r.description, unit: r.snapshot?.fabric?.unit ?? '', required: Number(r.snapshot?.fabric?.required ?? 0), removedAt: r.removed_at }));
     },
+    // the delivery range typed on the Shipments sheet: from (first day) and to (last day, the one the risk rules use), on every fabric line behind the row
+    async setFabricExpectedRange(fabricIds, from, to) { ok(await sb.from('fabrics').update({ expected_from: from || null, expected_delivery: to || null }).in('id', fabricIds)); },
     async setFabricExpectedDelivery(fabricId, isoDate) { ok(await sb.from('fabrics').update({ expected_delivery: isoDate || null }).eq('id', fabricId)); },
     // ───────── Sewing input notes: remarks per style + colour (week ''), ok / not-ok mark per shipment week ─────────
     async getSewingNotes() {

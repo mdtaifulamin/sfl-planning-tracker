@@ -364,6 +364,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
         .sort((a, b) => b.removed_at.localeCompare(a.removed_at))
         .map((r) => ({ id: r.id, styleName: r.style_name, material: r.material, description: r.description, unit: r.snapshot.fabric.unit ?? '', required: Number(r.snapshot.fabric.required ?? 0), removedAt: r.removed_at }))));
     },
+    async setFabricExpectedRange(fabricIds, from, to) { need(); for (const id of fabricIds) stamp(Object.assign(data.fabrics.find((f) => f.id === id), { expected_from: from || null, expected_delivery: to || null })); save(); },
     async setFabricExpectedDelivery(fabricId, isoDate) { need(); stamp(Object.assign(data.fabrics.find((f) => f.id === fabricId), { expected_delivery: isoDate || null })); save(); },
 
     // ───────── Sewing input notes: remarks per style + colour (week ''), ok / not-ok mark per shipment week ─────────

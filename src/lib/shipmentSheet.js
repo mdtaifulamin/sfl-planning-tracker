@@ -13,6 +13,9 @@ import { lineFabricFacts, lineCutFacts, applyOverrides } from './lineFacts.js';
 import { weekOf, monthOf, weekBasisDate } from './shipmentWeeks.js';
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
+/** the first day of a delivery range (kept when it is the same day as the last day, dropped when it is after it) */
+const rangeFrom = (from, to) => (from && to && from <= to ? from : null);
+const earlier = (a, b) => (a && b ? (a < b ? a : b) : a ?? b ?? null);
 const ZERO = () => ({ orderQty: 0, scanQty: 0, shortQty: 0, fabricQty: 0, received: 0, deliBal: 0, colorQty: 0, cutQty: 0, cutBal: 0 });
 
 const periodOf = (line, mode, basis) => {
@@ -40,7 +43,7 @@ function sheetRow(f) {
     consumption: trim || !f.colorQty ? null : r3((f.fabricQty / f.colorQty) * 12),
     fabricQty: r3(f.fabricQty), received: r3(f.received), deliBal: r3(f.fabricQty - f.received),
     colorQty: trim ? null : f.colorQty, cutQty: trim ? null : r3(f.cutQty), cutBal: trim ? null : r3(f.colorQty - f.cutQty),
-    expected: f.expected, cuttingStatus: f.cuttingStatus, corrected: f.corrected };
+    expected: f.expected, expectedFrom: rangeFrom(f.expectedFrom, f.expected), cuttingStatus: f.cuttingStatus, corrected: f.corrected };
 }
 
 /** One row per fabric + color for a whole style: the fabric rows of all its lines added up (a PO item split in parts counts once). */
@@ -50,12 +53,13 @@ function perColorRows(lines) {
   const rows = new Map();
   for (const lb of reps.values()) for (const f of lb.fabrics) {
     const k = `${f.fabricId}|${f.color}`;
-    if (!rows.has(k)) rows.set(k, { ...f, fabricQty: 0, received: 0, colorQty: 0, cutQty: 0, expected: null, cuttingStatus: '', corrected: null, parts: [] });
+    if (!rows.has(k)) rows.set(k, { ...f, fabricQty: 0, received: 0, colorQty: 0, cutQty: 0, expected: null, expectedFrom: null, cuttingStatus: '', corrected: null, parts: [] });
     const r = rows.get(k);
     const app = (field) => (f.corrected?.field === field ? f.corrected.appValue : f[field]) ?? 0;
     r.parts.push({ poNo: lb.line.poNo, itemNo: lb.line.itemNo, seq: lb.line.seq, fabricId: f.fabricId, counted: true, colorQty: f.colorQty ?? 0, app: { fabricQty: app('fabricQty'), received: app('received'), cutQty: app('cutQty') }, corrected: f.corrected });
     r.fabricQty += f.fabricQty; r.received += f.received; r.colorQty += f.colorQty ?? 0; r.cutQty += f.cutQty ?? 0;
     if (f.expected && (!r.expected || f.expected > r.expected)) r.expected = f.expected;
+    r.expectedFrom = earlier(r.expectedFrom, rangeFrom(f.expectedFrom, f.expected));
     if (!r.cuttingStatus && f.cuttingStatus) r.cuttingStatus = f.cuttingStatus;
   }
   // the other parts of a split PO item hold no numbers of their own, but a cutting status typed on one of them shows too
@@ -85,12 +89,13 @@ function mergeSameFabric(rows) {
   const out = new Map();
   for (const r of rows) {
     const k = `${r.material}|${r.description}|${r.unit}|${r.isTrim}`;
-    if (!out.has(k)) { out.set(k, { ...r, fabricQty: 0, received: 0, expected: null, cuttingStatus: '', parts: [], byColor: new Map() }); }
+    if (!out.has(k)) { out.set(k, { ...r, fabricQty: 0, received: 0, expected: null, expectedFrom: null, cuttingStatus: '', parts: [], byColor: new Map() }); }
     const m = out.get(k);
     m.fabricQty += r.fabricQty; m.received += r.received;
     m.parts.push(...r.parts);
     if (!m.byColor.has(r.color)) m.byColor.set(r.color, { colorQty: r.colorQty ?? 0, cutQty: r.cutQty ?? 0 });
     if (r.expected && (!m.expected || r.expected > m.expected)) m.expected = r.expected;
+    m.expectedFrom = earlier(m.expectedFrom, r.expectedFrom);
     if (!m.cuttingStatus && r.cuttingStatus) m.cuttingStatus = r.cuttingStatus;
   }
   return [...out.values()].map((m) => {

@@ -9,7 +9,7 @@ const OPEN_LIMIT = 0.5;
 
 const SHIPMENT_COLS = 11;            // SO … Remarks (columns 0–10); the fabric half starts at column 11 (Unit)
 const FMT = ['', '', '', '', '', 'int', 'int', 'int', '', '', '', '', '', 'dec2', 'dec2', 'dec2', 'dec2', 'int', 'int', 'int', '', 'date', ''];
-const WIDTHS = [7, 18, 12, 21, 12, 10, 9, 9, 9, 9, 16, 6, 40, 12, 12, 11, 11, 11, 10, 10, 18, 12, 10];
+const WIDTHS = [7, 18, 12, 21, 12, 10, 9, 9, 9, 9, 16, 6, 40, 12, 12, 11, 11, 11, 10, 10, 18, 22, 10];
 const BALANCE_COLS = [16, 19];       // Deli. Bal, Cut Bal: red while open, green when done
 // column letters of the formulas (0-based column index → A, B, …)
 const L = (c) => String.fromCharCode(65 + c);

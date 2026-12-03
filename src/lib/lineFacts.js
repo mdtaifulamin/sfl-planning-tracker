@@ -50,7 +50,7 @@ export function lineFabricFacts(order, asOf) {
       if (!out.has(k)) out.set(k, []);
       out.get(k).push({ fabricId: r.id, material: r.material, description: r.description, unit: r.unit ?? '', isTrim: isTrim(r.unit), color: r.group,
         colorQty: l.qty, fabricQty, received: covered, cutQty: cutOf.get(`${style.id}|${l.poNo}|${l.itemNo ?? ''}|${r.group}`) ?? 0,
-        expected: fabric.expected_delivery ?? null, itemType: style.item_type ?? 'Polo' });
+        expected: fabric.expected_delivery ?? null, expectedFrom: fabric.expected_from ?? null, itemType: style.item_type ?? 'Polo' });
     }
   }
   return out;
