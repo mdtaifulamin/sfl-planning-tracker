@@ -9,8 +9,12 @@
 body { margin: 0; background: var(--bg); }
 header#top { display: flex; align-items: center; gap: 20px; padding: 10px 24px; background: var(--brand); color: #fff; position: sticky; top: 0; z-index: 100; }
 header#top .brand { font-weight: 700; letter-spacing: .3px; }
-header#top nav a { color: #dce8f5; text-decoration: none; margin-right: 14px; }
-header#top nav a.active, header#top nav a:hover { color: #fff; text-decoration: underline; }
+/* Navigation: a light tray with a raised pill under the current tab (from the Figma "Skeuomorphic navigation") */
+header#top nav { display: flex; gap: 2px; padding: 4px; background: #efeff0; border: 2px solid rgba(38, 47, 67, .1); border-radius: 999px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+header#top nav::-webkit-scrollbar { display: none; }
+header#top nav a { color: #868686; text-decoration: none; margin: 0; padding: 7px 14px; border-radius: 999px; white-space: nowrap; font-size: 14px; transition: background .18s, color .18s, box-shadow .18s; }
+header#top nav a:hover { color: #3d3d3d; background: rgba(255, 255, 255, .65); text-decoration: none; }
+header#top nav a.active { background: #f4f5f5; color: #000; box-shadow: 0 -1px 1px #fff, 0 2px 3px rgba(0, 0, 0, .14), 0 4px 5px rgba(0, 0, 0, .12); }
 header#top .spacer { flex: 1; }
 header#top .badge { background: #ffd666; color: #5c3c00; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
 header#top button { background: transparent; border: 1px solid #9fb8d3; color: #fff; }
@@ -327,3 +331,14 @@ table.sheet td.exp-range .dash { color: #8a93a3; }
 .mb-val { font-weight: 800; font-size: 14px; color: #1f4e79; } .mb-col { width: 100%; max-width: 84px; height: 120px; background: #edf1f7; border-radius: 8px 8px 4px 4px; display: flex; align-items: flex-end; overflow: hidden; }
 .mb-fill { width: 100%; background: linear-gradient(#4f9ad6, #1f4e79); border-radius: 6px 6px 0 0; } .mb:nth-child(even) .mb-fill { background: linear-gradient(#7bb661, #3d8b37); }
 .mb-label { font-weight: 700; font-size: 13px; margin-top: 4px; } .mb-qty { font-size: 12px; color: #5b6b80; } .mb-fab { font-size: 11.5px; color: #b36f00; font-weight: 600; } .mb-fab.ok { color: #3d8b37; }
+
+/* Loading: a slim sliding bar and shimmering placeholder rows while a page's data comes in */
+.loading { padding-top: 2px; }
+.load-bar { height: 4px; background: #e3e9f1; border-radius: 2px; overflow: hidden; position: relative; margin-bottom: 18px; }
+.load-bar::after { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: #2e75b6; border-radius: 2px; animation: load-slide 1.1s ease-in-out infinite; }
+@keyframes load-slide { to { left: 100%; } }
+.load-rows { display: grid; gap: 12px; }
+.load-rows div { height: 22px; border-radius: 8px; background: linear-gradient(90deg, #e8edf4 25%, #f6f8fb 50%, #e8edf4 75%); background-size: 200% 100%; animation: load-shimmer 1.3s linear infinite; }
+.load-rows div:first-child { height: 30px; width: 220px; }
+@keyframes load-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .load-bar::after, .load-rows div { animation: none; } }

@@ -62,7 +62,7 @@ export async function route() {
   if (profile && (location.hash === '' || location.hash === '#/' || location.hash === '#/login')) { location.hash = '#/orders'; return; }
   const found = match(location.hash) ?? match('#/orders');
   await drawHeader(profile);
-  clear(el).append(h('p.muted', 'Loading…'));
+  clear(el).append(h('div.loading', { 'aria-busy': 'true', 'aria-label': 'Loading' }, h('div.load-bar'), h('div.load-rows', h('div'), h('div'), h('div'), h('div', { style: { width: '70%' } }), h('div', { style: { width: '85%' } }))));
   try {
     const page = await found.load();
     clear(el);
