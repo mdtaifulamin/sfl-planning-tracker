@@ -269,6 +269,31 @@ export function createSupabaseDb(url, key) {
       const [row] = ok(await sb.from('sewing_notes').upsert({ style_id: styleId, color_code: colorCode, week: week ?? '', ...patch, updated_at: new Date().toISOString() }, { onConflict: 'style_id,color_code,week' }).select());
       if (row && !row.remarks && !row.mark) ok(await sb.from('sewing_notes').delete().eq('style_id', styleId).eq('color_code', colorCode).eq('week', week ?? ''));
     },
+    // ───────── Sewing input per shipment line (Production screen): input, two remarks, ok / not ok ─────────
+    async getSewingLines() {
+      const rows = await selectAll(() => sb.from('sewing_line_notes').select('*').order('style_id').order('color_code').order('po_no').order('item_no'));
+      return rows.map((r) => ({ styleId: r.style_id, colorCode: r.color_code, poNo: r.po_no, itemNo: r.item_no ?? '', sewInput: r.sew_input === null ? null : Number(r.sew_input), remarks1: r.remarks1 ?? '', remarks2: r.remarks2 ?? '', mark: r.mark ?? null }));
+    },
+    // lines: [{ poNo, itemNo }]; values: any of { sewInput, remarks1, remarks2, mark } (same values for every line given)
+    async saveSewingLines(styleId, colorCode, lines, values) {
+      const patch = {};
+      if ('sewInput' in values) patch.sew_input = values.sewInput ?? null;
+      for (const f of ['remarks1', 'remarks2']) if (f in values) patch[f] = values[f]?.trim() ? values[f].trim() : null;
+      if ('mark' in values) patch.mark = values.mark ?? null;
+      const at = new Date().toISOString();
+      const rows = ok(await sb.from('sewing_line_notes').upsert(lines.map((l) => ({ style_id: styleId, color_code: colorCode, po_no: l.poNo, item_no: l.itemNo ?? '', ...patch, updated_at: at })), { onConflict: 'style_id,color_code,po_no,item_no' }).select());
+      for (const r of rows) if (r.sew_input === null && !r.remarks1 && !r.remarks2 && !r.mark) ok(await sb.from('sewing_line_notes').delete().eq('style_id', styleId).eq('color_code', colorCode).eq('po_no', r.po_no).eq('item_no', r.item_no));
+    },
+    // one line each: [{ poNo, itemNo, sewInput }] (used the first time a line figure is typed, so the other lines keep their automatic figures)
+    async saveSewingLineInputs(styleId, colorCode, list) {
+      const at = new Date().toISOString();
+      ok(await sb.from('sewing_line_notes').upsert(list.map((l) => ({ style_id: styleId, color_code: colorCode, po_no: l.poNo, item_no: l.itemNo ?? '', sew_input: l.sewInput, updated_at: at })), { onConflict: 'style_id,color_code,po_no,item_no' }));
+    },
+    // back to the automatic split for this colour (remarks and marks stay)
+    async clearSewingLineInputs(styleId, colorCode) {
+      ok(await sb.from('sewing_line_notes').update({ sew_input: null }).eq('style_id', styleId).eq('color_code', colorCode));
+      ok(await sb.from('sewing_line_notes').delete().eq('style_id', styleId).eq('color_code', colorCode).is('sew_input', null).is('remarks1', null).is('remarks2', null).is('mark', null));
+    },
     // ───────── Shipments: typed week-sheet values ─────────
     async getShipmentNotes() {
       const lines = await selectAll(() => sb.from('shipment_line_notes').select('*').order('po_no').order('item_no').order('seq'));

@@ -271,3 +271,8 @@ main > nav.so-nav, main > .sticky-head { position: sticky; top: var(--top-h, 46p
 main > .sticky-head nav.so-nav { margin-bottom: 4px; }
 .sticky-head .row { margin-bottom: 0; }
 .sticky-head h1 { margin: 2px 0 8px; }
+/* Production table: typed sewing input per line, ok mark, two remarks */
+#shipment input.cell.sew-line { width: 74px; text-align: right; }
+#shipment input.line-remark { width: 150px; box-sizing: border-box; }
+#shipment td.mark-cell { text-align: center; }
+button.mark.part { background: #fff6dd; border-color: #e0c36a; color: #8a6a00; font-weight: 700; }

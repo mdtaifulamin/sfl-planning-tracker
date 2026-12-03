@@ -93,6 +93,7 @@ their monthly credits.)
   tab cannot save and the Forecast tab shows Shipped as 0 (it says so at the top); extra columns cannot be added.
 - **Edit data screen:** same way with `supabase/updates/2026-12-05-line-edits.sql` (also `dist/line-edits-database-update.sql`).
 - **Sewing input notes (remarks + week marks):** same way with `supabase/updates/2026-12-07-sewing-notes.sql`. Without it the Shipment screen still works, but remarks and the ✓ / ✗ week marks cannot be saved.
+- **Sewing input per line (Production screen):** same way with `supabase/updates/2026-12-09-sewing-lines.sql`. Without it the sewing input, the two remarks and the ✓ / ✗ on each Production line cannot be saved.
 - **Slim change log (frees most of the database):** same way with `supabase/updates/2026-12-06-slim-log.sql`. Imports are no longer logged, a change keeps only the changed fields, old rows are trimmed to 90 days (Settings does the trimming), and the existing log is cleaned once.
   Run it **after** the forecast script. Safe to run more than once. Then upload the new site zip. Until it is run, the Edit data screen
   cannot save (orders still open normally).

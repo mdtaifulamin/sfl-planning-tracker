@@ -40,7 +40,7 @@ def check_shipment_view_priority_and_flag_checked(page, base, fx):
     qty = lambda loc: sum(int(t.replace(',', '') or 0) for t in loc.all_inner_texts())
     assert qty(page.locator('table#shipment tr.line td:nth-child(8)')) == qty(page.locator('table#shipment tr.style-sub td:nth-child(2)')) == int(page.inner_text('table#shipment tfoot td:nth-child(2)').replace(',', '')), 'subtotals add up'
     first = page.locator('table#shipment tr.style-sub').first   # sewing column of the subtotal sits under the sewing column of the lines (same position)
-    assert first.locator('td').count() == 12 and page.locator('table#shipment tr.line').first.locator('td').count() == 18
+    assert first.locator('td').count() == 15 and page.locator('table#shipment tr.line').first.locator('td').count() == 21
     page.click('table#shipment tr.style-head >> nth=0'); assert page.locator('table#shipment tbody.folded').count() == 1
     page.click('table#shipment tr.style-head >> nth=0'); assert page.locator('table#shipment tbody.folded').count() == 0
     pr = page.locator('table#shipment input.priority').first

@@ -60,7 +60,7 @@ def check_shipment_production_and_sewing_input(page, base, fx):
     page.reload(); page.wait_for_selector('table#shipment')
     row = page.locator('table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"]')
     assert row.locator('input.sew').input_value() == '1200'
-    sew = sum(int(t.replace(',', '') or 0) for t in page.locator('table#shipment tbody[data-style="PADDY PRO-9102"] tr.line').filter(has_text='002 ').locator('td.sew').all_inner_texts())
+    sew = sum(int(v or 0) for v in page.locator('table#shipment tbody[data-style="PADDY PRO-9102"] tr.line').filter(has_text='002 ').locator('td.sew input').evaluate_all('els => els.map((e) => e.value)'))
     assert sew == 1200, sew
     row.locator('button:has-text("Use")').click()
     page.wait_for_selector('table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"] .source:has-text("cutting report")')
@@ -135,3 +135,44 @@ def check_sewing_cells_move_with_arrow_keys(page, base, fx):
     assert page.evaluate("document.activeElement.textContent") == '✓', 'Space marks the week'
     page.keyboard.press('ArrowDown')
     assert page.evaluate("document.activeElement.className").startswith('mark'), 'ArrowDown goes to the next colour\'s mark'
+
+
+def check_production_line_sewing_input_remarks_and_marks_sync_the_section(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table#shipment')
+    lines = lambda: page.locator('table#shipment tbody[data-style="PADDY PRO-9102"] tr.line').filter(has_text='002 ')
+    sec = 'table.sewing[data-style="PADDY PRO-9102"] tr[data-code="002"]'
+    assert lines().count() >= 2
+    assert lines().first.locator('input.line-remark').count() == 2, 'two remarks columns on every line'
+    # typing the sewing input on one line: the colour total below becomes that figure, and the other lines keep their (automatic) figures
+    before = lines().locator('td.sew input').evaluate_all('els => els.map((e) => Number(e.value))')
+    first = lines().first.locator('td.sew input')
+    first.fill('50'); first.dispatch_event('change')
+    page.wait_for_selector(f'{sec} .source:has-text("line entries")')
+    now = lines().locator('td.sew input').evaluate_all('els => els.map((e) => Number(e.value))')
+    assert now[0] == 50 and now[1:] == before[1:], (before, now)
+    assert int(page.locator(f'{sec} input.sew').input_value()) == sum(now), 'the section total is the sum of the lines'
+    # two remarks and an ok mark on the line survive a reload
+    r1, r2 = lines().first.locator('input.line-remark').nth(0), lines().first.locator('input.line-remark').nth(1)
+    r1.fill('trim short'); r1.dispatch_event('change'); r2.fill('follow up Mon'); r2.dispatch_event('change')
+    page.wait_for_timeout(200)
+    lines().first.locator('button.mark').click(); page.wait_for_timeout(300)
+    assert lines().first.locator('button.mark').inner_text() == '✓'
+    # the section's week mark follows: that week has more lines than the one marked, so it shows ½, or ✓ when it was the only line
+    wk = page.locator(f'{sec} button.mark').first.inner_text()
+    assert wk in ('✓', '½'), wk
+    page.reload(); page.wait_for_selector('table#shipment')
+    assert lines().first.locator('input.line-remark').nth(0).input_value() == 'trim short'
+    assert lines().first.locator('input.line-remark').nth(1).input_value() == 'follow up Mon'
+    assert lines().first.locator('td.sew input').input_value() == '50'
+    assert page.locator(f'{sec} input.sew').input_value() == str(sum(lines().locator('td.sew input').evaluate_all('els => els.map((e) => Number(e.value))')))
+    # tapping the section's week mark marks every line of that week; ✓ → ✗
+    btn = page.locator(f'{sec} button.mark').first
+    while btn.inner_text() != '✗': btn.click(); page.wait_for_timeout(250)
+    week_lines = [i for i in range(lines().count()) if lines().nth(i).locator('button.mark').inner_text() == '✗']
+    assert week_lines, 'the lines of that week are marked ✗'
+    # typing the colour total in the section goes back to the automatic split (sum = typed figure)
+    inp = page.locator(f'{sec} input.sew'); inp.fill('10'); inp.dispatch_event('change')
+    page.wait_for_selector(f'{sec} .source:has-text("manual")'); page.wait_for_timeout(300)
+    assert sum(lines().locator('td.sew input').evaluate_all('els => els.map((e) => Number(e.value))')) == 10
+    assert lines().first.locator('input.line-remark').nth(0).input_value() == 'trim short', 'remarks stay'

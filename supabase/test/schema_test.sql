@@ -225,6 +225,17 @@ do $$ begin
 end $$;
 select set_config('app.rid', remove_fabric(current_setting('app.fid')::uuid)::text, false);
 reset role; update removed_fabrics set removed_at = now() - interval '16 days'; set role authenticated;   -- the app itself cannot age a row
+-- Sewing line notes: one row per style + colour + PO + item, valid marks only, no negative input
+insert into sewing_line_notes (style_id, color_code, po_no, item_no, sew_input, remarks1, remarks2, mark) select id, '001', '4901', '00010', 120, 'a', 'b', 'ok' from styles where sap_name = 'PADDY PROX6736';
+do $$ begin
+  if (select count(*) from sewing_line_notes) <> 1 then raise exception 'sewing line note not stored'; end if;
+  begin insert into sewing_line_notes (style_id, color_code, po_no, item_no, mark) select style_id, '001', '4901', '00020', 'maybe' from sewing_line_notes; raise exception 'a bad line mark was accepted';
+  exception when check_violation then null; end;
+  begin insert into sewing_line_notes (style_id, color_code, po_no, item_no, sew_input) select style_id, '001', '4901', '00020', -1 from sewing_line_notes; raise exception 'a negative line input was accepted';
+  exception when check_violation then null; end;
+  begin insert into sewing_line_notes (style_id, color_code, po_no, item_no) select style_id, '001', '4901', '00010' from sewing_line_notes; raise exception 'a duplicate line row was accepted';
+  exception when unique_violation then null; end;
+end $$;
 do $$ begin
   begin perform restore_fabric(current_setting('app.rid')::uuid); raise exception 'restored after 15 days';
   exception when others then if sqlerrm = 'restored after 15 days' then raise; end if; end;
@@ -232,6 +243,7 @@ end $$;
 
 delete from sales_orders where so_no = '30003525';
 do $$ begin if (select count(*) from sewing_notes) <> 0 then raise exception 'sewing notes stayed behind after the style was deleted'; end if; end $$;
+do $$ begin if (select count(*) from sewing_line_notes) <> 0 then raise exception 'sewing line notes stayed behind after the style was deleted'; end if; end $$;
 do $$ begin
   if (select count(*) from fabrics) <> 0 then raise exception 'cascade delete failed'; end if;
 end $$;

@@ -13,6 +13,8 @@ import { latestByColor } from '../../lib/progress.js';
 import { columnFilters } from '../columnFilter.js';
 import { enableGridNav } from '../gridNav.js';
 import { inputBalance, weeksOf, weekQty, weekLines, nextMark } from '../../lib/sewingWeeks.js';
+import { weekOf } from '../../lib/shipmentWeeks.js';
+import { applyLineSewing, weekMark, itemKey } from '../../lib/sewingLines.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');   // local date, YYYY-MM-DD
 
@@ -21,21 +23,25 @@ const partsTitle = (parts, kind) => Object.values(parts?.[kind] ?? {}).map((p) =
 export async function render(el, { soNo }) {
   let order = await db.getOrder(soNo);
   if (!order) { el.append(h('div.error', `SO ${soNo} not found`)); return; }
-  let rows = buildShipmentRows(order);
+  // the planner's per-line sewing input, remarks and ok / not-ok marks (SQL update 2026-12-09); without it the columns are read-only
+  let lineNotes = null;
+  try { lineNotes = await db.getSewingLines(); } catch { lineNotes = null; }
+  const withNotes = (o) => applyLineSewing(buildShipmentRows(o), lineNotes ?? [], (id) => o.styles.find((x) => x.id === id)?.sew_pct ?? 3);
+  let rows = withNotes(order);
   const folded = new Set();                       // styles the planner folded; kept when the table is redrawn after a save
   // remarks and the weekly ok / not-ok marks live in their own small table (SQL update 2026-12-07); without it the page still works but cannot save them
   let notes = null;
   try { notes = await db.getSewingNotes(); } catch { notes = null; }
   // Grouped by style: a header per style (tap to fold), its lines (PO / item / colour), then a subtotal; a grand total at the bottom.
   const cols = ['PO', 'Item', 'Form', 'Country', 'IHOD', 'Color', 'Price', 'Qty', 'Priority',
-    'Cutting', 'Cut bal', 'Print in', 'Print out', 'Emb in', 'Emb out', 'Sewing input', 'Sew bal', 'Status'];
+    'Cutting', 'Cut bal', 'Print in', 'Print out', 'Emb in', 'Emb out', 'Sewing input', 'Sew bal', 'OK?', 'Remarks 1', 'Remarks 2', 'Status'];
   const sum = (list, f) => list.reduce((t, r) => t + (Number(r[f]) || 0), 0);
   const totalsRow = (cls, label, list) => {
     const covered = list.filter((r) => r.status === 'covered').length;
     return h(`tr.${cls}`, h('td', { colSpan: 7 }, label), h('td.num', fmt.qty(sum(list, 'qty'))), h('td'),
       h('td.num.cut-sub', fmt.qty(sum(list, 'cut'))), h('td.num', fmt.qty(Math.round(sum(list, 'cutBalance')))),
       h('td.num', fmt.qty(sum(list, 'printIn'))), h('td.num', fmt.qty(sum(list, 'printOut'))), h('td.num', fmt.qty(sum(list, 'embIn'))), h('td.num', fmt.qty(sum(list, 'embOut'))),
-      h('td.num.sew-sub', fmt.qty(sum(list, 'sew'))), h('td.num', fmt.qty(Math.round(sum(list, 'sewBalance')))), h('td.small', `${covered} of ${list.length} covered`));
+      h('td.num.sew-sub', fmt.qty(sum(list, 'sew'))), h('td.num', fmt.qty(Math.round(sum(list, 'sewBalance')))), h('td'), h('td'), h('td'), h('td.small', `${covered} of ${list.length} covered`));
   };
   const lineRow = (r) => {
     let pr = '';
@@ -47,6 +53,27 @@ export async function render(el, { soNo }) {
           await reloadData();
         } });
     }
+    const lineArgs = [{ poNo: r.poNo, itemNo: itemKey(r) }];
+    const off = lineNotes === null;
+    const colourRows = () => rows.filter((x) => x.styleId === r.styleId && x.colorCode === r.colorCode);
+    const sewIn = h('input.cell.sew-line', { type: 'number', min: 0, step: 1, disabled: off, 'data-pk': `sew|${r.poNo}|${itemKey(r)}|${r.colorCode}|${r.styleId}`, value: String(r.sew ?? 0), title: 'Typed figure for this line. The colour total below becomes the sum of its lines.',
+      onchange: async () => {
+        const v = sewIn.value === '' ? 0 : Math.max(0, Math.round(Number(sewIn.value)));
+        try {
+          const mine = colourRows();
+          // the first typed figure of a colour keeps the other lines at their automatic figures, so they do not drop to 0
+          const items = mine.map((x) => ({ poNo: x.poNo, itemNo: itemKey(x), sewInput: itemKey(x) === itemKey(r) && x.poNo === r.poNo ? v : Math.round(Number(x.sew) || 0) }));
+          await db.saveSewingLineInputs(r.styleId, r.colorCode, items);
+          await db.setSewInput(r.styleId, r.colorCode, today(), items.reduce((t, x) => t + x.sewInput, 0), 'line entries');
+        } catch (ex) { alert(`Could not save: ${ex.message ?? ex}`); }
+        await reloadData();
+      } });
+    const mk = r.note?.mark ?? null;
+    const markBtn = h('button.mark', { type: 'button', disabled: off, title: 'Tap: ✓ OK → ✗ not OK → not checked',
+      onclick: async () => { try { await db.saveSewingLines(r.styleId, r.colorCode, lineArgs, { mark: nextMark(mk) }); } catch (ex) { alert(`Could not save: ${ex.message ?? ex}`); return; } await reloadData(); } }, mk === 'ok' ? '✓' : mk === 'not' ? '✗' : '·');
+    markBtn.className = `mark${mk ? ` ${mk}` : ''}`;
+    const remark = (field, label) => { const i = h('input.cell.line-remark', { type: 'text', maxLength: 200, placeholder: label, disabled: off, value: r.note?.[field] ?? '',
+      onchange: async () => { try { await db.saveSewingLines(r.styleId, r.colorCode, lineArgs, { [field]: i.value }); const n = lineNotes.find((x) => x.styleId === r.styleId && x.colorCode === r.colorCode && x.poNo === r.poNo && x.itemNo === itemKey(r)); if (n) n[field] = i.value.trim(); else lineNotes.push({ styleId: r.styleId, colorCode: r.colorCode, poNo: r.poNo, itemNo: itemKey(r), sewInput: null, remarks1: '', remarks2: '', mark: null, [field]: i.value.trim() }); } catch (ex) { alert(`Could not save: ${ex.message ?? ex}`); } } }); return i; };
     const statusCls = r.status === 'covered' ? 'pill.ok' : r.status === 'not started' ? 'pill' : 'pill.warn';
     return h('tr.line', { 'data-frow': 1 }, h('td.nowrap', `${r.poNo}${r.fromSap ? '*' : ''}`), h('td', r.itemNo ?? ''),
       h('td', r.formName ?? ''), h('td', r.country ?? (r.fromSap ? '' : h('span.warn-mark', '⚠'))), h('td.nowrap', fmt.date(r.ihod)), h('td', `${r.colorCode} ${r.colorDesc ?? ''}`),
@@ -54,7 +81,7 @@ export async function render(el, { soNo }) {
       h('td.num.cut', fmt.qty(r.cut)), h('td.num', fmt.qty(Math.round(r.cutBalance))),
       h('td.num', { title: partsTitle(r.parts, 'print') }, fmt.qty(r.printIn)), h('td.num', { title: partsTitle(r.parts, 'print') }, fmt.qty(r.printOut)),
       h('td.num', { title: partsTitle(r.parts, 'emb') }, fmt.qty(r.embIn)), h('td.num', { title: partsTitle(r.parts, 'emb') }, fmt.qty(r.embOut)),
-      h('td.num.sew', fmt.qty(r.sew)), h('td.num', fmt.qty(Math.round(r.sewBalance))), h('td', h(`span.${statusCls}`, r.status)));
+      h('td.num.sew', sewIn), h('td.num', fmt.qty(Math.round(r.sewBalance))), h('td.mark-cell', markBtn), h('td', remark('remarks1', 'Remarks 1')), h('td', remark('remarks2', 'Remarks 2')), h('td', h(`span.${statusCls}`, r.status)));
   };
   const buildTable = () => {
   const styleNames = [...new Set(rows.map((r) => r.styleName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
@@ -85,17 +112,33 @@ export async function render(el, { soNo }) {
   const redrawTable = () => {
     const pk = document.activeElement?.dataset?.pk;              // keep the cursor in its priority box (PO item + colour row) when the table is redrawn after a save
     const t = buildTable(); tableWrap.replaceChildren(t); filters.attach(t, 'tbody tr[data-frow]'); applyStyleFilter();
-    if (pk) [...tableWrap.querySelectorAll('input.priority')].find((i) => i.dataset.pk === pk)?.focus();
+    if (pk) [...tableWrap.querySelectorAll('input[data-pk]')].find((i) => i.dataset.pk === pk)?.focus();
   };
-  const reloadData = async () => { order = await db.getOrder(soNo); rows = buildShipmentRows(order); redrawTable(); return order; };
+  // After any save: fresh order + per-line notes, table redrawn in place, and the sewing section below follows (its totals, balances and week marks come from the lines).
+  const sewingHost = h('div');
+  const drawSewing = () => { sewingHost.replaceChildren(sewingPanel(order, () => rows, notes, ctx)); applyStyleFilter(); };
+  const reloadData = async ({ sewing = true } = {}) => {
+    order = await db.getOrder(soNo);
+    if (lineNotes !== null) { try { lineNotes = await db.getSewingLines(); } catch { /* keep the old list */ } }
+    rows = withNotes(order); redrawTable(); if (sewing) drawSewing(); return order;
+  };
+  // the section's own typing ("Sewing input" total, "Use", "Fill all") goes back to the automatic split of the lines
+  const ctx = { reloadData: () => reloadData({ sewing: false }), hasLines: lineNotes !== null,
+    clearLines: async (styleId, code) => { if (lineNotes !== null) await db.clearSewingLineInputs(styleId, code); },
+    // a week mark tapped in the section sets that mark on every line of the colour in that week
+    markWeek: async (styleId, code, week, mark) => { const list = rows.filter((x) => x.styleId === styleId && x.colorCode === code && weekOf(x.ihod) === week).map((x) => ({ poNo: x.poNo, itemNo: itemKey(x) }));
+      if (list.length) await db.saveSewingLines(styleId, code, list, { mark });
+      lineNotes = await db.getSewingLines(); rows = withNotes(order); redrawTable(); } };
   redrawTable();
+  drawSewing();
   enableGridNav(el);
   el.append(soNav(soNo, 'shipment'), h('h1', 'Production'), filter.el,
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
+    lineNotes === null ? h('p.error', 'Line sewing input, remarks and marks cannot be saved yet: run the sewing lines SQL update (2026-12-09-sewing-lines.sql) in Supabase.') : '',
     filterBar,
     tableWrap,
-    sewingPanel(order, () => rows, notes, reloadData),
+    sewingHost,
     allowancesPanel(order),
     flagsPanel(order));
 }
@@ -103,7 +146,8 @@ export async function render(el, { soNo }) {
 const SEW_COLS = [['Color', 170], ['Order qty', 80], ['Cutting', 80], ['Cutting report input', 110], ['', 56], ['Sewing input', 100], ['Source', 100], ['Input balance', 100], ['Remarks', 200]];
 const weekLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`; };
 
-function sewingPanel(order, getRows, notes, reloadData) {
+function sewingPanel(order, getRows, notes, ctx) {
+  const { reloadData } = ctx;
   const weeks = weeksOf(getRows());                                   // the same week columns on every style so the tables line up
   const noteOf = new Map((notes ?? []).map((n) => [`${n.styleId}|${n.colorCode}|${n.week}`, n]));
   const box = h('div.card', h('h3', 'Sewing input (running total per color)'),
@@ -116,6 +160,7 @@ function sewingPanel(order, getRows, notes, reloadData) {
     const codes = [...new Set(s.sap_lines.map((l) => l.color_code))].sort();
     // Typing a figure updates this row's balance, source and totals in place; "Use" and "Fill all" redraw just this style. The page never reloads.
     const save = async (code, value, source, inPlace) => {
+      await ctx.clearLines(s.id, code);
       await db.setSewInput(s.id, code, today(), value, source);
       const fresh = (await reloadData()).styles.find((x) => x.id === s.id);
       if (inPlace) patch(blockEl, fresh); else { const next = drawBlock(fresh); blockEl.replaceWith(next); }
@@ -132,9 +177,10 @@ function sewingPanel(order, getRows, notes, reloadData) {
     const wl = new Map(codes.map((c) => [c, weekLines(rows, s.sap_name, c)]));
     const colLabel = (code) => s.sap_lines.find((l) => l.color_code === code)?.color_label ?? code;
     const markCell = (code, w) => {
-      const b = h('button.mark', { type: 'button', disabled: notes === null, title: 'Tap: ✓ OK → ✗ not OK → not checked' });
-      const paint = () => { const m = noteOf.get(`${s.id}|${code}|${w}`)?.mark ?? null; b.textContent = m === 'ok' ? '✓' : m === 'not' ? '✗' : '·'; b.className = `mark${m ? ` ${m}` : ''}`; };
-      b.onclick = async () => { const next = nextMark(noteOf.get(`${s.id}|${code}|${w}`)?.mark ?? null); if (await saveNote(code, w, { mark: next })) paint(); };
+      const b = h('button.mark', { type: 'button', disabled: notes === null || !ctx.hasLines, title: 'Tap: ✓ OK → ✗ not OK → not checked' });
+      const current = () => weekMark(getRows(), s.id, code, w, noteOf.get(`${s.id}|${code}|${w}`)?.mark ?? null);
+      const paint = () => { const m = current(); b.textContent = m === 'ok' ? '✓' : m === 'not' ? '✗' : m === 'part' ? '½' : '·'; b.className = `mark${m ? ` ${m}` : ''}`; b.title = m === 'part' ? 'Some lines of this week are marked, not all. Tap to mark them all ✓.' : 'Tap: ✓ OK → ✗ not OK → not checked (sets every line of this week)'; };
+      b.onclick = async () => { const next = nextMark(current() === 'part' ? null : current()); if (!(await saveNote(code, w, { mark: next }))) return; try { await ctx.markWeek(s.id, code, w, next); } catch (ex) { alert(`Could not save: ${ex.message ?? ex}`); } paint(); };
       paint();
       return h('td.mark-cell', b);
     };
@@ -177,7 +223,7 @@ function sewingPanel(order, getRows, notes, reloadData) {
     const fillAll = h('button', { onclick: async () => {
       for (const code of codes) {
         const p = latest.get(`${s.id}|${code}`);
-        if (p?.sew_input_report !== undefined) await db.setSewInput(s.id, code, today(), Number(p.sew_input_report), `cutting report ${p.day}`);
+        if (p?.sew_input_report !== undefined) { await ctx.clearLines(s.id, code); await db.setSewInput(s.id, code, today(), Number(p.sew_input_report), `cutting report ${p.day}`); }
       }
       const fresh = (await reloadData()).styles.find((x) => x.id === s.id);
       blockEl.replaceWith(drawBlock(fresh));

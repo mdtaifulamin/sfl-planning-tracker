@@ -19,7 +19,7 @@ function emptyData() {
     buyers: [{ id: uid(), name: 'HUGO BOSS', last_country: 'Germany', address_map: {} }],
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
-    shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [], sewing_notes: [],
+    shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [], sewing_notes: [], sewing_line_notes: [],
     shipped_uploads: [], shipped_qty: [], shipped_column_maps: {}, shipped_style_aliases: {}, forecast_corrections: {}, forecast_columns: [], forecast_cells: [], removed_fabrics: [],
   };
 }
@@ -381,6 +381,40 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       if (!row.remarks && !row.mark) list.splice(list.indexOf(row), 1);
       save();
     },
+    // ───────── Sewing input per shipment line (Production screen) ─────────
+    async getSewingLines() {
+      need();
+      return JSON.parse(JSON.stringify((data.sewing_line_notes ?? []).map((r) => ({ styleId: r.style_id, colorCode: r.color_code, poNo: r.po_no, itemNo: r.item_no ?? '', sewInput: r.sew_input ?? null, remarks1: r.remarks1 ?? '', remarks2: r.remarks2 ?? '', mark: r.mark ?? null }))));
+    },
+    async saveSewingLines(styleId, colorCode, lines, values) {
+      need();
+      const list = (data.sewing_line_notes ??= []);
+      for (const l of lines) {
+        let row = list.find((r) => r.style_id === styleId && r.color_code === colorCode && r.po_no === l.poNo && r.item_no === (l.itemNo ?? ''));
+        if (!row) list.push(row = { style_id: styleId, color_code: colorCode, po_no: l.poNo, item_no: l.itemNo ?? '', sew_input: null, remarks1: null, remarks2: null, mark: null });
+        if ('sewInput' in values) row.sew_input = values.sewInput ?? null;
+        for (const f of ['remarks1', 'remarks2']) if (f in values) row[f] = values[f]?.trim() ? values[f].trim() : null;
+        if ('mark' in values) row.mark = values.mark ?? null;
+        if (row.sew_input === null && !row.remarks1 && !row.remarks2 && !row.mark) list.splice(list.indexOf(row), 1);
+      }
+      save();
+    },
+    async saveSewingLineInputs(styleId, colorCode, items) {
+      need();
+      const list = (data.sewing_line_notes ??= []);
+      for (const l of items) {
+        let row = list.find((r) => r.style_id === styleId && r.color_code === colorCode && r.po_no === l.poNo && r.item_no === (l.itemNo ?? ''));
+        if (!row) list.push(row = { style_id: styleId, color_code: colorCode, po_no: l.poNo, item_no: l.itemNo ?? '', sew_input: null, remarks1: null, remarks2: null, mark: null });
+        row.sew_input = l.sewInput;
+      }
+      save();
+    },
+    async clearSewingLineInputs(styleId, colorCode) {
+      need();
+      const list = (data.sewing_line_notes ??= []);
+      for (const r of [...list]) if (r.style_id === styleId && r.color_code === colorCode) { r.sew_input = null; if (!r.remarks1 && !r.remarks2 && !r.mark) list.splice(list.indexOf(r), 1); }
+      save();
+    },
     // ───────── Shipments: typed week-sheet values ─────────
     async getShipmentNotes() {
       need();
@@ -495,7 +529,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       const fIds = new Set(data.fabrics.filter((f) => sIds.has(f.style_id)).map((f) => f.id));
       data.fabric_receipts = (data.fabric_receipts ?? []).filter((r) => !fIds.has(r.fabric_id));
       data.removed_fabrics = (data.removed_fabrics ?? []).filter((r) => r.so_id !== so.id);
-      for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress', 'line_edits', 'sewing_notes']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
+      for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress', 'line_edits', 'sewing_notes', 'sewing_line_notes']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
       data.style_aliases = (data.style_aliases ?? []).filter((a) => a.so_id !== so.id);
       data.styles = data.styles.filter((s) => !sIds.has(s.id));
       data.flags = data.flags.filter((f) => f.so_id !== so.id);
