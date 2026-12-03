@@ -65,9 +65,15 @@ export async function render(el) {
   }
 
   function showList() {
+    for (const li of [...list.children]) if (li.dataset.kind) li.remove();
     for (const [kind, f] of Object.entries(files)) {
-      const li = [...list.children].find((x) => x.dataset.kind === kind) ?? list.appendChild(h('li', { 'data-kind': kind }));
-      li.textContent = `${KIND_LABEL[kind]}: ${f.name} (${f.rows.length} rows)`;
+      // a wrong choice can always be undone: move the file to another kind, or take it out
+      const change = h('select', { 'aria-label': 'Change kind', onchange: async () => {
+        if (!change.value) return;
+        delete files[kind]; await keep(change.value, f.name, f.original ?? f.rows); showList(); await review();
+      } }, h('option', { value: '' }, 'Wrong kind? Change to…'), ...Object.entries(KIND_LABEL).filter(([k]) => k !== kind).map(([k, t]) => h('option', { value: k }, t)));
+      list.append(h('li', { 'data-kind': kind }, `${KIND_LABEL[kind]}: ${f.name} (${f.rows.length} rows) `, change, ' ',
+        h('button.remove-file', { type: 'button', onclick: async () => { delete files[kind]; showList(); await review(); } }, 'Remove')));
     }
   }
 

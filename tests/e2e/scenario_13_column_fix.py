@@ -38,3 +38,16 @@ def check_import_asks_kind_of_unrecognised_file(page, base, fx):
     page.wait_for_selector('#column-fix')                      # then it asks for the Net Price column
     assert page.locator('#column-fix select').first.input_value() == 'Price after discount'
     page.click('#fix-apply'); page.wait_for_selector('#import-summary')
+
+def check_import_wrong_kind_can_be_changed_or_removed(page, base, fx):
+    sign_in(page, base)
+    odd = _renamed(fx, 'price.xlsx', 'Net Price', 'Price after discount')
+    page.goto(base + '#/import'); page.wait_for_selector('input[type=file]', state='attached')
+    page.set_input_files('input[type=file]', [odd])
+    page.wait_for_selector('li.ask-kind')
+    page.select_option('li.ask-kind select', 'fabric'); page.click('li.ask-kind button')   # the planner picks the wrong kind
+    page.wait_for_selector('li[data-kind="fabric"]')
+    page.select_option('li[data-kind="fabric"] select', 'price')                          # ...and fixes it from the list
+    page.wait_for_selector('li[data-kind="price"]'); assert page.locator('li[data-kind="fabric"]').count() == 0
+    page.click('li[data-kind="price"] button.remove-file')                                 # or takes the file out
+    assert page.locator('#file-list li[data-kind]').count() == 0
