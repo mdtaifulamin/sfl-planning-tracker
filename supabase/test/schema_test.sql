@@ -205,6 +205,31 @@ do $$ begin
   exception when unique_violation then null; end;
 end $$;
 
+-- Removing a fabric line keeps it for 15 days: its receipts come back with it; after 15 days it cannot be restored
+insert into fabric_receipts (fabric_id, posting_date, qty) select id, '2026-12-01', 50 from fabrics order by material limit 1;
+select set_config('app.fid', (select id::text from fabrics order by material limit 1), false);
+select set_config('app.nfab', (select count(*)::text from fabrics), false);
+select set_config('app.rid', remove_fabric(current_setting('app.fid')::uuid)::text, false);
+do $$ begin
+  if (select count(*) from fabrics) <> current_setting('app.nfab')::int - 1 then raise exception 'fabric line was not removed'; end if;
+  if (select count(*) from fabric_receipts where fabric_id = current_setting('app.fid')::uuid) <> 0 then raise exception 'receipts stayed after removal'; end if;
+  if (select count(*) from removed_fabrics) <> 1 then raise exception 'removal not kept'; end if;
+end $$;
+select restore_fabric(current_setting('app.rid')::uuid);
+do $$ begin
+  if (select count(*) from fabrics) <> current_setting('app.nfab')::int then raise exception 'fabric line not restored'; end if;
+  if (select coalesce(sum(qty), 0) from fabric_receipts where fabric_id = current_setting('app.fid')::uuid) <> 50 then raise exception 'receipts not restored'; end if;
+  if (select count(*) from removed_fabrics) <> 0 then raise exception 'removal row stayed after restore'; end if;
+  begin perform restore_fabric(current_setting('app.rid')::uuid); raise exception 'restored twice';
+  exception when others then if sqlerrm = 'restored twice' then raise; end if; end;
+end $$;
+select set_config('app.rid', remove_fabric(current_setting('app.fid')::uuid)::text, false);
+reset role; update removed_fabrics set removed_at = now() - interval '16 days'; set role authenticated;   -- the app itself cannot age a row
+do $$ begin
+  begin perform restore_fabric(current_setting('app.rid')::uuid); raise exception 'restored after 15 days';
+  exception when others then if sqlerrm = 'restored after 15 days' then raise; end if; end;
+end $$;
+
 delete from sales_orders where so_no = '30003525';
 do $$ begin if (select count(*) from sewing_notes) <> 0 then raise exception 'sewing notes stayed behind after the style was deleted'; end if; end $$;
 do $$ begin

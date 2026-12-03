@@ -4,7 +4,7 @@
 import { fabricPart } from '../../lib/fabricPart.js';
 import { isTrim } from '../../lib/units.js';
 import { db } from '../db.js';
-import { h, fmt } from '../ui.js';
+import { h, fmt, showError } from '../ui.js';
 import { soNav } from './soNav.js';
 import { flagsPanel } from './flagsPanel.js';
 import { styleFilter } from './styleFilter.js';
@@ -16,6 +16,8 @@ export async function render(el, { soNo }) {
   if (!order) { el.append(h('div.error', `SO ${soNo} not found`)); return; }
   const tableBox = h('div.table-wrap');
   const legendBox = h('div');
+  const removedBox = h('div', { id: 'removed-fabrics' });
+  const msg = h('div.error');
   let showWeeks = true;                            // the week columns can be hidden
   const closed = new Set();                       // style names the planner has collapsed
   const filter = styleFilter(order.styles.map((s) => s.sap_name), () => draw());
@@ -27,7 +29,7 @@ export async function render(el, { soNo }) {
     h('button', { type: 'button', id: 'toggle-weeks', onclick: (e) => { showWeeks = !showWeeks; e.target.textContent = showWeeks ? 'Hide weeks' : 'Show weeks'; draw(); } }, 'Hide weeks'),
     h('button', { type: 'button', id: 'fabric-help', title: 'How to read the week columns', onclick: () => { help.hidden = !help.hidden; } }, '?')),
     help,
-    tableBox, legendBox, flagsPanel(order));
+    msg, tableBox, legendBox, removedBox, flagsPanel(order));
 
   // Item type per style (Jacket/Trouser need fabric 15 days before shipment, others 10) and expected fabric delivery per fabric.
   const styleOf = (name) => order.styles.find((s) => s.sap_name === name);
@@ -37,6 +39,29 @@ export async function render(el, { soNo }) {
     ITEM_TYPES.map((t) => h('option', { value: t, selected: (styleOf(name).item_type ?? 'Polo') === t }, t)));
   const expectedInput = (id) => h('input.cell.expected', { type: 'date', value: fabricOf(id).expected_delivery ?? '',
     onchange: async (e) => { await db.setFabricExpectedDelivery(id, e.target.value || null); fabricOf(id).expected_delivery = e.target.value || null; draw(); } });
+
+  // Remove a fabric line (kept for 15 days, so it can be undone) and the list of removed lines with Undo.
+  const DAY = 86400000;
+  async function afterChange() { order = await db.getOrder(soNo); draw(); await drawRemoved(); }
+  async function removeLine(r) {
+    showError(msg, null);
+    const recv = r.received ? ` Its ${fmt.dec(r.received)} ${r.unit} received are removed with it.` : '';
+    if (!confirm(`Remove "${r.description}" from ${r.styleName}?${recv} You can undo this for 15 days.`)) return;
+    try { await db.removeFabric(r.id); await afterChange(); } catch (ex) { showError(msg, ex); }
+  }
+  async function drawRemoved() {
+    let list = [];
+    try { list = await db.listRemovedFabrics(soNo); } catch { list = []; }   // update script not run yet: nothing to show
+    if (!list.length) { removedBox.replaceChildren(); return; }
+    removedBox.replaceChildren(h('div.card', h('h3', `Removed fabric lines (${list.length})`), h('p.muted.small', 'Kept for 15 days. Undo puts the line back with its received quantities.'),
+      h('table', h('thead', h('tr', ['Style', 'Fabric', 'Required', 'Removed', 'Left to undo', ''].map((t) => h('th', t)))),
+        h('tbody', list.map((x) => h('tr', { 'data-removal': x.id }, h('td', x.styleName), h('td', x.description, h('div.small.muted', x.material.replace(/^0+/, ''))),
+          h('td.num', `${fmt.dec(x.required)} ${x.unit}`), h('td', fmt.date(x.removedAt.slice(0, 10))), h('td', `${Math.max(0, Math.ceil(15 - (Date.now() - Date.parse(x.removedAt)) / DAY))} days`),
+          h('td', h('button.undo-remove', { type: 'button', onclick: async (e) => {
+            e.target.disabled = true; showError(msg, null);
+            try { await db.restoreFabric(x.id); await afterChange(); } catch (ex) { showError(msg, ex); e.target.disabled = false; }
+          } }, 'Undo'))))))));
+  }
 
   // Excel-like cells: the table is redrawn after each save, so remember which cell the planner is in (and what is typed in it) and put the cursor back.
   let want = null;   // {id, field}: the cell a keyboard move is heading for
@@ -108,7 +133,8 @@ export async function render(el, { soNo }) {
       const colourNote = r.unlinked ? h('span.warn-mark', { title: 'Not linked to an order color — open Colors' }, '⚠ link')
         : r.alsoColors.length ? h('span.muted.small', { title: `Shared with colors ${r.alsoColors.join(', ')}. This color takes ${Math.round(r.share * 100)}% of the fabric (by order qty). Excess and Leftover are for the whole fabric.` }, `shared with ${r.alsoColors.join(', ')} · ${Math.round(r.share * 100)}%`) : '';
       return [...styleHead, ...header, ...divider, h(`tr.role-${r.role || 'none'}`, { 'data-material': r.material },
-        h('td.desc', h('div', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : '',
+        h('td.desc', h('button.remove-line', { type: 'button', title: 'Remove this fabric line (you can undo for 15 days)', onclick: () => removeLine(r) }, '✕'),
+          h('div', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : '',
           r.role === 'body' ? h('span.part.role-body', 'Body') : r.role === 'trimFabric' ? h('span.part.role-trim', { title: 'Less fabric per piece than the body fabric of this color' }, 'Trim fabric') : ''),
           h('div.small.muted', r.material.replace(/^0+/, ''), colourNote ? ' · ' : '', h('span.colors', colourNote))),
         h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', num(r.required)), h('td.num.typed', manual('excess')),
@@ -163,4 +189,5 @@ export async function render(el, { soNo }) {
     next.focus();   // the cell being left saves itself (blur), the redraw puts the cursor in `want`
   });
   draw();
+  await drawRemoved();
 }

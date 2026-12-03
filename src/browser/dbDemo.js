@@ -20,7 +20,7 @@ function emptyData() {
     sales_orders: [], styles: [], sap_lines: [], fabrics: [], pos: [], po_items: [], po_item_qty: [],
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
     shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [], sewing_notes: [],
-    shipped_uploads: [], shipped_qty: [], shipped_column_maps: {}, shipped_style_aliases: {}, forecast_corrections: {}, forecast_columns: [], forecast_cells: [],
+    shipped_uploads: [], shipped_qty: [], shipped_column_maps: {}, shipped_style_aliases: {}, forecast_corrections: {}, forecast_columns: [], forecast_cells: [], removed_fabrics: [],
   };
 }
 
@@ -326,6 +326,44 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       return (data.shipment_changes ?? []).filter((c) => c.upload_id === uploadId).map(rowToChange);
     },
     async setStyleItemType(styleId, itemType) { need(); stamp(Object.assign(data.styles.find((x) => x.id === styleId), { item_type: itemType })); save(); },
+    // Remove a fabric line (kept 15 days) and bring it back, like the database functions of the same names.
+    async removeFabric(fabricId) {
+      need();
+      const f = data.fabrics.find((x) => x.id === fabricId);
+      if (!f) throw new Error('Fabric line not found');
+      const style = data.styles.find((x) => x.id === f.style_id);
+      const cutoff = Date.now() - 15 * 86400000;
+      data.removed_fabrics = (data.removed_fabrics ?? []).filter((r) => Date.parse(r.removed_at) >= cutoff);
+      const id = uid();
+      data.removed_fabrics.push({ id, so_id: style.so_id, style_id: f.style_id, style_name: style.sap_name, material: f.material, description: f.description, removed_at: new Date().toISOString(),
+        snapshot: JSON.parse(JSON.stringify({ fabric: f, receipts: data.fabric_receipts.filter((r) => r.fabric_id === fabricId), notes: (data.shipment_fabric_notes ?? []).filter((n) => n.fabric_id === fabricId) })) });
+      data.fabrics = data.fabrics.filter((x) => x.id !== fabricId);
+      data.fabric_receipts = data.fabric_receipts.filter((r) => r.fabric_id !== fabricId);
+      data.shipment_fabric_notes = (data.shipment_fabric_notes ?? []).filter((n) => n.fabric_id !== fabricId);
+      save();
+      return id;
+    },
+    async restoreFabric(removalId) {
+      need();
+      const r = (data.removed_fabrics ?? []).find((x) => x.id === removalId && Date.parse(x.removed_at) >= Date.now() - 15 * 86400000);
+      if (!r) throw new Error('Nothing to restore: already restored, or removed more than 15 days ago');
+      if (!data.styles.some((s) => s.id === r.style_id)) throw new Error('The style of this fabric line no longer exists');
+      if (data.fabrics.some((f) => f.style_id === r.style_id && f.material === r.snapshot.fabric.material)) throw new Error('A fabric line with this material is already in the style');
+      data.fabrics.push(r.snapshot.fabric);
+      data.fabric_receipts.push(...r.snapshot.receipts);
+      (data.shipment_fabric_notes ??= []).push(...r.snapshot.notes);
+      data.removed_fabrics = data.removed_fabrics.filter((x) => x.id !== removalId);
+      save();
+      return r.snapshot.fabric.id;
+    },
+    async listRemovedFabrics(soNo) {
+      need();
+      const so = soByNo(soNo);
+      const since = Date.now() - 15 * 86400000;
+      return JSON.parse(JSON.stringify((data.removed_fabrics ?? []).filter((r) => r.so_id === so?.id && Date.parse(r.removed_at) >= since)
+        .sort((a, b) => b.removed_at.localeCompare(a.removed_at))
+        .map((r) => ({ id: r.id, styleName: r.style_name, material: r.material, description: r.description, unit: r.snapshot.fabric.unit ?? '', required: Number(r.snapshot.fabric.required ?? 0), removedAt: r.removed_at }))));
+    },
     async setFabricExpectedDelivery(fabricId, isoDate) { need(); stamp(Object.assign(data.fabrics.find((f) => f.id === fabricId), { expected_delivery: isoDate || null })); save(); },
 
     // ───────── Sewing input notes: remarks per style + colour (week ''), ok / not-ok mark per shipment week ─────────
@@ -456,6 +494,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       data.pos = data.pos.filter((p) => !sIds.has(p.style_id));
       const fIds = new Set(data.fabrics.filter((f) => sIds.has(f.style_id)).map((f) => f.id));
       data.fabric_receipts = (data.fabric_receipts ?? []).filter((r) => !fIds.has(r.fabric_id));
+      data.removed_fabrics = (data.removed_fabrics ?? []).filter((r) => r.so_id !== so.id);
       for (const t of ['sap_lines', 'fabrics', 'color_links', 'daily_progress', 'line_edits', 'sewing_notes']) data[t] = (data[t] ?? []).filter((r) => !sIds.has(r.style_id));
       data.style_aliases = (data.style_aliases ?? []).filter((a) => a.so_id !== so.id);
       data.styles = data.styles.filter((s) => !sIds.has(s.id));

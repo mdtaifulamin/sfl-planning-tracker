@@ -259,3 +259,6 @@ table.sewing tr:nth-last-child(-n+2) td.wk-lines .wk-tip { top: auto; bottom: 10
 table.sewing .wk-line { display: grid; grid-template-columns: 42px 1fr auto; gap: 8px; align-items: baseline; line-height: 1.6; white-space: nowrap; }
 table.sewing .wk-line .po3 { color: #5b3f7a; font-weight: 600; } table.sewing .wk-line .ctry { color: #4b5565; }
 table.sewing .wk-line .q { font-variant-numeric: tabular-nums; text-align: right; }
+#fabric td.desc { position: sticky; }
+#fabric button.remove-line { float: right; margin: 0 0 2px 6px; padding: 0 6px; line-height: 18px; font-size: 12px; color: #8a94a6; background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+#fabric button.remove-line:hover, #fabric button.remove-line:focus-visible { color: #b42318; border-color: #f0b4ae; background: #fff5f4; }

@@ -184,3 +184,23 @@ def check_shipment_cells_move_with_arrow_keys_and_never_change_numbers(page, bas
     cut = page.locator('table#allowances input.cut').first
     before = cut.input_value(); cut.focus(); page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowDown')
     assert cut.input_value() == before, 'allowance number changed with the arrow keys'
+
+def check_remove_fabric_line_and_undo(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/fabric')
+    mat = 'tr[data-material="000000001500090041"]'
+    page.wait_for_selector(mat)
+    n = page.locator('#fabric tr[data-material]').count()
+    answer = {'ok': False}
+    page.on('dialog', lambda d: d.accept() if answer['ok'] else d.dismiss())    # Cancel on the question: nothing is removed
+    page.locator(f'{mat} button.remove-line').click(); page.wait_for_timeout(200)
+    assert page.locator('#fabric tr[data-material]').count() == n
+    answer['ok'] = True
+    page.locator(f'{mat} button.remove-line').click()
+    page.wait_for_selector('#removed-fabrics tr[data-removal]')
+    assert page.locator('#fabric tr[data-material]').count() == n - 1 and page.locator(mat).count() == 0
+    assert '15 days' in page.inner_text('#removed-fabrics') and 'Undo' in page.inner_text('#removed-fabrics')
+    page.reload(); page.wait_for_selector('#removed-fabrics tr[data-removal]')       # still there after a reload (kept, not just hidden)
+    page.click('#removed-fabrics button.undo-remove')
+    page.wait_for_selector(mat); page.wait_for_function("document.querySelectorAll('#removed-fabrics tr[data-removal]').length === 0")
+    assert page.locator('#fabric tr[data-material]').count() == n

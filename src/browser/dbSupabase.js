@@ -247,6 +247,15 @@ export function createSupabaseDb(url, key) {
       return (await selectAll(() => sb.from('shipment_changes').select('*').eq('upload_id', uploadId).order('id'))).map(rowToChange);
     },
     async setStyleItemType(styleId, itemType) { ok(await sb.from('styles').update({ item_type: itemType }).eq('id', styleId)); },
+    // Remove a fabric line (kept 15 days, see supabase/updates/2026-12-08-removed-fabrics.sql) and bring it back.
+    async removeFabric(fabricId) { return ok(await sb.rpc('remove_fabric', { p_fabric_id: fabricId })); },
+    async restoreFabric(removalId) { return ok(await sb.rpc('restore_fabric', { p_id: removalId })); },
+    async listRemovedFabrics(soNo) {
+      const since = new Date(Date.now() - 15 * 86400000).toISOString();
+      const rows = ok(await sb.from('removed_fabrics').select('id, style_name, material, description, snapshot, removed_at, sales_orders!inner(so_no)')
+        .eq('sales_orders.so_no', soNo).gte('removed_at', since).order('removed_at', { ascending: false }));
+      return rows.map((r) => ({ id: r.id, styleName: r.style_name, material: r.material, description: r.description, unit: r.snapshot?.fabric?.unit ?? '', required: Number(r.snapshot?.fabric?.required ?? 0), removedAt: r.removed_at }));
+    },
     async setFabricExpectedDelivery(fabricId, isoDate) { ok(await sb.from('fabrics').update({ expected_delivery: isoDate || null }).eq('id', fabricId)); },
     // ───────── Sewing input notes: remarks per style + colour (week ''), ok / not-ok mark per shipment week ─────────
     async getSewingNotes() {

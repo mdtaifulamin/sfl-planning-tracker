@@ -104,3 +104,6 @@ their monthly credits.)
 - **Adding a planner later:** step 3.2 again.
 - **Backups:** open an SO → **Archive** to download its Excel workbook and restore file; **Orders → Export all to Excel** saves everything at any time.
 - **Archiving:** an SO is "Ready to archive" one month after the latest PO-PDF ship date once every PO has its PDF (the admin can also mark it ready). Only the admin can delete it from Supabase, after both files are downloaded and the SO number is typed. **Archived** lists them and restores from the restore file.
+
+**Removing a fabric line (with undo for 15 days):** in the Supabase SQL Editor run `supabase/updates/2026-12-08-removed-fabrics.sql` once
+(safe to run again). Then on each SO's Fabric screen every fabric line has a small ✕; removed lines are listed under the table with an Undo button for 15 days.

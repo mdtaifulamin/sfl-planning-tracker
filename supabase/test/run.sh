@@ -28,6 +28,7 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 # the Slim log update script too, twice
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null && echo "SLIM LOG UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-06-slim-log.sql" >/dev/null
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null && echo "SEWING NOTES UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-08-removed-fabrics.sql" >/dev/null && echo "REMOVED FABRICS UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-08-removed-fabrics.sql" >/dev/null
 # and on a database created from the original Phase 1 schema (what is live)
 "${PSQL[@]}" -c "create database old" >/dev/null
 sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null   # roles are cluster-wide, already created
@@ -55,3 +56,6 @@ sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null
 "${PSQL[@]}" -d old -At -c "select 'OLD DB SHIPMENTS: ' || count(*) from information_schema.tables where table_name in ('shipment_uploads','shipment_plan_lines','shipment_changes')"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB PHASE 3: ' || count(*) from information_schema.columns where table_name='order_summary' and column_name in ('last_ihod','pos_without_pdf','ready_manual')"
 "${PSQL[@]}" -d old -At -c "select 'OLD DB UPDATED: ' || count(*) from information_schema.columns where table_name='daily_progress' and column_name='sew_input_report'"
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-07-sewing-notes.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-08-removed-fabrics.sql" >/dev/null
+"${PSQL[@]}" -d old -At -c "select 'OLD DB REMOVED FABRICS: ' || count(*) from information_schema.routines where routine_name in ('remove_fabric','restore_fabric')"
