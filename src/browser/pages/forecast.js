@@ -5,11 +5,12 @@
 // Depends on: db.js, ui.js, files, allOrders, gridView, lib/forecast, forecastGrid, formula. Used by: app.js route #/forecast.
 import { db } from '../db.js';
 import { h, fmt, showError, clear } from '../ui.js';
-import { workbookBlob, downloadBlob } from '../files.js';
+import { downloadBlob } from '../files.js';
+import { styledWorkbookBlob } from '../styledExcel.js';
 import { loadAllOrders } from '../allOrders.js';
 import { gridView } from './gridView.js';
 import { buildForecast, sortForecastRows } from '../../lib/forecast.js';
-import { forecastTable, forecastExcelRows, formulaLookup, formulaColumnNames, normName } from '../../lib/forecastGrid.js';
+import { forecastTable, forecastLayout, shippedByPoLayout, formulaLookup, formulaColumnNames, normName } from '../../lib/forecastGrid.js';
 import { parseFormula, evaluateFormula, formulaNames } from '../../lib/formula.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -173,11 +174,11 @@ export async function render(el) {
   }
 
   // ───────── Excel
-  function download() {
+  async function download() {
     const { model, table } = state;
     const byPo = [['Style', 'SO', 'PO', 'Ordered', 'Excess', 'Shipped', 'Short', 'Open', 'Corrected', 'Reason'],
       ...model.rows.flatMap((r) => r.pos.map((p) => [r.styleName, r.soNo, p.poNo, p.ordered, p.excess, p.shipped, p.short, p.open, p.corrected ? 'yes' : '', p.reason]))];
-    downloadBlob(`Shipment_forecast_${state.from}_${state.to}.xlsx`, workbookBlob({ Forecast: forecastExcelRows(table), 'Shipped by PO': byPo }));
+    try { downloadBlob(`Shipment_forecast_${state.from}_${state.to}.xlsx`, await styledWorkbookBlob([forecastLayout(table, { from: state.from, to: state.to }), shippedByPoLayout(byPo)])); } catch (ex) { showError(err, ex); }
   }
 
   const refresh = () => { compute(); drawAll(); };

@@ -124,3 +124,76 @@ export function formulaLookup(table, rowIdx = 0) {
 
 /** Names a formula may use (for the "insert column" list): every column except days. */
 export const formulaColumnNames = (table) => table.cols.filter((c) => !c.day).map((c) => c.ctx ?? c.label);
+
+// ───────── the formatted Excel look (painted by browser/styledExcel.js)
+const NAVY = 'FF1F4E79', MONTH_FILL = ['FF2E75B6', 'FF548235'], MONTH_TINT = ['FFDDEBF7', 'FFE2EFDA'], GREY_DARK = 'FF595959', GREY_TINT = 'FFEDEDED';
+const colLetter = (i) => { let n = i + 1, s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const FORMAT_OF = (c) => {
+  if (c.get) return '';
+  if (c.extra) return c.extra.kind === 'text' ? '' : 'dec2';
+  if (c.key === 'price') return 'dec2';
+  if (c.key.startsWith('fabric') || c.field?.startsWith('fab')) return 'dec1';
+  return 'int';
+};
+
+/**
+ * The forecast as a formatted sheet: title, a coloured band (one colour per month), column names, one row per style (zebra stripes),
+ * a total row with live SUM formulas. Plain data; styledExcel.js paints it.
+ * @param {ReturnType<typeof forecastTable>} table @param {{from:string,to:string}} info
+ */
+export function forecastLayout(table, { from, to }) {
+  const width = table.cols.length;
+  const title = [`Shipment forecast — ${monthTitle(from)} to ${monthTitle(to)} · ${table.body.length} styles`, ...Array(width - 1).fill('')];
+  const band = Array(width).fill(''), bandFills = Array(width).fill(NAVY), headFills = Array(width).fill(GREY_TINT);
+  const merges = [[0, 0, 0, width - 1]];
+  const monthOrder = [...new Set(table.cols.filter((c) => c.group).map((c) => c.group))];
+  const starts = [];
+  let baseEnd = table.cols.findIndex((c) => c.group);
+  if (baseEnd < 0) baseEnd = width;
+  band[2] = 'Order, shipped and fabric'; if (baseEnd - 1 > 2) merges.push([1, 2, 1, baseEnd - 1]);
+  table.cols.forEach((c, i) => {
+    if (c.group) {
+      const mi = monthOrder.indexOf(c.group) % 2;
+      bandFills[i] = MONTH_FILL[mi]; headFills[i] = MONTH_TINT[mi];
+      if (table.cols[i - 1]?.group !== c.group) {
+        starts.push(i);
+        const last = table.cols.reduce((t, x, j) => (x.group === c.group ? j : t), i);
+        band[i] = table.head[0].find((hc) => hc.month === c.group)?.label ?? c.group;
+        if (last > i) merges.push([1, i, 1, last]);
+      }
+    } else if (i >= baseEnd) { bandFills[i] = GREY_DARK; if (c.key === 'later') starts.push(i); }
+    else if (i > 1) { headFills[i] = 'FFF2F2F2'; }
+  });
+  starts.push(...[2].filter((i) => i < width));
+  const header = table.cols.map((c) => (c.day ? c.label : c.label));
+  const rows = [{ kind: 'title', values: title }, { kind: 'band', values: band, fills: bandFills }, { kind: 'header', values: header, fills: headFills }];
+  const val = (c) => (c.v === null || c.v === undefined ? '' : c.v);
+  table.body.forEach((r, i) => rows.push({ kind: 'line', zebra: i % 2 === 1, values: r.cells.map(val), tones: [] }));
+  const first = 4, last = 3 + table.body.length;     // Excel rows of the first and last style
+  const formulas = {};
+  const totalValues = table.total.map((c, i) => {
+    const col = table.cols[i];
+    if (col.get) return col.key === 'style' ? 'Total' : '';
+    const v = val(c);
+    if (typeof v !== 'number' || col.extra || col.key === 'price' || !table.body.length) return v;
+    const sum = table.body.reduce((t, r) => t + (Number(r.cells[i].v) || 0), 0);
+    if (Math.abs(sum - v) < 1e-6 * Math.max(1, Math.abs(v))) formulas[i] = { formula: `SUM(${colLetter(i)}${first}:${colLetter(i)}${last})`, result: v };
+    return v;
+  });
+  rows.push({ kind: 'total', values: totalValues, formulas });
+  const widths = table.cols.map((c) => (c.key === 'so' ? 7 : c.key === 'style' ? 26 : c.key === 'unit' ? 6 : c.day ? 9 : c.extra ? 18 : c.field === 'value' ? 12 : c.key.startsWith('fabric') ? 12 : 11));
+  return {
+    name: 'Forecast', rows, merges, colFormats: table.cols.map(FORMAT_OF), widths, groupStarts: starts,
+    freeze: { rows: 3, cols: 2 }, filterRow: 2, splitCol: null,
+    print: { landscape: true, repeatRows: [1, 3], fitWidth: true },
+  };
+}
+
+/** @param {any[][]} byPo header row first (the "Shipped by PO" list) */
+export function shippedByPoLayout(byPo) {
+  const [header, ...body] = byPo;
+  const rows = [{ kind: 'title', values: ['Shipped by PO', ...Array(header.length - 1).fill('')] }, { kind: 'header', values: [...header] },
+    ...body.map((values, i) => ({ kind: 'line', zebra: i % 2 === 1, values: [...values], tones: [] }))];
+  return { name: 'Shipped by PO', rows, merges: [[0, 0, 0, header.length - 1]], colFormats: ['', '', '', 'int', 'int', 'int', 'int', 'int', '', ''], widths: [26, 8, 14, 11, 10, 10, 10, 10, 10, 40],
+    freeze: { rows: 2, cols: 0 }, filterRow: 1, splitCol: null, print: { landscape: true, repeatRows: [1, 2], fitWidth: true } };
+}

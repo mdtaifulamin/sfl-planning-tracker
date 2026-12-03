@@ -3,7 +3,7 @@
 // Depends on: vendor/exceljs.min.js (window.ExcelJS). Used by: Shipments page (download).
 
 const NAVY = 'FF1F4E79', BLUE = 'FF2E75B6', GREEN = 'FF548235', LIGHT_BLUE = 'FFDDEBF7', LIGHT_GREEN = 'FFE2EFDA', GREY = 'FFF2F2F2', LINE = 'FFC9CCD1';
-const FORMATS = { int: '#,##0', dec2: '#,##0.00', date: 'dd-mmm-yy' };
+const FORMATS = { int: '#,##0', dec1: '#,##0.0', dec2: '#,##0.00', date: 'dd-mmm-yy' };
 const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 const thin = { style: 'thin', color: { argb: LINE } };
 const box = { top: thin, left: thin, bottom: thin, right: thin };
@@ -36,13 +36,14 @@ function paintSheet(ws, L) {
       cell.border = box;
       cell.alignment = { vertical: 'middle', horizontal: fmt ? 'right' : 'left' };
       const right = L.splitCol !== null && c >= L.splitCol;
+      const groupEdge = L.groupStarts?.includes(c) ? { left: { style: 'medium', color: { argb: NAVY } } } : null;
       if (L.splitCol !== null && c === L.splitCol) cell.border = { ...box, left: { style: 'medium', color: { argb: NAVY } } };
       if (row.kind === 'title') {
         cell.fill = solid(NAVY); cell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } }; cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; cell.border = {};
       } else if (row.kind === 'band') {
-        cell.fill = solid(right ? GREEN : BLUE); cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.fill = solid(row.fills?.[c] ?? (right ? GREEN : BLUE)); cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; cell.alignment = { vertical: 'middle', horizontal: 'center' };
       } else if (row.kind === 'header') {
-        cell.fill = solid(right ? LIGHT_GREEN : LIGHT_BLUE); cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: right ? 'FF375623' : NAVY } };
+        cell.fill = solid(row.fills?.[c] ?? (right ? LIGHT_GREEN : LIGHT_BLUE)); cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: right ? 'FF375623' : NAVY } };
         cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
       } else if (row.kind === 'total') {
         cell.fill = solid(LIGHT_BLUE); cell.font = { name: 'Calibri', size: 10, bold: true };
@@ -50,6 +51,8 @@ function paintSheet(ws, L) {
       } else if (row.kind === 'trim' && right) {
         cell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF7B8794' } };
       }
+      if (row.zebra && row.kind === 'line') cell.fill = solid('FFF7F9FC');
+      if (groupEdge && row.kind !== 'title') cell.border = { ...cell.border, ...groupEdge };
       const tone = row.tones?.[c];
       if (tone) cell.font = { ...cell.font, bold: tone === 'red', color: { argb: tone === 'red' ? 'FFC00000' : 'FF2E7D32' } };
     });

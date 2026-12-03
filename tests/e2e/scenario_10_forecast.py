@@ -149,10 +149,10 @@ def check_forecast_flags_correction_and_excel(page, base, fx):
     dl.value.save_as(out)
     wb = load_workbook(out, data_only=True)
     assert wb.sheetnames == ['Forecast', 'Shipped by PO']
-    head = [c for c in next(wb['Forecast'].iter_rows(min_row=2, max_row=2, values_only=True))]
+    head = [c for c in next(wb['Forecast'].iter_rows(min_row=3, max_row=3, values_only=True))]
     assert 'Order qty' in head and 'Balance' in head
     po_rows = list(wb['Shipped by PO'].iter_rows(values_only=True))
-    assert any(r[2] == PO and r[8] == 'yes' for r in po_rows[1:]), po_rows
+    assert any(r[2] == PO and r[8] == 'yes' for r in po_rows[2:]), po_rows
 
 def check_forecast_extra_columns_text_and_formula(page, base, fx):
     save_so(page, base, fx)

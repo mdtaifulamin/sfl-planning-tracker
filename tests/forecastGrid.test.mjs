@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forecastTable, forecastExcelRows, formulaLookup } from '../src/lib/forecastGrid.js';
+import ExcelJS from 'exceljs';
+import { forecastTable, forecastExcelRows, forecastLayout, shippedByPoLayout, formulaLookup } from '../src/lib/forecastGrid.js';
+import { buildWorkbook } from '../src/browser/styledExcel.js';
 
 const month = (qty, value, fabReq = 0, fabRec = 0, fabBal = 0) => ({ qty, value, fabReq, fabRec, fabBal });
 const row = { styleId: 's1', styleName: 'PADDY PRO', soNo: '30003525', unit: 'KG', price: 10.75, orderQty: 1620, excess: 20, shipped: 700, short: 0, balance: 920, pastDue: 320, later: 0,
@@ -68,4 +70,29 @@ test('formulaLookup resolves names loosely, extras included, unknown throws', ()
   const look = formulaLookup(t, 0);
   assert.equal(look('balance'), 920); assert.equal(look('Price/pcs'), 10.75); assert.equal(look('Dec 2026 Qty'), 700);
   assert.throws(() => look('Nope'), /Unknown column/);
+});
+
+test('formatted Excel layout: title, month bands, header, striped styles, SUM totals', async () => {
+  const t = forecastTable(model, { extras: [{ id: 'a', name: 'Remark', kind: 'text', formula: null }] });
+  const L = forecastLayout(t, { from: '2026-12', to: '2027-01' });
+  assert.deepEqual(L.rows.map((r) => r.kind), ['title', 'band', 'header', 'line', 'line', 'total']);
+  assert.match(L.rows[0].values[0], /Shipment forecast — Dec 2026 to Jan 2027 · 2 styles/);
+  assert.equal(L.rows[1].values.filter((v) => v === 'Dec 2026' || v === 'Jan 2027').length, 2);
+  assert.deepEqual(L.rows.slice(3, 5).map((r) => r.zebra), [false, true]);
+  const orderCol = t.cols.findIndex((c) => c.key === 'orderQty');
+  assert.equal(L.rows.at(-1).formulas[orderCol].formula, 'SUM(D4:D5)');
+  assert.equal(L.colFormats[orderCol], 'int'); assert.equal(L.colFormats[t.cols.findIndex((c) => c.key === 'price')], 'dec2');
+  assert.equal(L.colFormats[t.cols.findIndex((c) => c.key === 'm:2027-01:fabReq')], 'dec1');
+  assert.equal(L.rows.at(-1).formulas[t.cols.findIndex((c) => c.key === 'price')], undefined, 'price has no total');
+  const wb = buildWorkbook(ExcelJS, [L, shippedByPoLayout([['Style', 'SO', 'PO', 'Ordered', 'Excess', 'Shipped', 'Short', 'Open', 'Corrected', 'Reason'], ['A', '3525', 'P1', 10, 0, 5, 0, 5, '', '']])]);
+  const back = new ExcelJS.Workbook(); await back.xlsx.load(await wb.xlsx.writeBuffer());
+  const ws = back.getWorksheet('Forecast');
+  assert.equal(ws.getCell('A1').fill.fgColor.argb, 'FF1F4E79');
+  const decCol = t.cols.findIndex((c) => c.key === 'm:2026-12:qty') + 1, janCol = t.cols.findIndex((c) => c.key === 'm:2027-01:qty') + 1;
+  assert.notEqual(ws.getCell(2, decCol).fill.fgColor.argb, ws.getCell(2, janCol).fill.fgColor.argb, 'each month has its own colour');
+  assert.equal(ws.getCell(6, orderCol + 1).value.formula, 'SUM(D4:D5)');
+  assert.equal(ws.getCell(4, orderCol + 1).numFmt, '#,##0');
+  assert.deepEqual([ws.views[0].xSplit, ws.views[0].ySplit], [2, 3]);
+  assert.ok(ws.autoFilter && ws.pageSetup.orientation === 'landscape');
+  assert.equal(back.getWorksheet('Shipped by PO').getCell('A1').value, 'Shipped by PO');
 });

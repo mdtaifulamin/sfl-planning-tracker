@@ -20,15 +20,26 @@ export function gridView(table, { onMonth, onColumn, onCell } = {}) {
   const frozenCls = (c) => (c < table.frozen ? ` frozen f${c}` : '');
   const style = (c) => (c < table.frozen ? { left: `${FROZEN_WIDTH.slice(0, c).reduce((t, w) => t + w, 0)}px`, minWidth: `${FROZEN_WIDTH[c]}px`, maxWidth: `${FROZEN_WIDTH[c]}px` } : undefined);
 
+  // month blocks get alternating tints and a stronger left edge (class mg0 / mg1, mstart on the first column of a block)
+  const months = new Map();
+  table.cols.forEach((c) => { if (c.group && !months.has(c.group)) months.set(c.group, months.size); });
+  const groupClasses = (c) => { const col = table.cols[c]; if (!col?.group) return []; return [`mg${months.get(col.group) % 2}`, ...(table.cols[c - 1]?.group !== col.group ? ['mstart'] : [])]; };
+
   const headCell = (hc) => {
     const idx = table.cols.findIndex((c) => c.key === hc.key);
     const cls = `${hc.month ? 'month' : ''}${idx >= 0 && idx < table.frozen ? ` frozen f${idx}` : ''}`;
     const content = hc.month ? [hc.label, ' ', h('button.link', { type: 'button', title: hc.open ? 'Hide the days' : 'Show the days', 'data-month': hc.month, onclick: () => onMonth?.(hc.month) }, hc.open ? '[–]' : '[+]')]
       : hc.extra ? [hc.label, ' ', h('button.link', { type: 'button', title: 'Edit column', onclick: () => onColumn?.(table.cols[idx].extra, 'edit') }, '✎'), h('button.link', { type: 'button', title: 'Delete column', onclick: () => onColumn?.(table.cols[idx].extra, 'delete') }, '×')]
         : hc.label;
-    return h(`th.${(cls.trim() || 'h').split(/\s+/).join('.')}`, { colSpan: hc.colspan, rowSpan: hc.rowspan, style: idx >= 0 ? style(idx) : undefined, 'data-key': hc.key }, content);
+    const th = h(`th.${(cls.trim() || 'h').split(/\s+/).join('.')}`, { colSpan: hc.colspan, rowSpan: hc.rowspan, style: idx >= 0 ? style(idx) : undefined, 'data-key': hc.key }, content);
+    if (hc.month) th.classList.add(...groupClasses(table.cols.findIndex((c) => c.group === hc.month)));
+    return th;
   };
-  const thead = h('thead', h('tr', table.head[0].map(headCell)), h('tr', table.head[1].map((hc) => h('th.sub', { 'data-key': hc.key }, hc.label))));
+  const thead = h('thead', h('tr', table.head[0].map(headCell)), h('tr', table.head[1].map((hc) => {
+    const th = h('th.sub', { 'data-key': hc.key }, hc.label);
+    th.classList.add(...groupClasses(table.cols.findIndex((c) => c.key === hc.key)));
+    return th;
+  })));
 
   const tbody = h('tbody', ...Array.from({ length: rows }, (_, r) => {
     const isTotal = r === table.body.length;
@@ -36,6 +47,7 @@ export function gridView(table, { onMonth, onColumn, onCell } = {}) {
       const cell = cellAt(r, c);
       const col = table.cols[c];
       const td = h(`td.${col.align}${frozenCls(c).replace(/ /g, '.')}${cell.error ? '.err' : ''}${col.extra?.kind === 'text' ? '.typed' : ''}`, { 'data-r': r, 'data-c': c, 'data-col': col.key, title: cell.error ?? undefined, style: style(c) }, cell.text);
+      td.classList.add(...groupClasses(c));
       return td;
     });
     tds.push(rowTds);
