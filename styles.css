@@ -146,7 +146,8 @@ input.cell::placeholder { color: #aab2bd; opacity: 1; }
 #fabric thead th.wk-name { border-left: 2px solid #fff; }
 #fabric thead tr.band th { height: 26px; line-height: 26px; padding: 0 4px; white-space: nowrap; }
 #fabric thead tr.cols th { top: 26px; height: 28px; line-height: 28px; padding: 0 7px; white-space: nowrap; }
-.b-fabric { background: #2e75b6; } .b-qty { background: #548235; } .b-recv { background: #7a5c99; } .b-week { background: #7a5c99; }
+#fabric thead tr.band th.b-fabric { background: #1f4e79; color: #fff; } #fabric thead tr.band th.b-qty { background: #3b6d23; color: #fff; } #fabric thead tr.band th.b-recv { background: #5b3f7a; color: #fff; } #fabric thead tr.band th.b-week { background: #5b3f7a; color: #fff; }
+#fabric td input.expected { min-width: 128px; }
 #fabric th.num, #fabric td.num { text-align: right; }
 #fabric td.wk-start, #fabric th.wk-start { border-left: 2px solid #7a5c99; }
 #fabric td.desc { position: sticky; left: 0; z-index: 2; background: #fff; min-width: 230px; max-width: 320px; }

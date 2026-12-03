@@ -148,3 +148,14 @@ def check_fabric_screen_marks_body_and_trim_fabric(page, base, fx):
     assert page.locator('#fabric .part.role-body').count() >= 1                 # one Body per color group
     body = page.locator('#fabric tbody tr[data-material]', has=page.locator('.role-body')).first
     assert body.locator('td').nth(3).inner_text().strip().upper() not in ('PC', 'PCS'), body.inner_text()   # the Body is never a piece item
+
+def check_fabric_header_text_is_readable(page, base, fx):
+    # the coloured group band over the Fabric table must have enough contrast (white text on a light background was unreadable)
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('#fabric thead tr.band th')
+    ratios = page.evaluate("""() => {
+      const lum = (c) => { const [r, g, b] = c.match(/\\d+/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      return [...document.querySelectorAll('#fabric thead th')].map((th) => { const s = getComputedStyle(th); const a = lum(s.color) + .05, b = lum(s.backgroundColor) + .05; return [th.textContent.trim(), Math.max(a, b) / Math.min(a, b)]; });
+    }""")
+    bad = [r for r in ratios if r[1] < 4.5]
+    assert not bad, bad
