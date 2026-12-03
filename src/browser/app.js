@@ -38,12 +38,16 @@ function match(hash) {
 async function drawHeader(profile) {
   const top = clear(document.getElementById('top'));
   const setH = () => document.documentElement.style.setProperty('--top-h', `${top.offsetHeight}px`);
-  if (!top.dataset.sized) { top.dataset.sized = '1'; window.addEventListener('resize', setH); }
+  if (!top.dataset.sized) { top.dataset.sized = '1'; window.addEventListener('resize', () => { setH(); top.centreNav?.(); }); }
   const here = location.hash.split('/')[1] ?? '';
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
   top.append(h('span.brand', h('span.logo', 'SF'), h('span.brand-text', h('b', 'Planning Tracker'), h('small', 'Square Fashions'))));
   if (profile) {
-    top.append(h('nav', link('#/orders', 'Orders'), link('#/upload', 'Upload'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/shipments', 'Shipments'), link('#/forecast', 'Forecast'), link('#/shipped', 'Shipped file'), link('#/archived', 'Archived'), link('#/settings', 'Settings')));
+    const nav = h('nav', link('#/orders', 'Orders'), link('#/upload', 'Upload'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/shipments', 'Shipments'), link('#/forecast', 'Forecast'), link('#/shipped', 'Shipped file'), link('#/archived', 'Archived'), link('#/settings', 'Settings'));
+    top.append(nav);
+    // keep the current tab in view when the tray has to scroll sideways (narrow screens)
+    const centre = () => { const a = nav.querySelector('a.active'); if (!a || nav.scrollWidth <= nav.clientWidth) return; const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect(); nav.scrollLeft += (r.left + r.width / 2) - (n.left + n.width / 2); };
+    requestAnimationFrame(centre); setTimeout(centre, 150); top.centreNav = centre;
   }
   top.append(h('span.spacer'));
   if (db.mode === 'demo') top.append(h('span.badge', { title: 'Data stays in this browser only. Fill src/config.js to share.' }, 'DEMO MODE'));

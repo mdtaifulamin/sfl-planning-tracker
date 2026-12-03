@@ -190,17 +190,19 @@ def check_forecast_sort_by_so(page, base, fx):
     save_so(page, base, fx)
     page.goto(base + '#/forecast'); page.wait_for_selector('#fc-sort')
     so = lambda: page.locator('#forecast-grid tbody tr, table tbody tr').evaluate_all("rows => rows.map((r) => r.cells[0] && r.cells[0].textContent.trim()).filter(Boolean)")
-    assert page.input_value('#fc-sort') == 'style'
-    page.select_option('#fc-sort', 'so')
-    page.reload(); page.wait_for_selector('#fc-sort')
-    assert page.input_value('#fc-sort') == 'so', 'the choice is remembered'
+    assert page.input_value('#fc-sort') == 'so', 'SO wise by default'
     page.select_option('#fc-sort', 'style')
+    page.reload(); page.wait_for_selector('#fc-sort')
+    assert page.input_value('#fc-sort') == 'style', 'the choice is remembered'
+    page.select_option('#fc-sort', 'so')
 
 def check_forecast_dashboard_summary_follows_range_and_hides(page, base, fx):
     from common import save_so
     save_so(page, base, fx)
     _upload_shipped(page, base, FIRST, True)
     _open_forecast(page, base, '2026-11', '2027-02')
+    assert page.inner_text('#dash-toggle') == 'Show summary' and page.locator('#forecast-dashboard').count() == 0, 'hidden by default'
+    page.click('#dash-toggle')
     page.wait_for_selector('#forecast-dashboard .dash-card')
     assert page.locator('#forecast-dashboard .dash-card').count() == 5
     text = page.inner_text('#forecast-dashboard')
@@ -223,6 +225,7 @@ def check_forecast_dashboard_animates_and_marks_this_month(page, base, fx):
     _upload_shipped(page, base, FIRST, True)
     this_month = page.evaluate("() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }")
     _open_forecast(page, base, this_month, this_month)
+    page.click('#dash-toggle')
     page.wait_for_selector('#forecast-dashboard .dash-card')
     assert page.locator('#forecast-dashboard .mb.now').count() == 1, 'the current month is marked'
     assert 'this month' in page.inner_text('#forecast-dashboard .mb.now').lower()

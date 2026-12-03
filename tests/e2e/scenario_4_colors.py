@@ -69,8 +69,8 @@ def check_top_bar_and_so_menu_stay_in_view_while_scrolling(page, base, fx):
     bar, menu, title = (page.locator(s).bounding_box() for s in ('header#top', 'nav.so-nav', '.sticky-head h1'))
     assert bar['y'] == 0 and bar['height'] > 20, bar                                    # top bar stays at the top
     assert 0 <= menu['y'] - (bar['y'] + bar['height']) <= 16, (bar, menu)               # SO menu sits right under it
-    assert menu['y'] + menu['height'] <= title['y'] + 1 and title['y'] < 140, (menu, title)   # and the title row with the Remove button
+    assert menu['y'] + menu['height'] <= title['y'] + 1 and title['y'] < bar['height'] + 60, (menu, title)   # and the title row with the Remove button
     assert page.locator('button:has-text("Remove selected link")').is_visible()
     page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('nav.so-nav')
     page.evaluate('window.scrollTo(0, 400)'); page.wait_for_timeout(200)
-    assert page.locator('nav.so-nav').bounding_box()['y'] < 80 and page.locator('#so-switch').is_visible()   # the SO menu stays on every SO screen
+    assert page.locator('nav.so-nav').bounding_box()['y'] < page.locator('header#top').bounding_box()['height'] + 20 and page.locator('#so-switch').is_visible()   # the SO menu stays on every SO screen

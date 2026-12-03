@@ -415,3 +415,18 @@ header#top nav a, nav.so-nav a.step { text-decoration: none; }
 .mb.now .mb-label { color: var(--brand-hi); }
 @keyframes dash-pulse { 0% { box-shadow: 0 0 0 0 rgba(44, 106, 163, .45); } 70%, 100% { box-shadow: 0 0 0 10px rgba(44, 106, 163, 0); } }
 @media (prefers-reduced-motion: reduce) { .dashboard .mb-fill, .dashboard .dc-fill, .dashboard .rk-fill, .mb.now .mb-col { animation: none; } }
+
+/* Header layout: one row on wide screens; when the tabs can't fit beside the logo and user, they get their own full-width row.
+   Tabs share the tray evenly; on phones the tray scrolls sideways (the current tab is scrolled into view, the edges fade). */
+header#top { flex-wrap: wrap; row-gap: 8px; }
+header#top nav a { flex: 1 0 auto; text-align: center; }
+@media (max-width: 1500px) {
+  header#top { padding-top: 8px; padding-bottom: 8px; }
+  header#top nav { order: 10; flex: 1 1 100%; }
+  header#top .spacer { flex: 1; }
+}
+@media (max-width: 760px) {
+  header#top nav a { flex: 0 0 auto; padding: 6px 12px; }
+  header#top nav { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); }
+}
+@media (max-width: 520px) { header#top .brand-text { display: none; } header#top { gap: 10px; } header#top button.signout { padding: 4px 10px; } }

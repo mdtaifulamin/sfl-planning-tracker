@@ -34,3 +34,18 @@ def check_nav_tray_shows_current_tab_and_loading_view_exists(page, base, fx):
     page.evaluate("""() => { const el = document.getElementById('app'); el.replaceChildren(); }""")
     page.goto(base + '#/settings'); page.wait_for_selector('#db-size')
     assert page.locator('header#top nav a.active').inner_text() == 'Settings'
+
+
+def check_nav_shows_every_tab_on_laptop_and_phone(page, base, fx):
+    from common import sign_in
+    sign_in(page, base)
+    for width, name in ((1280, 'laptop'), (1600, 'wide'), (400, 'phone')):
+        page.set_viewport_size({'width': width, 'height': 800})
+        page.goto(base + '#/archived'); page.wait_for_selector('header#top nav a.active')
+        page.wait_for_timeout(200)
+        nav = page.locator('header#top nav')
+        if width >= 1000:
+            assert nav.evaluate("n => n.scrollWidth <= n.clientWidth + 1"), f'all tabs fit on a {name} screen'
+        box, a = nav.bounding_box(), page.locator('header#top nav a.active').bounding_box()
+        assert box['x'] - 1 <= a['x'] and a['x'] + a['width'] <= box['x'] + box['width'] + 1, f'current tab is visible on a {name} screen'
+        page.screenshot(path=f'/tmp/nav_{name}.png', clip={'x': 0, 'y': 0, 'width': width, 'height': 130})

@@ -26,8 +26,8 @@ export async function render(el) {
   const unmatchedNote = h('p.muted', { id: 'unmatched-note' });
   const gridBox = h('div', { id: 'forecast-grid' });
   const dashBox = h('div', { id: 'forecast-dash-box' });
-  let dashOpen = true;
-  try { dashOpen = localStorage.getItem('forecast-dash') !== 'closed'; } catch { /* open */ }
+  let dashOpen = false;   // the summary is hidden until someone asks for it (the choice is remembered)
+  try { dashOpen = localStorage.getItem('forecast-dash') === 'open'; } catch { /* hidden */ }
   const dashBtn = h('button', { id: 'dash-toggle', type: 'button', onclick: () => { dashOpen = !dashOpen; try { localStorage.setItem('forecast-dash', dashOpen ? 'open' : 'closed'); } catch { /* not saved */ } drawDash(); } });
   function drawDash() {
     dashBtn.textContent = dashOpen ? 'Hide summary' : 'Show summary';
@@ -62,8 +62,8 @@ export async function render(el) {
     compute(); drawAll();
   }
 
-  let sortMode = 'style';
-  try { sortMode = localStorage.getItem('forecast-sort') === 'so' ? 'so' : 'style'; } catch { /* keep the default */ }
+  let sortMode = 'so';   // SO wise unless someone picked By style
+  try { sortMode = localStorage.getItem('forecast-sort') === 'style' ? 'style' : 'so'; } catch { /* keep the default */ }
   function compute() {
     state.model = buildForecast({ orders: state.orders, plan: state.plan, shipped: state.stored, aliases: state.meta.aliases, corrections: state.meta.corrections, today: today(), from: state.from, to: state.to });
     state.expanded = new Set([...state.expanded].filter((m) => state.model.months.includes(m)));
