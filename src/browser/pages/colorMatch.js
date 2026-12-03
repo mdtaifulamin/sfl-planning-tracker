@@ -38,7 +38,12 @@ export async function render(el, { soNo }) {
   let selectedLine = null;   // { section, key }
   const removeBtn = h('button', { disabled: true, onclick: () => selectedLine?.remove() }, 'Remove selected link');
   el.append(soNav(soNo, 'colors'), h('div.row', h('h1', 'Link colors'), removeBtn),
-    h('p.muted', 'Drag from a dot to a dot to link (or click one dot, then the other). Click a line to select it, then remove it. One fabric may serve several colors.'));
+    h('p.muted', 'Drag from a dot to a dot to link (or click one dot, then the other). Click a line to select it: a ✕ Remove link button appears on it (or press Delete). One fabric may serve several colors.'));
+
+  window.addEventListener('keydown', (e) => {
+    if (!el.isConnected || !selectedLine || !['Delete', 'Backspace'].includes(e.key) || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName ?? '')) return;
+    e.preventDefault(); selectedLine.remove();
+  });
 
   for (const style of order.styles) {
     const data = styleData(style);
@@ -67,8 +72,10 @@ export async function render(el, { soNo }) {
     const colPo = h('div.col', h('h3', 'PO colors (PDF)'), data.poColors.length ? data.poColors.map((p) => item('po', { 'data-id': p.id }, p.label, `${fmt.qty(p.qty)} pcs`))
       : h('p.muted.small', 'No PO PDFs saved for this style yet.'));
     const grid = h('div.link-grid', colFab, colSap, colPo);
+    // the delete option appears right on the selected line (and the top button / Delete key do the same)
+    const chip = h('button.link-remove', { type: 'button', hidden: true, title: 'Remove this link', onclick: () => selectedLine?.remove() }, '✕ Remove link');
     const section = h('section.card.style-links', { 'data-style': style.sap_name },
-      h('div.row', h('h2', style.sap_name), status), h('div.link-area', svg, grid));
+      h('div.row', h('h2', style.sap_name), status), h('div.link-area', svg, grid, chip));
 
     const find = (kind, id) => section.querySelector(kind === 'sap' ? `.item.sap[data-code="${CSS.escape(id)}"]` : `.item.${kind}[data-id="${CSS.escape(id)}"]`);
     // where a line touches an item: its dot, or (SAP color linked to a PO color) the SAP box's right edge
@@ -78,6 +85,7 @@ export async function render(el, { soNo }) {
       return [d.left + d.width / 2 - a.left, d.top + d.height / 2 - a.top];
     };
 
+    let selectedLink = null;   // the selected link of this style; kept when the lines are redrawn (resize, another change)
     function draw() {
       const links = getLinks();
       const st = linkStatus(links, data);
@@ -88,6 +96,7 @@ export async function render(el, { soNo }) {
       const area = section.querySelector('.link-area');
       svg.setAttribute('width', area.offsetWidth); svg.setAttribute('height', area.offsetHeight);
       svg.replaceChildren();
+      chip.hidden = true;
       for (const l of links) {
         const a = find('sap', l.sapColorCode), b = find(l.targetKind, l.targetId);
         if (!a || !b) continue;
@@ -96,15 +105,28 @@ export async function render(el, { soNo }) {
         const mx = (x1 + x2) / 2;
         path.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
         path.setAttribute('class', `link${l.auto ? ' auto' : ''}`);
-        path.addEventListener('click', () => {
-          svg.querySelectorAll('path.selected').forEach((p) => p.classList.remove('selected'));
-          path.classList.add('selected');
-          selectedLine = { remove: async () => { await setLinks(getLinks().filter((x) => x !== l)); selectedLine = null; removeBtn.disabled = true; draw(); } };
+        // a wider invisible line on top makes the thin line easy to click
+        const hit = document.createElementNS(SVG, 'path');
+        hit.setAttribute('d', path.getAttribute('d')); hit.setAttribute('class', 'hit');
+        const pick = () => {
+          document.querySelectorAll('.link-area svg path.selected').forEach((p) => p.classList.remove('selected'));
+          document.querySelectorAll('.link-remove').forEach((c) => { c.hidden = true; });
+          path.classList.add('selected'); selectedLink = l;
+          selectedLine = { remove: async () => { await setLinks(getLinks().filter((x) => x !== l)); selectedLine = null; selectedLink = null; removeBtn.disabled = true; draw(); } };
           removeBtn.disabled = false;
-        });
-        svg.append(path);
+          chip.style.left = `${mx}px`; chip.style.top = `${(y1 + y2) / 2}px`; chip.hidden = false;
+        };
+        hit.addEventListener('click', pick); path.addEventListener('click', pick);
+        svg.append(path, hit);
+        if (l === selectedLink) pick();
       }
     }
+
+    section.addEventListener('click', (e) => {
+      if (e.target.closest('.link-remove') || e.target.closest('path')) return;
+      chip.hidden = true; selectedLink = null; svg.querySelectorAll('path.selected').forEach((p) => p.classList.remove('selected'));
+      if (selectedLine && !section.querySelector('path.selected')) { selectedLine = null; removeBtn.disabled = true; }
+    });
 
     // linking by drag or by two clicks
     let start = null, pending = null;

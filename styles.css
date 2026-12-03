@@ -262,3 +262,6 @@ table.sewing .wk-line .q { font-variant-numeric: tabular-nums; text-align: right
 #fabric td.desc { position: sticky; }
 #fabric button.remove-line { float: right; margin: 0 0 2px 6px; padding: 0 6px; line-height: 18px; font-size: 12px; color: #8a94a6; background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
 #fabric button.remove-line:hover, #fabric button.remove-line:focus-visible { color: #b42318; border-color: #f0b4ae; background: #fff5f4; }
+.link-area svg path.hit { stroke: transparent; stroke-width: 14; }
+.link-area .link-remove { position: absolute; z-index: 6; transform: translate(-50%, -50%); padding: 3px 10px; font-size: 12px; color: #fff; background: var(--bad); border: 0; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.3); cursor: pointer; white-space: nowrap; }
+.link-area .link-remove[hidden] { display: none; }
