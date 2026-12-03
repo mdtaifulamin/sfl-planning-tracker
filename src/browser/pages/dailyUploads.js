@@ -11,7 +11,7 @@ import { parseFabricReceived } from '../../lib/reports/fabricReceived.js';
 import { parseCutting } from '../../lib/reports/cutting.js';
 import { parsePrinting } from '../../lib/reports/printing.js';
 import { parseEmbroidery } from '../../lib/reports/embroidery.js';
-import { matchProgress, matchReceipts } from '../../lib/dailyMatch.js';
+import { matchProgress, matchReceipts, groupUnmatched } from '../../lib/dailyMatch.js';
 import { buildProgressRows } from '../../lib/progress.js';
 
 const KINDS = {
@@ -27,6 +27,7 @@ export async function render(el) {
   const err = h('div.error');
   const summary = h('div', { id: 'daily-summary' });
   const unknownBox = h('div', { id: 'daily-unknown' });
+  const unbookedBox = h('div', { id: 'daily-unbooked' });
   const result = h('div', { id: 'daily-result' });
   const saveBtn = h('button.primary', { onclick: () => save() }, 'Save today\'s figures');
   const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls', id: 'daily-files-input' });
@@ -34,7 +35,7 @@ export async function render(el) {
 
   el.append(h('h1', 'Daily uploads'),
     h('div.card', dropZone('Drop today\'s reports here', 'Fabric received, cutting, printing, embroidery — any order', input, (fs) => add(fs)), err),
-    summary, unknownBox, h('div.row', saveBtn), result);
+    summary, unbookedBox, unknownBox, h('div.row', saveBtn), result);
   summary.remove();   // shown once files are read
   const waiting = take('daily');
 
@@ -70,9 +71,18 @@ export async function render(el) {
         const ours = kind === 'fabric' ? `${r.matched.length} receipt${r.matched.length === 1 ? '' : 's'}` : `${r.matched.length} rows`;
         const needs = kind === 'fabric' ? (r.unmatchedMaterials ? `${r.unmatchedMaterials} material(s) not in our bookings` : '')
           : (r.unknownStyles.length ? `${r.unknownStyles.length} style name(s) to confirm` : '');
-        return h('tr', h('td', KINDS[kind].label), h('td.small', f.name), h('td', dates.map(fmt.date).join(', ')), h('td.num', f.recs.length),
+        return h('tr', h('td', KINDS[kind].label), h('td.small', f.name), h('td', dates.length > 3 ? `${fmt.date(dates[0])} – ${fmt.date(dates[dates.length - 1])} (${dates.length} days)` : dates.map(fmt.date).join(', ')), h('td.num', f.recs.length),
           h('td.num', ours), h('td.num', r.ignored), h('td', needs ? h('span.warn-mark', needs) : '✓'));
       })))));
+
+    clear(unbookedBox);
+    const unbooked = groupUnmatched(a.fabric?.unmatched ?? []);
+    if (unbooked.length) {
+      unbookedBox.append(h('div.card', { id: 'unbooked' }, h('h3', 'Received for our SOs, but the material is not in the fabric booking'),
+        h('p.muted.small', 'These receipts are skipped. Update the fabric booking in the SO\'s Update tab (or the material code in SAP), then upload this file again.'),
+        h('div.table-wrap', h('table', h('thead', h('tr', ['SO', 'Style', 'Material', 'Description', 'Lines', 'Net qty'].map((t) => h('th', t)))),
+          h('tbody', unbooked.map((u) => h('tr', h('td', u.soNo), h('td', u.styleName), h('td', u.material), h('td', u.description), h('td.num', u.lines), h('td.num', `${fmt.dec(u.qty)} ${u.unit}`))))))));
+    }
 
     const unknown = Object.values(a).flatMap((r) => r.unknownStyles ?? []);
     clear(unknownBox);

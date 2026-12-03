@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchProgress, matchReceipts } from '../src/lib/dailyMatch.js';
+import { matchProgress, matchReceipts, groupUnmatched } from '../src/lib/dailyMatch.js';
 
 const ctx = { orders: [
   { soNo: '30003525', soId: 'so1', styles: [{ id: 's1', sapName: 'PADDY PRO-9102' }, { id: 's2', sapName: 'PAULE X(4210' }],
@@ -53,4 +53,12 @@ test('two styles of one SO with the same fabric material: a receipt goes to the 
   const r = matchReceipts([rec('TSPS DKR BLOCK'), rec('PLPS DKR BLOCK'), rec('SOMETHING ELSE')], two);
   assert.deepEqual(r.matched.map((m) => m.fabricId), ['fT', 'fP', 'fP'], 'unknown style name falls back to the first fabric, as before');
   assert.deepEqual(r.matched[0].siblingIds, ['fP']);
+});
+
+test('receipts whose material is not booked are listed, grouped by SO + style + material', () => {
+  const rec = (m, q) => ({ so: '30003525', styleName: 'S', material: m, description: `d${m}`, unit: 'KG', qty: q, postingDate: '2026-11-29', batch: 'b', movement: '101' });
+  const r = matchReceipts([rec('999', 5), rec('999', 2.5), rec('888', 1), rec('1500080821', 9)], ctx);
+  assert.equal(r.unmatched.length, 3);
+  const g = groupUnmatched(r.unmatched);
+  assert.deepEqual(g.map((x) => [x.material, x.lines, x.qty]), [['888', 1, 1], ['999', 2, 7.5]]);
 });

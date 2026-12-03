@@ -37,19 +37,30 @@ export function matchProgress(records, ctx) {
   return { matched, unknownStyles: [...unknown.values()], ignored };
 }
 
-/** @returns {{matched:object[], ignored:number, unmatchedMaterials:number}} */
+/** @returns {{matched:object[], ignored:number, unmatchedMaterials:number, unmatched:object[]}} */
 export function matchReceipts(receipts, ctx) {
-  const matched = [];
+  const matched = [], unmatched = [];
   let ignored = 0, unmatchedMaterials = 0;
   for (const r of receipts) {
     const o = findOrder(ctx, r.so, false);
     if (!o) { ignored++; continue; }
     const same = o.fabrics.filter((x) => normalizeSo(x.material) === normalizeSo(r.material));
-    if (!same.length) { unmatchedMaterials++; continue; }
+    if (!same.length) { unmatchedMaterials++; unmatched.push({ ...r, soNo: o.soNo }); continue; }
     // several styles of one SO can use the same material: the style named in the report decides, else the first fabric
     const nameOf = (x) => o.styles?.find((s) => s.id === x.styleId)?.sapName;
     const f = same.find((x) => styleKey(nameOf(x)) === styleKey(r.styleName)) ?? same[0];
     matched.push({ ...r, soId: o.soId, fabricId: f.id, styleId: f.styleId, siblingIds: same.filter((x) => x !== f).map((x) => x.id) });
   }
-  return { matched, ignored, unmatchedMaterials };
+  return { matched, ignored, unmatchedMaterials, unmatched };
+}
+
+/** receipts for our SOs whose material is not booked: one row per SO + style + material, with line count and net qty */
+export function groupUnmatched(unmatched) {
+  const g = new Map();
+  for (const r of unmatched) {
+    const k = `${r.soNo}|${r.styleName}|${r.material}`;
+    const x = g.get(k) ?? { soNo: r.soNo, styleName: r.styleName, material: r.material, description: r.description, unit: r.unit, lines: 0, qty: 0 };
+    x.lines++; x.qty += r.qty; g.set(k, x);
+  }
+  return [...g.values()].sort((a, b) => a.soNo.localeCompare(b.soNo) || a.styleName.localeCompare(b.styleName) || a.material.localeCompare(b.material));
 }
