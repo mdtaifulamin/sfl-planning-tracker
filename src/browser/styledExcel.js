@@ -53,12 +53,12 @@ function paintSheet(ws, L) {
       if (tone) cell.font = { ...cell.font, bold: tone === 'red', color: { argb: tone === 'red' ? 'FFC00000' : 'FF2E7D32' } };
     });
   });
-  // SO + Style: merged down each style block, top aligned, light grey
-  for (const [r1, c1, r2, c2] of L.merges) {
-    ws.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
-    const top = ws.getCell(r1 + 1, c1 + 1);
-    if (L.rows[r1].kind === 'line' || L.rows[r1].kind === 'trim') { top.fill = solid(GREY); top.font = { name: 'Calibri', size: 10, bold: true }; top.alignment = { vertical: 'top', horizontal: 'left', wrapText: true }; }
-  }
+  // title / band merges only; SO + Style are written on every line (never merged), light grey and bold
+  for (const [r1, c1, r2, c2] of L.merges) ws.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
+  L.rows.forEach((row, r) => {
+    if (row.kind !== 'line' && row.kind !== 'trim') return;
+    for (const c of [1, 2]) { const cell = ws.getCell(r + 1, c); cell.fill = solid(GREY); cell.font = { name: 'Calibri', size: 10, bold: true }; cell.alignment = { vertical: 'middle', horizontal: 'left' }; }
+  });
   ws.views = [{ state: 'frozen', xSplit: L.freeze.cols, ySplit: L.freeze.rows, showGridLines: false }];
   ws.autoFilter = { from: { row: L.filterRow + 1, column: 1 }, to: { row: L.filterRow + 1, column: L.widths.length } };
   ws.pageSetup = { orientation: L.print.landscape ? 'landscape' : 'portrait', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } };

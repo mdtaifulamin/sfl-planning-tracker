@@ -1,5 +1,5 @@
 // sheetLayout.js — the Excel look of the downloaded shipment week sheet, as plain data (no library): rows with a kind
-// (title / band / header / line / trim / total / gap), number formats per column, column widths, vertical merges of SO + Style
+// (title / band / header / line / trim / total / gap), number formats per column, column widths, SO + Style repeated on every line (no merged cells, so sorting and filtering keep them)
 // down each style block, frozen rows/columns, filter row and print setup. styledExcel.js paints it with ExcelJS.
 // Input: the grids from weekSheetGrid.js (weekSheetGrid / pendingFabricGrid). Depends on: nothing. Used by: Shipments page (download).
 
@@ -31,23 +31,15 @@ export function weekSheetLayout(main, { period, mode = 'week', buyer = '', lines
   rows.push({ kind: 'title', values: title }, { kind: 'band', values: band }, { kind: 'header', values: [...main.grid[1]] });
   merges.push([0, 0, 0, width - 1], [1, 0, 1, SHIPMENT_COLS - 1], [1, SHIPMENT_COLS, 1, width - 1]);
 
-  let blockFirst = -1, blockLast = -1;
-  const closeBlock = () => { if (blockFirst >= 0 && blockLast > blockFirst) merges.push([blockFirst, 0, blockLast, 0], [blockFirst, 1, blockLast, 1]); blockFirst = blockLast = -1; };
   for (let i = 2; i < main.grid.length; i++) {
     const m = main.meta[i];
-    if (m.kind === 'line' || m.kind === 'trim') {
-      if (blockFirst < 0) blockFirst = rows.length;
-      blockLast = rows.length;
-    }
     const values = [...main.grid[i]];
     const tones = values.map((v, c) => (BALANCE_COLS.includes(c) && typeof v === 'number' ? (v > OPEN_LIMIT ? 'red' : 'green') : null));
     rows.push({ kind: m.kind, values, tones });
     if (m.kind === 'total') {
-      closeBlock();
       if (i < main.grid.length - 1) rows.push({ kind: 'gap', values: blank() });
     }
   }
-  closeBlock();
   return {
     name: main.name, rows, merges, colFormats: FMT, widths: WIDTHS,
     freeze: { rows: 3, cols: 2 }, filterRow: 2, splitCol: SHIPMENT_COLS,

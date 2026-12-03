@@ -18,7 +18,7 @@ const twoStyles = () => {
 const sheet = () => buildWeekSheet({ lines: [line(), line({ itemNo: '00020', destination: 'UK' })], orders: new Map([['30003525', twoStyles()]]), notes: { lines: [], fabrics: [] }, period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: '2026-11-25' });
 const info = { period: '2026-12-07', mode: 'week', buyer: 'HUGO BOSS', lines: 2, pcs: 2000 };
 
-test('layout: title, band, header, then lines; SO + Style merged down the block; total row last', () => {
+test('layout: title, band, header, then lines; SO + Style on every line (not merged); total row last', () => {
   const sh = sheet();
   const L = weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info);
   assert.deepEqual(L.rows.slice(0, 3).map((r) => r.kind), ['title', 'band', 'header']);
@@ -27,9 +27,9 @@ test('layout: title, band, header, then lines; SO + Style merged down the block;
   assert.equal(L.rows.at(-1).kind, 'total');
   const kinds = L.rows.slice(3).map((r) => r.kind);
   assert.ok(kinds.includes('trim'), 'the collar (Pcs) row is a trim row');
-  const first = L.rows.findIndex((r) => r.kind === 'line'), last = L.rows.length - 2;
-  assert.ok(L.merges.some(([r1, c1, r2, c2]) => c1 === 0 && c2 === 0 && r1 === first && r2 === last), 'SO merged down the block');
-  assert.ok(L.merges.some(([r1, c1, r2, c2]) => c1 === 1 && c2 === 1 && r1 === first && r2 === last), 'Style merged down the block');
+  const body = L.rows.filter((r) => r.kind === 'line' || r.kind === 'trim');
+  assert.ok(body.length >= 2 && body.every((r) => r.values[0] !== '' && r.values[1] !== ''), 'every line and trim row carries SO and Style');
+  assert.ok(!L.merges.some(([r1, c1, r2]) => c1 <= 1 && r2 > r1 && r1 > 1), 'no merged cells down the SO / Style columns');
   assert.deepEqual([L.freeze.rows, L.freeze.cols, L.filterRow], [3, 2, 2]);
 });
 
@@ -52,7 +52,7 @@ test('pending layout: header, rows, a Total row, date column', () => {
   assert.equal(L.colFormats[4], 'date');
 });
 
-test('the painted workbook has the look: colors, merges, number formats, frozen panes, filter, landscape print', async () => {
+test('the painted workbook has the look: colors, number formats, frozen panes, filter, landscape print', async () => {
   const sh = sheet();
   const wb = buildWorkbook(ExcelJS, [weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info), pendingLayout(pendingFabricGrid(sh, '2026-12-07', 'week', 'Hugo Boss'))]);
   const buf = await wb.xlsx.writeBuffer();
@@ -68,7 +68,9 @@ test('the painted workbook has the look: colors, merges, number formats, frozen 
   assert.equal(ws.getCell('Q4').font.color.argb, 'FFC00000');
   assert.equal(ws.views[0].state, 'frozen');
   assert.deepEqual([ws.views[0].xSplit, ws.views[0].ySplit], [2, 3]);
-  assert.ok(ws.model.merges.includes('A4:A5'));
+  assert.ok(!ws.model.merges.some((m) => /^[AB]\d+:[AB]\d+$/.test(m) && !/^[AB]1:/.test(m)), 'SO and Style are not merged');
+  assert.ok(ws.getCell('A4').value && ws.getCell('A5').value && ws.getCell('B4').value && ws.getCell('B5').value, 'SO and Style filled on every line');
+  assert.equal(ws.getCell('A5').fill.fgColor.argb, ws.getCell('A4').fill.fgColor.argb, 'same grey on every line');
   assert.equal(ws.pageSetup.orientation, 'landscape');
   assert.ok(ws.autoFilter);
   const p = back.getWorksheet('Fabrics');
