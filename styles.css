@@ -15,6 +15,7 @@ header#top .spacer { flex: 1; }
 header#top .badge { background: #ffd666; color: #5c3c00; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
 header#top button { background: transparent; border: 1px solid #9fb8d3; color: #fff; }
 main { padding: 20px 24px 60px; max-width: 1800px; }
+main:has(.xl-wrap) { max-width: none; }   /* sheets (Forecast, Shipped file) use the whole screen width */
 h1 { font-size: 20px; margin: 0 0 14px; } h2 { font-size: 16px; margin: 22px 0 8px; } h3 { font-size: 14px; margin: 14px 0 6px; }
 .muted { color: var(--muted); } .small { font-size: 12px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
