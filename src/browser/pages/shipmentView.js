@@ -157,11 +157,11 @@ function sewingPanel(order, getRows, notes, reloadData) {
         ...weeks.flatMap((w) => {
           const q = wq.get(code)[w];
           if (q) weekTot[w] += q;
-          // each line behind the week: last 3 digits of the PO, country and qty; a total on top when there is more than one
+          // the week's qty; hovering it lists each line behind it: last 3 digits of the PO, country and qty
           const lines = wl.get(code)[w] ?? [];
           const cell = h('td.num.wk-start.wk-lines', { 'data-qty': q },
-            lines.length > 1 ? h('div.wk-sum', fmt.qty(q)) : '',
-            ...lines.map((x) => h('div.wk-line', h('span.po3', { title: `PO ${x.po}` }, `…${x.po3}`), h('span.ctry', x.country), h('span.q', fmt.qty(x.qty)))));
+            h('span.wk-qty', { tabindex: lines.length ? 0 : null }, fmt.qty(q)),
+            lines.length ? h('div.wk-tip', ...lines.map((x) => h('div.wk-line', h('span.po3', { title: `PO ${x.po}` }, `…${x.po3}`), h('span.ctry', x.country), h('span.q', fmt.qty(x.qty))))) : '');
           return q ? [cell, markCell(code, w)] : [h('td.num.wk-start.dash', '–'), h('td.mark-cell.dash', '–')];
         }));
     });

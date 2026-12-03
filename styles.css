@@ -251,8 +251,11 @@ button.mark.ok { background: #e3f3e6; border-color: #67b077; color: #1e6b32; fon
 button.mark.not { background: #fdecea; border-color: #e5a29b; color: #9a2a1f; font-weight: 700; }
 button.mark:disabled { opacity: .5; cursor: not-allowed; }
 
-table.sewing td.wk-lines { text-align: left; vertical-align: top; padding: 3px 6px; }
-table.sewing .wk-line { display: grid; grid-template-columns: 38px 1fr auto; gap: 6px; align-items: baseline; line-height: 1.5; }
-table.sewing .wk-line .po3 { color: #5b3f7a; font-weight: 600; } table.sewing .wk-line .ctry { color: #4b5565; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.sewing td.wk-lines { position: relative; overflow: visible; text-align: right; padding: 3px 8px; }
+table.sewing .wk-qty { border-bottom: 1px dotted #8a94a6; cursor: help; outline: none; }
+table.sewing .wk-tip { position: absolute; right: 4px; top: 100%; z-index: 30; min-width: 190px; padding: 6px 10px; background: #fff; border: 1px solid #c7cedb; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); opacity: 0; pointer-events: none; text-align: left; }
+table.sewing td.wk-lines:hover .wk-tip, table.sewing td.wk-lines:focus-within .wk-tip { opacity: 1; }
+table.sewing tr:nth-last-child(-n+2) td.wk-lines .wk-tip { top: auto; bottom: 100%; }
+table.sewing .wk-line { display: grid; grid-template-columns: 42px 1fr auto; gap: 8px; align-items: baseline; line-height: 1.6; white-space: nowrap; }
+table.sewing .wk-line .po3 { color: #5b3f7a; font-weight: 600; } table.sewing .wk-line .ctry { color: #4b5565; }
 table.sewing .wk-line .q { font-variant-numeric: tabular-nums; text-align: right; }
-table.sewing .wk-sum { text-align: right; font-weight: 700; border-bottom: 1px dashed #c7cedb; margin-bottom: 2px; }

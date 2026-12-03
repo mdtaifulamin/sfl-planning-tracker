@@ -102,6 +102,13 @@ def check_sewing_balance_remarks_and_week_marks(page, base, fx):
     wk = sum(int(x) for x in row.locator('td.wk-start').evaluate_all("els => els.map((e) => e.dataset.qty || '0')"))
     assert row.locator('td.wk-lines .po3').first.inner_text().startswith('…') and len(row.locator('td.wk-lines .po3').first.inner_text()) == 4, 'last 3 digits of the PO'
     assert row.locator('td.wk-lines .ctry').count() >= 1
+    # the lines show only on hover: hidden at rest, visible (and inside the cell's column) while the mouse is over the qty
+    tip = row.locator('td.wk-lines .wk-tip').first
+    assert tip.evaluate('e => getComputedStyle(e).opacity') == '0', 'breakdown hidden at rest'
+    row.locator('td.wk-lines .wk-qty').first.hover()
+    assert tip.evaluate('e => getComputedStyle(e).opacity') == '1', 'breakdown shows on hover'
+    assert tip.is_visible() and tip.bounding_box()['height'] > 20
+    row.scroll_into_view_if_needed(); row.locator('td.wk-lines .wk-qty').first.hover(); page.mouse.wheel(0, 150); row.locator('td.wk-lines .wk-qty').first.hover(); page.screenshot(path='/tmp/hover.png')
     assert wk == order, (wk, order)
     counts = {page.locator(f'table.sewing >> nth={i} >> thead tr >> nth=0 >> th').count() for i in range(page.locator('table.sewing').count())}
     assert len(counts) == 1, counts
