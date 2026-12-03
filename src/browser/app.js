@@ -41,7 +41,7 @@ async function drawHeader(profile) {
   if (!top.dataset.sized) { top.dataset.sized = '1'; window.addEventListener('resize', setH); }
   const here = location.hash.split('/')[1] ?? '';
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
-  top.append(h('span.brand', 'Planning Tracker'));
+  top.append(h('span.brand', h('span.logo', 'SF'), h('span.brand-text', h('b', 'Planning Tracker'), h('small', 'Square Fashions'))));
   if (profile) {
     top.append(h('nav', link('#/orders', 'Orders'), link('#/upload', 'Upload'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/shipments', 'Shipments'), link('#/forecast', 'Forecast'), link('#/shipped', 'Shipped file'), link('#/archived', 'Archived'), link('#/settings', 'Settings')));
   }
@@ -49,8 +49,9 @@ async function drawHeader(profile) {
   if (db.mode === 'demo') top.append(h('span.badge', { title: 'Data stays in this browser only. Fill src/config.js to share.' }, 'DEMO MODE'));
   if (profile && profile.read_only && !profile.is_admin) top.append(h('span.badge.ro', { title: 'You can look at everything but cannot save changes. Ask an admin for read/write access.' }, 'READ ONLY'));
   if (profile) {
-    top.append(h('span', profile.name || 'planner'),
-      h('button', { onclick: async () => { await db.signOut(); location.hash = '#/login'; } }, 'Sign out'));
+    const who = profile.name || 'planner';
+    top.append(h('span.user', h('span.avatar', who.trim().charAt(0).toUpperCase()), h('span.user-name', who)),
+      h('button.signout', { onclick: async () => { await db.signOut(); location.hash = '#/login'; } }, 'Sign out'));
   }
   setH();
 }
