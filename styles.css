@@ -284,3 +284,11 @@ table.sheet button.cut-use { font-size: 11px; padding: 1px 5px; margin-left: 3px
 table.sheet td.exp-range { white-space: nowrap; }
 table.sheet td.exp-range input { width: 112px; font-size: 12px; box-sizing: border-box; }
 table.sheet td.exp-range .dash { color: #8a93a3; }
+/* Fabric screen: notes on the Excess and Leftover cells (like Excel comments) */
+#fabric td.typed { position: relative; }
+#fabric button.cell-note { position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; padding: 0; border: none; background: transparent; color: #8a93a3; font-size: 11px; line-height: 14px; cursor: pointer; opacity: 0; }
+#fabric td.typed:hover button.cell-note, #fabric button.cell-note:focus { opacity: 1; }
+#fabric button.cell-note.has { opacity: 1; width: 0; height: 0; top: 0; right: 0; border-style: solid; border-width: 0 10px 10px 0; border-color: transparent #d93025 transparent transparent; background: transparent; }
+.note-pop { position: fixed; z-index: 1000; width: 300px; background: #fff; border: 1px solid #b9c2d0; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); padding: 10px; font-size: 13px; }
+.note-pop textarea { width: 100%; box-sizing: border-box; margin: 6px 0; font: inherit; }
+.note-pop .row { display: flex; gap: 6px; }

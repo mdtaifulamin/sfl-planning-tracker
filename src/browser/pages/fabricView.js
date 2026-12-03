@@ -99,7 +99,15 @@ export async function render(el, { soNo }) {
         };
         input.addEventListener('change', commit);
         input.addEventListener('blur', commit);
-        return input;
+        // a note on the cell (like an Excel comment): a small corner marker when there is one, hover shows it, click / right-click / Shift+F2 edits it
+        const noteField = `${field}_note`;
+        const fabric = () => order.styles.flatMap((x) => x.fabrics).find((x) => x.id === r.id);
+        const text = fabric()?.[noteField] ?? '';
+        const btn = h('button.cell-note', { type: 'button', tabindex: -1, title: text || 'Add a note', 'data-fid': r.id, 'data-note': field, className: `cell-note${text ? ' has' : ''}`,
+          onclick: (e) => { e.stopPropagation(); openNote(btn, field, r); } }, text ? '' : '+');
+        input.addEventListener('contextmenu', (e) => { e.preventDefault(); openNote(btn, field, r); });
+        input.addEventListener('keydown', (e) => { if (e.key === 'F2' && e.shiftKey) { e.preventDefault(); openNote(btn, field, r); } });
+        return [input, btn];
       };
       const newStyle = r.styleName !== lastStyle;
       const newGroup = newStyle || r.group !== lastGroup;
@@ -137,8 +145,8 @@ export async function render(el, { soNo }) {
           h('div', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : '',
           r.role === 'body' ? h('span.part.role-body', 'Body') : r.role === 'trimFabric' ? h('span.part.role-trim', { title: 'Less fabric per piece than the body fabric of this color' }, 'Trim fabric') : ''),
           h('div.small.muted', r.material.replace(/^0+/, ''), colourNote ? ' · ' : '', h('span.colors', colourNote))),
-        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', num(r.required)), h('td.num.typed', manual('excess')),
-        h('td.num.typed', manual('leftover')), h('td.num', h('strong', num(r.totalReq))),
+        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', num(r.required)), h('td.num.typed', ...manual('excess')),
+        h('td.num.typed', ...manual('leftover')), h('td.num', h('strong', num(r.totalReq))),
         h('td.num.received', fmt.dec(r.received), h('span.bar', h('i', { style: { width: `${covered}%` } }))),
         h('td.num.balance', r.balance ? h('span.bad-num', num(r.balance)) : h('span.ok-num', '0')),
         h('td', expectedInput(r.id)),
@@ -163,6 +171,32 @@ export async function render(el, { soNo }) {
       else box.select();
     }
   };
+
+  // The note pop-up: a text box for one cell's note. Save keeps it on the fabric line (blank = remove). One is open at a time.
+  let notePop = null;
+  const closeNote = () => { notePop?.remove(); notePop = null; document.removeEventListener('mousedown', outsideNote, true); };
+  const outsideNote = (e) => { if (notePop && !notePop.contains(e.target)) closeNote(); };
+  function openNote(anchor, field, r) {
+    closeNote();
+    const f = order.styles.flatMap((x) => x.fabrics).find((x) => x.id === r.id);
+    const key = `${field}_note`;
+    const box = h('textarea.note-text', { rows: 4, maxLength: 1000, placeholder: `History of the ${field}…` }, f[key] ?? '');
+    const msg = h('p.small.error');
+    const save = async (value) => {
+      const clean = value.trim() || null;
+      try { await db.updateFabric(r.id, { [key]: clean }); } catch (ex) { msg.textContent = /note/.test(ex.message ?? '') ? 'Cannot save yet: run the fabric cell notes SQL update (2026-12-11-fabric-cell-notes.sql) in Supabase.' : (ex.message ?? String(ex)); return; }
+      f[key] = clean; closeNote(); draw();
+    };
+    notePop = h('div.note-pop', { role: 'dialog' }, h('strong', `${field === 'excess' ? 'Excess' : 'Leftover'} note`, h('span.muted.small', `  ${r.description || r.material}`)), box,
+      h('div.row', h('button.primary.note-save', { type: 'button', onclick: () => save(box.value) }, 'Save'),
+        h('button.note-remove', { type: 'button', disabled: !f[key], onclick: () => save('') }, 'Remove'), h('button.note-cancel', { type: 'button', onclick: closeNote }, 'Cancel')), msg);
+    document.body.append(notePop);
+    const b = anchor.getBoundingClientRect(), w = 300;
+    notePop.style.left = `${Math.max(8, Math.min(b.left - 200, window.innerWidth - w - 8))}px`;
+    notePop.style.top = `${Math.min(b.bottom + 4, Math.max(8, window.innerHeight - 220))}px`;
+    document.addEventListener('mousedown', outsideNote, true);
+    box.focus();
+  }
 
   // Keyboard: Up / Down / Enter move to the cell above / below (same column) instead of changing the number; Left / Right move between Excess and
   // Leftover when the whole value is selected or the cursor is at the edge. Only typing changes a number.

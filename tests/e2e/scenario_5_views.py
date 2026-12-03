@@ -204,3 +204,26 @@ def check_remove_fabric_line_and_undo(page, base, fx):
     page.click('#removed-fabrics button.undo-remove')
     page.wait_for_selector(mat); page.wait_for_function("document.querySelectorAll('#removed-fabrics tr[data-removal]').length === 0")
     assert page.locator('#fabric tr[data-material]').count() == n
+
+
+def check_fabric_excess_and_leftover_cells_take_notes(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('#fabric input.cell.excess')
+    assert page.locator('#fabric button.cell-note.has').count() == 0
+    # right-click the Excess cell: a note box opens; the note is kept after a reload and shows as a corner marker with the text on hover
+    page.locator('#fabric input.cell.excess').first.click(button='right')
+    page.fill('.note-pop textarea', '40 kg left over from SO-3398, moved here on 12 Nov'); page.click('.note-pop .note-save')
+    page.wait_for_selector('#fabric button.cell-note.has')
+    page.reload(); page.wait_for_selector('#fabric input.cell.excess')
+    mark = page.locator('#fabric button.cell-note.has').first
+    assert mark.get_attribute('title') == '40 kg left over from SO-3398, moved here on 12 Nov'
+    assert page.locator('#fabric button.cell-note.has').count() == 1, 'only that cell has a note'
+    # the Leftover cell has its own note; Shift+F2 opens it from the keyboard; Remove deletes it
+    lo = page.locator('#fabric input.cell.leftover').first
+    lo.focus(); page.keyboard.press('Shift+F2')
+    page.fill('.note-pop textarea', 'counted by store'); page.click('.note-pop .note-save')
+    page.wait_for_selector('#fabric button.cell-note.has >> nth=1')
+    page.locator('#fabric button.cell-note.has').first.click()
+    page.click('.note-pop .note-remove'); page.wait_for_timeout(200)
+    assert page.locator('#fabric button.cell-note.has').count() == 1
+    assert page.locator('#fabric button.cell-note.has').first.get_attribute('title') == 'counted by store'

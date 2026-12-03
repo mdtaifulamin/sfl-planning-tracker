@@ -668,3 +668,7 @@ create policy delete_all on sewing_line_notes for delete to authenticated using 
 
 -- Fabric delivery date range: same as supabase/updates/2026-12-10-fabric-date-range.sql
 alter table fabrics add column if not exists expected_from date;
+
+-- Notes on the Excess and Leftover cells: same as supabase/updates/2026-12-11-fabric-cell-notes.sql
+alter table fabrics add column if not exists excess_note text;
+alter table fabrics add column if not exists leftover_note text;
