@@ -28,6 +28,9 @@ export async function render(el, { soNo }) {
   try { lineNotes = await db.getSewingLines(); } catch { lineNotes = null; }
   const withNotes = (o) => applyLineSewing(buildShipmentRows(o), lineNotes ?? [], (id) => o.styles.find((x) => x.id === id)?.sew_pct ?? 3);
   let rows = withNotes(order);
+  // how the lines of a style are ordered: by shipment date (default), or colour by colour (each colour's lines together, then by date)
+  let sortMode = 'date';
+  try { sortMode = localStorage.getItem('prod-sort') === 'color' ? 'color' : 'date'; } catch { /* keep the default */ }
   const folded = new Set();                       // styles the planner folded; kept when the table is redrawn after a save
   // remarks and the weekly ok / not-ok marks live in their own small table (SQL update 2026-12-07); without it the page still works but cannot save them
   let notes = null;
@@ -87,6 +90,7 @@ export async function render(el, { soNo }) {
   const styleNames = [...new Set(rows.map((r) => r.styleName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   const bodies = styleNames.map((name) => {
     const list = rows.filter((r) => r.styleName === name);
+    if (sortMode === 'color') list.sort((a, b) => String(a.colorCode).localeCompare(String(b.colorCode)) || `${a.ihod ?? '9999'}|${a.poNo}|${a.itemNo ?? ''}`.localeCompare(`${b.ihod ?? '9999'}|${b.poNo}|${b.itemNo ?? ''}`));
     const season = list.find((r) => r.season)?.season, styleNo = list.find((r) => r.styleNo)?.styleNo;
     const head = h('tr.style-head', { onclick: (e) => { const tb = e.currentTarget.parentElement; tb.classList.toggle('folded'); const f = tb.classList.contains('folded'); f ? folded.add(name) : folded.delete(name); e.currentTarget.querySelector('.chev').textContent = f ? '▶' : '▼'; } },
       h('td', { colSpan: cols.length }, h('span.chev', folded.has(name) ? '▶' : '▼'), ' ', h('strong', name), h('span.muted.small', `  ${[styleNo, season].filter(Boolean).join(' · ')}  ${list.length} lines · ${fmt.qty(sum(list, 'qty'))} pcs`)));
@@ -132,7 +136,10 @@ export async function render(el, { soNo }) {
   redrawTable();
   drawSewing();
   enableGridNav(el);
-  el.append(soNav(soNo, 'shipment'), h('h1', 'Production'), filter.el,
+  const sortSel = h('select', { id: 'prod-sort', title: 'Order of the lines inside each style',
+    onchange: () => { sortMode = sortSel.value; try { localStorage.setItem('prod-sort', sortMode); } catch { /* not saved */ } redrawTable(); } },
+    h('option', { value: 'date', selected: sortMode === 'date' }, 'By shipment date'), h('option', { value: 'color', selected: sortMode === 'color' }, 'Colorwise (colour under style)'));
+  el.append(soNav(soNo, 'shipment'), h('h1', 'Production'), filter.el, h('div.row', h('label', 'Sort lines ', sortSel)),
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
     lineNotes === null ? h('p.error', 'Line sewing input, remarks and marks cannot be saved yet: run the sewing lines SQL update (2026-12-09-sewing-lines.sql) in Supabase.') : '',

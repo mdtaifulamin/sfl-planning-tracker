@@ -176,3 +176,17 @@ def check_production_line_sewing_input_remarks_and_marks_sync_the_section(page, 
     page.wait_for_selector(f'{sec} .source:has-text("manual")'); page.wait_for_timeout(300)
     assert sum(lines().locator('td.sew input').evaluate_all('els => els.map((e) => Number(e.value))')) == 10
     assert lines().first.locator('input.line-remark').nth(0).input_value() == 'trim short', 'remarks stay'
+
+def check_production_colorwise_sort_groups_colours_under_each_style(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table#shipment')
+    body = 'table#shipment tbody[data-style="PADDY PRO-9102"] tr.line'
+    colours = lambda: page.locator(body).evaluate_all("rows => rows.map((r) => r.cells[5].textContent.trim().slice(0, 3))")
+    assert page.input_value('#prod-sort') == 'date'
+    page.select_option('#prod-sort', 'color')
+    c = colours()
+    assert c == sorted(c) and len(set(c)) >= 2, c
+    page.reload(); page.wait_for_selector('table#shipment')
+    assert page.input_value('#prod-sort') == 'color', 'the choice is remembered'
+    page.select_option('#prod-sort', 'date')
+    assert page.input_value('#prod-sort') == 'date'
