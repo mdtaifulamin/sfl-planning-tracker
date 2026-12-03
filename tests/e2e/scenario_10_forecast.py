@@ -195,3 +195,23 @@ def check_forecast_sort_by_so(page, base, fx):
     page.reload(); page.wait_for_selector('#fc-sort')
     assert page.input_value('#fc-sort') == 'so', 'the choice is remembered'
     page.select_option('#fc-sort', 'style')
+
+def check_forecast_dashboard_summary_follows_range_and_hides(page, base, fx):
+    from common import save_so
+    save_so(page, base, fx)
+    _upload_shipped(page, base, FIRST, True)
+    _open_forecast(page, base, '2026-11', '2027-02')
+    page.wait_for_selector('#forecast-dashboard .dash-card')
+    assert page.locator('#forecast-dashboard .dash-card').count() == 7
+    text = page.inner_text('#forecast-dashboard')
+    for word in ['Shipped', 'Open balance', 'Past due', 'Planned in range', 'Fabric still to get', 'Flags', 'Shipment value by month']:
+        assert word.lower() in text.lower(), word
+    assert page.locator('#forecast-dashboard .mb').count() == 4, 'one bar per month in the range'
+    page.fill('#fc-to', '2026-12'); page.dispatch_event('#fc-to', 'change')
+    page.wait_for_function("document.querySelectorAll('#forecast-dashboard .mb').length === 2")
+    page.screenshot(path='/tmp/forecast_dashboard.png', full_page=False)
+    page.click('#dash-toggle')
+    assert page.locator('#forecast-dashboard').count() == 0 and page.inner_text('#dash-toggle') == 'Show summary'
+    page.reload(); page.wait_for_selector('#dash-toggle')
+    assert page.inner_text('#dash-toggle') == 'Show summary' and page.locator('#forecast-dashboard').count() == 0, 'hidden state is remembered'
+    page.click('#dash-toggle'); page.wait_for_selector('#forecast-dashboard')

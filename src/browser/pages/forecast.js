@@ -9,6 +9,7 @@ import { downloadBlob } from '../files.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { loadAllOrders } from '../allOrders.js';
 import { gridView } from './gridView.js';
+import { forecastDashboard } from './forecastDashboard.js';
 import { buildForecast, sortForecastRows } from '../../lib/forecast.js';
 import { forecastTable, forecastLayout, shippedByPoLayout, formulaLookup, formulaColumnNames, normName } from '../../lib/forecastGrid.js';
 import { parseFormula, evaluateFormula, formulaNames } from '../../lib/formula.js';
@@ -24,6 +25,15 @@ export async function render(el) {
   const notice = h('p.error', { id: 'forecast-missing' });
   const unmatchedNote = h('p.muted', { id: 'unmatched-note' });
   const gridBox = h('div', { id: 'forecast-grid' });
+  const dashBox = h('div', { id: 'forecast-dash-box' });
+  let dashOpen = true;
+  try { dashOpen = localStorage.getItem('forecast-dash') !== 'closed'; } catch { /* open */ }
+  const dashBtn = h('button', { id: 'dash-toggle', type: 'button', onclick: () => { dashOpen = !dashOpen; try { localStorage.setItem('forecast-dash', dashOpen ? 'open' : 'closed'); } catch { /* not saved */ } drawDash(); } });
+  function drawDash() {
+    dashBtn.textContent = dashOpen ? 'Hide summary' : 'Show summary';
+    if (!dashOpen || !state.model || !state.orders.length) { clear(dashBox); return; }
+    clear(dashBox).append(forecastDashboard(state.model));
+  }
   const flagsBox = h('div', { id: 'flags-list' });
   const formBox = h('div', { id: 'column-form-box' });
   const flagsBtn = h('button', { id: 'flags-toggle', type: 'button', onclick: () => { flagsBox.hidden = !flagsBox.hidden; } });
@@ -185,7 +195,7 @@ export async function render(el) {
   function drawAll() {
     notice.textContent = state.tablesMissing ? 'The shipped-file tables are not in the database yet, so Shipped shows 0. Run the forecast SQL update (docs/setup.md).' : '';
     addBtn.disabled = state.columnsMissing; addBtn.title = state.columnsMissing ? 'Run the forecast SQL update first' : '';
-    drawFlags(); drawGrid();
+    drawFlags(); drawDash(); drawGrid();
   }
 
   const sortSel = h('select', { id: 'fc-sort', title: 'Order of the rows',
@@ -195,8 +205,8 @@ export async function render(el) {
   const dl = h('button', { id: 'download-forecast', type: 'button', onclick: download }, 'Download (Excel)');
   const reset = h('button', { id: 'fc-reset', type: 'button', onclick: () => { fromIn.value = now; toIn.value = addMonths(now, 3); rangeChanged(); } }, 'Next 4 months');
   el.append(h('h1', 'Shipment forecast'), err, notice,
-    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), addBtn, dl, flagsBtn),
-    unmatchedNote, formBox, flagsBox, gridBox,
+    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), dashBtn, addBtn, dl, flagsBtn),
+    unmatchedNote, dashBox, formBox, flagsBox, gridBox,
     h('p.muted.small', 'Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. A month is the month of its shipment Monday; [+] opens its days.'));
   flagsBox.hidden = true;
   try { await load(); compute(); drawAll(); } catch (ex) { showError(err, ex); }
