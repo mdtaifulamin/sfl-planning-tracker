@@ -195,3 +195,10 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
   }
   return { months, rows, totals, flags, unmatched };
 }
+
+/** sortForecastRows(rows, mode) → a copy of the forecast rows: 'style' (default: style name, then SO) or 'so' (SO number, then style name). */
+export function sortForecastRows(rows, mode = 'style') {
+  const byStyle = (a, b) => a.styleName.localeCompare(b.styleName, undefined, { numeric: true, sensitivity: 'base' });
+  const bySo = (a, b) => String(a.soNo ?? '').localeCompare(String(b.soNo ?? ''), undefined, { numeric: true });
+  return [...rows].sort(mode === 'so' ? (a, b) => bySo(a, b) || byStyle(a, b) : (a, b) => byStyle(a, b) || bySo(a, b));
+}

@@ -8,7 +8,7 @@ import { h, fmt, showError, clear } from '../ui.js';
 import { workbookBlob, downloadBlob } from '../files.js';
 import { loadAllOrders } from '../allOrders.js';
 import { gridView } from './gridView.js';
-import { buildForecast } from '../../lib/forecast.js';
+import { buildForecast, sortForecastRows } from '../../lib/forecast.js';
 import { forecastTable, forecastExcelRows, formulaLookup, formulaColumnNames, normName } from '../../lib/forecastGrid.js';
 import { parseFormula, evaluateFormula, formulaNames } from '../../lib/formula.js';
 
@@ -51,9 +51,12 @@ export async function render(el) {
     compute(); drawAll();
   }
 
+  let sortMode = 'style';
+  try { sortMode = localStorage.getItem('forecast-sort') === 'so' ? 'so' : 'style'; } catch { /* keep the default */ }
   function compute() {
     state.model = buildForecast({ orders: state.orders, plan: state.plan, shipped: state.stored, aliases: state.meta.aliases, corrections: state.meta.corrections, today: today(), from: state.from, to: state.to });
     state.expanded = new Set([...state.expanded].filter((m) => state.model.months.includes(m)));
+    state.model.rows = sortForecastRows(state.model.rows, sortMode);
     buildTable();
   }
   const buildTable = () => { state.table = forecastTable(state.model, { expanded: state.expanded, extras: state.columns, cells: state.cells }); };
@@ -184,11 +187,14 @@ export async function render(el) {
     drawFlags(); drawGrid();
   }
 
+  const sortSel = h('select', { id: 'fc-sort', title: 'Order of the rows',
+    onchange: () => { sortMode = sortSel.value; try { localStorage.setItem('forecast-sort', sortMode); } catch { /* not saved */ } refresh(); } },
+    h('option', { value: 'style', selected: sortMode === 'style' }, 'By style'), h('option', { value: 'so', selected: sortMode === 'so' }, 'By SO (SO wise)'));
   const addBtn = h('button', { id: 'add-column', type: 'button', onclick: () => openColumnForm(null, 'add') }, '+ Add column');
   const dl = h('button', { id: 'download-forecast', type: 'button', onclick: download }, 'Download (Excel)');
   const reset = h('button', { id: 'fc-reset', type: 'button', onclick: () => { fromIn.value = now; toIn.value = addMonths(now, 3); rangeChanged(); } }, 'Next 4 months');
   el.append(h('h1', 'Shipment forecast'), err, notice,
-    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, rangeMsg, h('span.spacer'), addBtn, dl, flagsBtn),
+    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), addBtn, dl, flagsBtn),
     unmatchedNote, formBox, flagsBox, gridBox,
     h('p.muted.small', 'Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. A month is the month of its shipment Monday; [+] opens its days.'));
   flagsBox.hidden = true;

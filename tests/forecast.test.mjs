@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildForecast } from '../src/lib/forecast.js';
+import { buildForecast, sortForecastRows } from '../src/lib/forecast.js';
 
 // one style, one color, two POs: P1 1,000 pcs due 2026-12-08 (price 10), P2 600 pcs due 2027-01-12 (price 12); fabric F1 1,600 kg, 800 kg received
 function order({ p2Ihod = '2027-01-12' } = {}) {
@@ -98,4 +98,11 @@ test('unmatched file rows are listed, a different style name on a PO raises a no
   assert.ok(out.flags.some((f) => f.kind === 'style' && f.poNo === 'P1' && f.fileStyle === 'Other name'));
   assert.equal(out.totals.shipped, 710); assert.equal(out.totals.balance, out.rows.reduce((t, r) => t + r.balance, 0));
   assert.equal(out.totals.byMonth['2026-12'].qty, 710 * 1);
+});
+
+test('sortForecastRows: by style (default) or SO wise, numbers in numeric order', () => {
+  const rows = [{ styleName: 'B', soNo: '30003525' }, { styleName: 'A', soNo: '30003600' }, { styleName: 'C', soNo: '30003525' }, { styleName: 'A', soNo: '30003500' }];
+  assert.deepEqual(sortForecastRows(rows).map((r) => `${r.styleName}${r.soNo.slice(-3)}`), ['A500', 'A600', 'B525', 'C525']);
+  assert.deepEqual(sortForecastRows(rows, 'so').map((r) => `${r.styleName}${r.soNo.slice(-3)}`), ['A500', 'B525', 'C525', 'A600']);
+  assert.notEqual(sortForecastRows(rows), rows, 'a copy');
 });

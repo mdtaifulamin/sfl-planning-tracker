@@ -183,3 +183,15 @@ def check_forecast_extra_columns_text_and_formula(page, base, fx):
     # delete the formula column
     page.click('#forecast-grid th:has-text("Open value") button[title="Delete column"]'); page.click('#col-delete')
     page.wait_for_function("!document.querySelector('#forecast-grid').innerText.includes('Open value')")
+
+
+def check_forecast_sort_by_so(page, base, fx):
+    from common import save_so
+    save_so(page, base, fx)
+    page.goto(base + '#/forecast'); page.wait_for_selector('#fc-sort')
+    so = lambda: page.locator('#forecast-grid tbody tr, table tbody tr').evaluate_all("rows => rows.map((r) => r.cells[0] && r.cells[0].textContent.trim()).filter(Boolean)")
+    assert page.input_value('#fc-sort') == 'style'
+    page.select_option('#fc-sort', 'so')
+    page.reload(); page.wait_for_selector('#fc-sort')
+    assert page.input_value('#fc-sort') == 'so', 'the choice is remembered'
+    page.select_option('#fc-sort', 'style')
