@@ -216,3 +216,23 @@ def check_forecast_dashboard_summary_follows_range_and_hides(page, base, fx):
     page.reload(); page.wait_for_selector('#dash-toggle')
     assert page.inner_text('#dash-toggle') == 'Show summary' and page.locator('#forecast-dashboard').count() == 0, 'hidden state is remembered'
     page.click('#dash-toggle'); page.wait_for_selector('#forecast-dashboard')
+
+def check_forecast_dashboard_animates_and_marks_this_month(page, base, fx):
+    from common import save_so
+    save_so(page, base, fx)
+    _upload_shipped(page, base, FIRST, True)
+    this_month = page.evaluate("() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }")
+    _open_forecast(page, base, this_month, this_month)
+    page.wait_for_selector('#forecast-dashboard .dash-card')
+    assert page.locator('#forecast-dashboard .mb.now').count() == 1, 'the current month is marked'
+    assert 'this month' in page.inner_text('#forecast-dashboard .mb.now').lower()
+    fill = page.locator('#forecast-dashboard .mb-fill').first
+    assert fill.evaluate("e => getComputedStyle(e).animationName") == 'dash-grow-y', 'bars grow in'
+    assert page.locator('#forecast-dashboard .mb.now .mb-col').evaluate("e => getComputedStyle(e).animationName") == 'dash-pulse'
+    page.wait_for_timeout(1400)
+    for el in page.locator('#forecast-dashboard [data-n]').all():
+        n = el.get_attribute('data-n')
+        got = el.inner_text()
+        want = page.evaluate("s => { const n = Number(s); const a = Math.abs(n); if (a >= 1e6) return `${(n / 1e6).toFixed(2).replace(/\\.?0+$/, '')}M`; if (a >= 1e4) return `${(n / 1e3).toFixed(1).replace(/\\.0$/, '')}K`; return new Intl.NumberFormat('en-US', { maximumFractionDigits: a < 100 ? 1 : 0 }).format(n); }", n)
+        assert got == want, f'count-up ends on the real value: {got!r} vs {want!r}'
+    page.screenshot(path='/tmp/dash_anim.png')
