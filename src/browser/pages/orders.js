@@ -51,7 +51,7 @@ export async function render(el, params, profile) {
         h('td.num', fmt.qty(o.total_qty)), h('td', fmt.date(o.nearest_ihod)),
         h('td.num', o.open_flags ? h('span.pill.warn', `⚠ ${o.open_flags}`) : h('span.pill.ok', '✓')),
         h('td', h(`span.ready-pill.pill${o.ready ? '.ok' : ''}`, { title: o.readyReason }, o.ready ? 'Ready' : 'Not ready'), ' ', so(o, 'archive', 'Archive')),
-        h('td.open-links', so(o, 'fabric', 'Fabric'), so(o, 'shipment', 'Shipment'), so(o, 'colors', 'Colors'), so(o, 'po', 'POs')));
+        h('td.open-links', so(o, 'fabric', 'Fabric'), so(o, 'shipment', 'Production'), so(o, 'colors', 'Colors'), so(o, 'po', 'POs')));
     }));
     box.replaceChildren(rows.length ? h('table', { id: 'orders' }, head, body) : h('p.muted', 'No SO matches that search.'));
   };

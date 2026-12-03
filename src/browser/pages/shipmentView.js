@@ -1,4 +1,4 @@
-// shipmentView.js — "Shipment & production", like the planners' Sewing sheet: one row per shipment line + color
+// shipmentView.js — "Production", like the planners' Sewing sheet: one row per shipment line + color
 // (PO item from the PDF, or SAP date marked * when the PO has no PDF yet) with country, IHOD, price, qty, manual
 // priority, and cutting / print / emb / sewing split over the lines in fill order, balances and status.
 // Below: sewing input per style + color (typed, or "Use ▸" the cutting report's Total Input) and allowances.
@@ -90,7 +90,7 @@ export async function render(el, { soNo }) {
   const reloadData = async () => { order = await db.getOrder(soNo); rows = buildShipmentRows(order); redrawTable(); return order; };
   redrawTable();
   enableGridNav(el);
-  el.append(soNav(soNo, 'shipment'), h('h1', 'Shipment & production'), filter.el,
+  el.append(soNav(soNo, 'shipment'), h('h1', 'Production'), filter.el,
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
     filterBar,
