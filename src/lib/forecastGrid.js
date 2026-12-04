@@ -38,7 +38,8 @@ export function forecastTable(model, { expanded = new Set(), extras = [], cells 
     const days = expanded.has(m) ? Object.keys(model.totals.byDay).filter((d) => model.totals.byDay[d].month === m).sort() : [];
     const title = monthTitle(m);
     head0.push({ label: title, colspan: days.length + MONTH_COLS.length, rowspan: 1, month: m, open: expanded.has(m) });
-    for (const d of days) { cols.push({ key: `d:${d}`, label: dayLabel(d), ctx: `${title} ${dayLabel(d)}`, group: m, align: 'right', day: d }); head1.push({ label: dayLabel(d), colspan: 1, rowspan: 1, key: `d:${d}` }); }
+    const dl = (d) => (String(model.plot ?? '').startsWith('week') ? `Wk ${dayLabel(d)}` : dayLabel(d));   // week mode: each column is a week, named by its opening day
+    for (const d of days) { cols.push({ key: `d:${d}`, label: dl(d), ctx: `${title} ${dl(d)}`, group: m, align: 'right', day: d }); head1.push({ label: dl(d), colspan: 1, rowspan: 1, key: `d:${d}` }); }
     for (const [k, label] of MONTH_COLS) { cols.push({ key: `m:${m}:${k}`, label, ctx: `${title} ${label}`, group: m, align: 'right', month: m, field: k }); head1.push({ label, colspan: 1, rowspan: 1, key: `m:${m}:${k}` }); }
   }
   cols.push({ key: 'later', label: 'Later / no date', align: 'right', group: null });

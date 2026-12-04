@@ -62,10 +62,13 @@ export async function render(el) {
     compute(); drawAll();
   }
 
+  // How qty is plotted: on its exact date, or on the opening day of its week (each planner's own choice, remembered in this browser)
+  let plotMode = 'date';
+  try { const v = localStorage.getItem('forecast-plot'); if (/^(date|week:[0-6])$/.test(v ?? '')) plotMode = v; } catch { /* exact date */ }
   let sortMode = 'so';   // SO wise unless someone picked By style
   try { sortMode = localStorage.getItem('forecast-sort') === 'style' ? 'style' : 'so'; } catch { /* keep the default */ }
   function compute() {
-    state.model = buildForecast({ orders: state.orders, plan: state.plan, shipped: state.stored, aliases: state.meta.aliases, corrections: state.meta.corrections, today: today(), from: state.from, to: state.to });
+    state.model = buildForecast({ orders: state.orders, plan: state.plan, shipped: state.stored, aliases: state.meta.aliases, corrections: state.meta.corrections, today: today(), from: state.from, to: state.to, weekStart: plotMode === 'date' ? null : Number(plotMode.slice(5)) });
     state.expanded = new Set([...state.expanded].filter((m) => state.model.months.includes(m)));
     state.model.rows = sortForecastRows(state.model.rows, sortMode);
     buildTable();
@@ -201,13 +204,18 @@ export async function render(el) {
   const sortSel = h('select', { id: 'fc-sort', title: 'Order of the rows',
     onchange: () => { sortMode = sortSel.value; try { localStorage.setItem('forecast-sort', sortMode); } catch { /* not saved */ } refresh(); } },
     h('option', { value: 'style', selected: sortMode === 'style' }, 'By style'), h('option', { value: 'so', selected: sortMode === 'so' }, 'By SO (SO wise)'));
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const plotSel = h('select', { id: 'fc-plot', title: 'Plot each qty on its exact date, or on the opening day of its week (the week counts in the month it opens in)',
+    onchange: () => { plotMode = plotSel.value; try { localStorage.setItem('forecast-plot', plotMode); } catch { /* not saved */ } refresh(); } },
+    h('option', { value: 'date', selected: plotMode === 'date' }, 'Day wise (exact date)'),
+    [1, 2, 3, 4, 5, 6, 0].map((d) => h('option', { value: `week:${d}`, selected: plotMode === `week:${d}` }, `Week wise (opens ${DAYS[d]})`)));
   const addBtn = h('button', { id: 'add-column', type: 'button', onclick: () => openColumnForm(null, 'add') }, '+ Add column');
   const dl = h('button', { id: 'download-forecast', type: 'button', onclick: download }, 'Download (Excel)');
   const reset = h('button', { id: 'fc-reset', type: 'button', onclick: () => { fromIn.value = now; toIn.value = addMonths(now, 3); rangeChanged(); } }, 'Next 4 months');
   el.append(h('h1', 'Shipment forecast'), err, notice,
-    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), dashBtn, addBtn, dl, flagsBtn),
+    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('label', 'Plot ', plotSel), h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), dashBtn, addBtn, dl, flagsBtn),
     unmatchedNote, dashBox, formBox, flagsBox, gridBox,
-    h('p.muted.small', 'Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. Each PO qty sits on its exact date, so a month is the calendar month; [+] opens its days. Open qty stays in its month even when its date has passed; Past due only holds open qty from before the first month shown.'));
+    h('p.muted.small', 'Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. Plot: Day wise puts each PO qty on its exact date (a month is the calendar month); Week wise puts it on the opening day of its week, and the week counts in the month it opens in. [+] opens the days or weeks. Open qty stays in its month even when its date has passed; Past due only holds open qty from before the first month shown.'));
   flagsBox.hidden = true;
   try { await load(); compute(); drawAll(); } catch (ex) { showError(err, ex); }
 }

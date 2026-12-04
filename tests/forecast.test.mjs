@@ -125,3 +125,24 @@ test('past due only holds open qty dated before the range', () => {
   const [f] = run({ from: '2027-01', to: '2027-02', today: '2026-12-01' }).rows;   // 8 Dec before the range but not due yet: not past due
   assert.equal(f.pastDue, 0);
 });
+
+test('week mode: every qty sits on the opening day of its week and counts in that day\'s month', () => {
+  // Sat 2 Jan 2027, week opening Monday -> Mon 28 Dec 2026 (December); P1 shipped and still open (due 8 Dec) -> Mon 7 Dec
+  const out = run({ orders: [order({ p2Ihod: '2027-01-02' })], weekStart: 1 });
+  const [r] = out.rows;
+  assert.equal(r.byMonth['2027-01'].qty, 0);
+  assert.equal(r.byMonth['2026-12'].qty, 700 + 320 + 600);
+  assert.equal(r.byDay['2026-12-28'].qty, 600);
+  assert.equal(r.byDay['2026-12-07'].qty, 700 + 320, 'P1 shipped and open (due Tue 8 Dec) sit on Mon 7 Dec');
+  assert.equal(r.byDay['2027-01-02'], undefined);
+  assert.equal(out.plot, 'week:1');
+});
+
+test('week mode with another opening day, and exact-date mode by default', () => {
+  const [sat] = run({ orders: [order({ p2Ihod: '2027-01-02' })], weekStart: 6 }).rows;   // weeks open Saturday: 2 Jan opens its own week
+  assert.equal(sat.byDay['2027-01-02'].qty, 600);
+  assert.equal(sat.byMonth['2027-01'].qty, 600);
+  const out = run({ orders: [order({ p2Ihod: '2027-01-02' })] });
+  assert.equal(out.plot, 'date');
+  assert.equal(out.rows[0].byDay['2027-01-02'].qty, 600);
+});

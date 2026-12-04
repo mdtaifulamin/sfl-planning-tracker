@@ -12,6 +12,14 @@ import { weekBasisDate } from './shipmentWeeks.js';
 
 /** The forecast plots every quantity on its exact date, so its month is the calendar month of that date (the Shipments tab keeps its Monday weeks). */
 const monthOf = (iso) => (iso ? iso.slice(0, 7) : null);
+
+/** The date a qty is plotted on: its exact date, or (week mode) the opening day of its week; weekStart 0 = Sunday … 6 = Saturday. */
+export function plotDate(iso, weekStart = null) {
+  if (!iso || weekStart == null) return iso;
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - weekStart + 7) % 7));
+  return d.toISOString().slice(0, 10);
+}
 import { buildIndex, matchShipped } from './shippedMatch.js';
 
 export const LATE_DAYS = 14;
@@ -60,9 +68,10 @@ const byDate = (a, b) => String(a.date ?? '9999').localeCompare(String(b.date ??
 
 /**
  * @param {{orders: object[], plan: object[], shipped: object[], aliases: Record<string,string>, corrections: Record<string,{shippedQty:number|null,excessQty:number|null,shortQty:number|null,reason:string}>,
- *   today: string, from: string, to: string}} a  orders from db.getOrder; plan = buyer plan lines; shipped = rows from parseShippedRows (stored); from/to 'YYYY-MM'
+ *   today: string, from: string, to: string, weekStart?: number|null}} a  orders from db.getOrder; plan = buyer plan lines; shipped = rows from parseShippedRows (stored); from/to 'YYYY-MM'
  */
-export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, corrections = {}, today, from, to }) {
+export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, corrections = {}, today, from, to, weekStart = null }) {
+  const ws = Number.isInteger(weekStart) && weekStart >= 0 && weekStart <= 6 ? weekStart : null;   // null = plot on the exact date
   const months = monthRange(from, to);
   const inRange = new Set(months);
   const planByKey = new Map();
@@ -161,9 +170,9 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
         if (!l.date) { row.later += o; row.noDate += o; flags.push({ kind: 'nodate', poNo: l.poNo, styleName: style.sap_name, soNo: order.so_no, open: o, text: `${o} pcs have no shipment date.` }); continue; }
         if (l.date < today && daysBetween(l.date, today) > LATE_DAYS) flags.push({ kind: 'late', poNo: l.poNo, styleName: style.sap_name, soNo: order.so_no, open: o, date: l.date, text: `${o} pcs were due ${l.date} and have not shipped.` });
         // open qty stays in its own month when that month is shown, even if its date has passed; Past due only holds what is before the range
-        const m = monthOf(l.date);
+        const pd = plotDate(l.date, ws), m = monthOf(pd);
         if (!inRange.has(m)) { if (l.date < today && m < months[0]) row.pastDue += o; else row.later += o; continue; }
-        const mm = row.byMonth[m], dd = day(l.date);
+        const mm = row.byMonth[m], dd = day(pd);
         const value = o * (l.price ?? 0);
         mm.qty += o; mm.value += value; dd.qty += o; dd.value += value;
         const g = group.get(l.fabKey), share = g.qty ? l.qty / g.qty : 0, f = l.qty ? o / l.qty : 0;
@@ -172,10 +181,10 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
       }
       // shipped by day (the file's own dates and numbers, valued at the PO's price)
       for (const r of mine) {
-        const m = monthOf(r.shipDate);
+        const pd = plotDate(r.shipDate, ws), m = monthOf(pd);
         if (!inRange.has(m) || !r.shipped) continue;
         const p = (r.by === 'po' ? avg(poPrice.get(r.poNo)) : null) ?? price ?? 0;
-        const dd = day(r.shipDate);
+        const dd = day(pd);
         row.byMonth[m].qty += r.shipped; row.byMonth[m].value += r.shipped * p; dd.qty += r.shipped; dd.value += r.shipped * p;
       }
       for (const m of Object.values(row.byMonth)) for (const k of MONTH_KEYS) m[k] = r3(m[k]);
@@ -193,7 +202,7 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
     for (const m of months) for (const k of MONTH_KEYS) totals.byMonth[m][k] = r3(totals.byMonth[m][k] + r.byMonth[m][k]);
     for (const [d, v] of Object.entries(r.byDay)) { const t = (totals.byDay[d] ??= { qty: 0, value: 0, month: v.month }); t.qty = r3(t.qty + v.qty); t.value = r3(t.value + v.value); }
   }
-  return { months, rows, totals, flags, unmatched };
+  return { months, rows, totals, flags, unmatched, plot: ws == null ? 'date' : `week:${ws}` };
 }
 
 /** sortForecastRows(rows, mode) → a copy of the forecast rows: 'style' (default: style name, then SO) or 'so' (SO number, then style name). */

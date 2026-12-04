@@ -242,3 +242,22 @@ def check_forecast_dashboard_animates_and_marks_this_month(page, base, fx):
         want = page.evaluate("s => { const n = Number(s); const a = Math.abs(n); if (a >= 1e6) return `${(n / 1e6).toFixed(2).replace(/\\.?0+$/, '')}M`; if (a >= 1e4) return `${(n / 1e3).toFixed(1).replace(/\\.0$/, '')}K`; return new Intl.NumberFormat('en-US', { maximumFractionDigits: a < 100 ? 1 : 0 }).format(n); }", n)
         assert got == want, f'count-up ends on the real value: {got!r} vs {want!r}'
     page.screenshot(path='/tmp/dash_anim.png')
+
+def check_forecast_plot_day_or_week_wise(page, base, fx):
+    from common import save_so
+    save_so(page, base, fx)
+    _upload_shipped(page, base, FIRST, True)
+    _open_forecast(page, base, '2026-11', '2027-02')
+    assert page.input_value('#fc-plot') == 'date', 'day wise by default'
+    page.click('#forecast-grid button[data-month="2026-12"]')
+    page.wait_for_selector('#forecast-grid th[data-key="d:2026-12-01"]')
+    page.select_option('#fc-plot', 'week:1')
+    page.wait_for_timeout(300)
+    heads = page.locator('#forecast-grid th[data-key^="d:"]').all_inner_texts()
+    keys = [page.locator('#forecast-grid th[data-key^="d:"]').nth(i).get_attribute('data-key') for i in range(len(heads))]
+    assert heads and all(t.startswith('Wk ') for t in heads), heads
+    import datetime
+    assert all(datetime.date.fromisoformat(k[2:]).weekday() == 0 for k in keys), keys   # every column is a Monday
+    page.reload(); page.wait_for_selector('#fc-plot')
+    assert page.input_value('#fc-plot') == 'week:1', 'the choice is remembered'
+    page.select_option('#fc-plot', 'date')
