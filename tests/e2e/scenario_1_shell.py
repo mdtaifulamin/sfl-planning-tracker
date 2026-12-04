@@ -49,3 +49,13 @@ def check_nav_shows_every_tab_on_laptop_and_phone(page, base, fx):
         box, a = nav.bounding_box(), page.locator('header#top nav a.active').bounding_box()
         assert box['x'] - 1 <= a['x'] and a['x'] + a['width'] <= box['x'] + box['width'] + 1, f'current tab is visible on a {name} screen'
         page.screenshot(path=f'/tmp/nav_{name}.png', clip={'x': 0, 'y': 0, 'width': width, 'height': 130})
+
+def check_app_installs_service_worker_and_manifest(page, base, fx):
+    from common import sign_in
+    sign_in(page, base)
+    page.wait_for_function("() => navigator.serviceWorker && navigator.serviceWorker.controller !== null || (navigator.serviceWorker.ready.then(() => window.__swReady = true), window.__swReady === true)", timeout=8000)
+    m = page.evaluate("() => fetch('manifest.json').then(r => r.json())")
+    assert m['display'] == 'standalone' and m['short_name'] == 'Planning'
+    ok = page.evaluate("() => fetch('icons/maskable-512.png').then(r => r.ok && r.headers.get('content-type').includes('image'))")
+    assert ok
+    page.reload(); page.wait_for_selector('header#top nav a.active')   # still works with the service worker in charge

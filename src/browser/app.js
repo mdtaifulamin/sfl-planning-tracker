@@ -52,6 +52,7 @@ async function drawHeader(profile) {
   top.append(h('span.spacer'));
   if (db.mode === 'demo') top.append(h('span.badge', { title: 'Data stays in this browser only. Fill src/config.js to share.' }, 'DEMO MODE'));
   if (profile && profile.read_only && !profile.is_admin) top.append(h('span.badge.ro', { title: 'You can look at everything but cannot save changes. Ask an admin for read/write access.' }, 'READ ONLY'));
+  if (installPrompt) top.append(h('button.install', { title: 'Put Planning Tracker on your home screen / desktop as an app', onclick: async () => { const p = installPrompt; installPrompt = null; await p.prompt(); route(); } }, 'Install app'));
   if (profile) {
     const who = profile.name || 'planner';
     top.append(h('span.user', h('span.avatar', who.trim().charAt(0).toUpperCase()), h('span.user-name', who)),
@@ -60,12 +61,14 @@ async function drawHeader(profile) {
   setH();
 }
 
+let currentProfile = null;
 export async function route() {
   const el = document.getElementById('app');
   const profile = await db.currentProfile().catch(() => null);
   if (!profile && location.hash !== '#/login') { location.hash = '#/login'; return; }
   if (profile && (location.hash === '' || location.hash === '#/' || location.hash === '#/login')) { location.hash = '#/orders'; return; }
   const found = match(location.hash) ?? match('#/orders');
+  currentProfile = profile;
   await drawHeader(profile);
   clear(el).append(h('div.loading', { 'aria-busy': 'true', 'aria-label': 'Loading' }, h('div.load-bar'), h('div.load-rows', h('div'), h('div'), h('div'), h('div', { style: { width: '70%' } }), h('div', { style: { width: '85%' } }))));
   try {
@@ -77,6 +80,12 @@ export async function route() {
     clear(el).append(h('div.error', `Something went wrong: ${err.message ?? err}`));
   }
 }
+
+// Installable app: the browser offers "Install app" once the service worker is running (Android Chrome, desktop Chrome/Edge).
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; drawHeader(currentProfile); });
+window.addEventListener('appinstalled', () => { installPrompt = null; drawHeader(currentProfile); });
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch((err) => console.warn('App install not available:', err));
 
 window.addEventListener('hashchange', route);
 route();

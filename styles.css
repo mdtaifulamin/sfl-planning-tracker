@@ -430,3 +430,12 @@ header#top nav a { flex: 1 0 auto; text-align: center; }
   header#top nav { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); }
 }
 @media (max-width: 520px) { header#top .brand-text { display: none; } header#top { gap: 10px; } header#top button.signout { padding: 4px 10px; } }
+
+/* Installed app (standalone): respect the phone's notch / status bar and gesture area */
+@media (display-mode: standalone) {
+  header#top { padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  main { padding-bottom: max(70px, env(safe-area-inset-bottom)); }
+}
+header#top button.install { background: linear-gradient(var(--brand-hi), #1f4e79); color: #fff; border-color: #17406a; padding: 5px 12px; font-size: 13px; white-space: nowrap; }
+@media (display-mode: standalone) { header#top button.signout { padding: 4px 10px; } }
+@media (max-width: 760px) { #users { overflow-x: auto; } #users table { min-width: 560px; } }
