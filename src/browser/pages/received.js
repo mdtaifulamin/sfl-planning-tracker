@@ -2,7 +2,7 @@
 // Pick a date range (or Today / Last 7 days / This month), search by SO, style, fabric, colour or batch, see the daily bars,
 // every receipt grouped under its date with a day total, and download it as Excel. Depends on: db, ui, lib/fabricReceivedLog.
 import { db } from '../db.js';
-import { h, fmt, showError, loadingView } from '../ui.js';
+import { h, fmt, showError, loadingView, helpNote } from '../ui.js';
 import { downloadBlob } from '../files.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { receivedLog, receivedLogLayout, quickRange, unitText } from '../../lib/fabricReceivedLog.js';
@@ -21,7 +21,7 @@ export async function render(el) {
   const toIn = h('input', { id: 'rc-to', type: 'date', value: range.to, onchange: () => setRange({ from: fromIn.value, to: toIn.value }) });
   const search = h('input', { id: 'rc-search', type: 'search', placeholder: 'SO, style, fabric, colour or batch', oninput: () => draw() });
   const quick = (kind, label) => h('button', { type: 'button', 'data-range': kind, onclick: () => setRange(quickRange(kind, today())) }, label);
-  const dl = h('button', { id: 'rc-download', type: 'button', onclick: async () => {
+  const dl = h('button', { id: 'rc-download', type: 'button', 'data-icon': 'download', onclick: async () => {
     try { downloadBlob(`Fabric_received_${range.from}_${range.to}.xlsx`, await styledWorkbookBlob([receivedLogLayout(receivedLog(rows, { search: search.value }), range)])); } catch (ex) { showError(err, ex); }
   } }, 'Download (Excel)');
   const kpis = h('div.dash-cards', { id: 'rc-kpis' }), chart = h('div.dash-panel', { id: 'rc-chart' }), list = h('div', { id: 'rc-list' });
@@ -69,6 +69,6 @@ export async function render(el) {
   el.append(h('h1', 'Fabric received'), err,
     h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), quick('today', 'Today'), quick('7d', 'Last 7 days'), quick('month', 'This month'), h('span.spacer'), search, dl),
     h('section.dashboard', kpis, chart), list,
-    h('p.muted.small', 'From the SAP Fabric Received files (Daily uploads). Quantities are added as SAP gives them, so returns (102, 302) are already negative. Click a bar to jump to that day.'));
+    helpNote('From the SAP Fabric Received files (Daily uploads). Quantities are added as SAP gives them, so returns (102, 302) are already negative. Click a bar to jump to that day.'));
   await load();
 }

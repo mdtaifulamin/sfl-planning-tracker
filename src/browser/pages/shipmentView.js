@@ -4,7 +4,7 @@
 // Below: sewing input per style + color (typed, or "Use ▸" the cutting report's Total Input) and allowances.
 // Depends on: db, ui, soNav, flagsPanel, lib/views, lib/progress.
 import { db } from '../db.js';
-import { h, fmt } from '../ui.js';
+import { h, fmt, helpNote } from '../ui.js';
 import { soNav } from './soNav.js';
 import { flagsPanel } from './flagsPanel.js';
 import { styleFilter } from './styleFilter.js';
@@ -163,7 +163,7 @@ export async function render(el, { soNo }) {
     h('option', { value: 'name', selected: styleOrder === 'name' }, 'Style A–Z'), h('option', { value: 'ship', selected: styleOrder === 'ship' }, 'Earliest shipment first'),
     h('option', { value: 'balance', selected: styleOrder === 'balance' }, 'Biggest sewing balance first'));
   el.append(soNav(soNo, 'shipment'), h('h1', 'Production'), filter.el, h('div.row', h('label', 'Sort styles ', styleSel), h('label', 'Sort lines ', sortSel),
-    h('button', { type: 'button', id: 'prod-expand-all', onclick: () => setAllFolded(false) }, 'Expand all'), h('button', { type: 'button', id: 'prod-collapse-all', onclick: () => setAllFolded(true) }, 'Collapse all')),
+    h('button', { type: 'button', id: 'prod-expand-all', 'data-icon': 'expand', onclick: () => setAllFolded(false) }, 'Expand all'), h('button', { type: 'button', id: 'prod-collapse-all', 'data-icon': 'collapse', onclick: () => setAllFolded(true) }, 'Collapse all')),
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
     lineNotes === null ? h('p.error', 'Line sewing input, remarks and marks cannot be saved yet: run the sewing lines SQL update (2026-12-09-sewing-lines.sql) in Supabase.') : '',
@@ -188,7 +188,7 @@ function sewingPanel(order, getRows, notes, ctx) {
   const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
   const noteOf = new Map((notes ?? []).map((n) => [`${n.styleId}|${n.colorCode}|${n.week}`, n]));
   const box = h('div.card', h('h3', 'Sewing input (running total per color)'),
-    h('p.muted.small', 'Type the total sewing input to date, or use the figure from the latest cutting report. Nothing is copied automatically. Input balance = order qty + sewing allowance − sewing input. In each shipment week tap the box to mark whether the real sewing input for that week is OK (✓), not OK (✗) or not checked.'),
+    helpNote('Type the total sewing input to date, or use the figure from the latest cutting report. Nothing is copied automatically. Input balance = order qty + sewing allowance − sewing input. In each shipment week tap the box to mark whether the real sewing input for that week is OK (✓), not OK (✗) or not checked.'),
     notes === null ? h('p.error', 'Remarks and week marks cannot be saved yet: run the sewing notes SQL update (2026-12-07-sewing-notes.sql) in Supabase.') : '');
   const drawBlock = (s) => {
     const rows = getRows();

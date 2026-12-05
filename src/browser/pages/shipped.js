@@ -3,7 +3,7 @@
 // every row of the dates it contains), and check the shipped / excess / short qty day by day for any month, with an Excel download.
 // Depends on: db.js, ui.js, files, allOrders, lib/shippedFile, shippedMatch, shippedGrid. Used by: app.js route #/shipped.
 import { db } from '../db.js';
-import { h, fmt, showError, clear, dropZone } from '../ui.js';
+import { h, fmt, showError, clear, dropZone, helpNote } from '../ui.js';
 import { readWorkbookGrid, workbookBlob, downloadBlob } from '../files.js';
 import { take } from '../handoff.js';
 import { loadAllOrders } from '../allOrders.js';
@@ -141,12 +141,12 @@ export async function render(el) {
     const metricSel = h('select', { id: 'shipped-metric', onchange: (e) => { state.metric = e.target.value; drawGrid(); } }, Object.entries(METRICS).map(([k, v]) => h('option', { value: k, selected: k === state.metric }, v)));
     const cell = (v, cls = 'num') => h(`td.${cls}`, v ? fmt.qty(v) : '');
     clear(gridBox).append(
-      h('div.controls', monthSel, metricSel, h('button', { id: 'download-shipped', type: 'button', onclick: () => downloadBlob(`Shipped_${state.month}.xlsx`, workbookBlob({ [state.month]: shippedExcelRows(grid) })) }, 'Download this month (Excel)')),
+      h('div.controls', monthSel, metricSel, h('button', { id: 'download-shipped', type: 'button', 'data-icon': 'download', onclick: () => downloadBlob(`Shipped_${state.month}.xlsx`, workbookBlob({ [state.month]: shippedExcelRows(grid) })) }, 'Download this month (Excel)')),
       h('div.scroll', h('table.sheet.day-grid', { id: 'shipped-grid' },
         h('thead', h('tr', h('th', 'Style'), h('th', 'PO'), grid.days.map((d) => h('th.num', Number(d.slice(8)))), h('th.num', 'Total'))),
         h('tbody', grid.rows.map((r) => h(`tr.${r.level}-row${r.differs ? '.differs' : ''}`, h('td', r.level === 'style' ? r.label : ''), h('td', r.level === 'po' ? r.label : ''), grid.days.map((d) => cell(r.byDay[d])), cell(r.total, 'num.total-col')))),
         h('tfoot', h('tr.grand', h('td', 'Total'), h('td'), grid.days.map((d) => cell(grid.total.byDay[d])), cell(grid.total.total, 'num.total-col'))))),
-      h('p.muted.small', 'Calendar days of the month. The Forecast tab uses the same calendar months (each PO on its exact date).'));
+      helpNote('Calendar days of the month. The Forecast tab uses the same calendar months (each PO on its exact date).'));
   }
   function drawUploads() {
     clear(uploadsBox).append(state.meta.uploads.length ? h('details', h('summary', `Last uploads (${state.meta.uploads.length})`),

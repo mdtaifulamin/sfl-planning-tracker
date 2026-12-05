@@ -63,3 +63,8 @@ export function loadingView(text = 'Loading…') {
   box.say = (t) => { msg.textContent = t; };
   return box;
 }
+
+/** Page help folded away: a small "How this works" toggle that opens the explanation (keeps screens calm for daily users). */
+export function helpNote(...content) {
+  return h('details.help-note', h('summary', h('span.help-i', 'i'), 'How this works'), h('div.help-body', ...content));
+}

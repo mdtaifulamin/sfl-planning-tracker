@@ -6,7 +6,7 @@
 import { db } from '../db.js';
 import { readWorkbook } from '../files.js';
 import { stash } from '../handoff.js';
-import { h, fmt, clear, showError, dropZone } from '../ui.js';
+import { h, fmt, clear, showError, dropZone, helpNote } from '../ui.js';
 import { soNav } from './soNav.js';
 import { detectExcelKind } from '../../lib/detectKind.js';
 import { parseShipDates } from '../../lib/parseShipDates.js';
@@ -43,7 +43,7 @@ export async function render(el, { soNo }) {
   };
 
   el.append(soNav(soNo, 'update'), h('h1', `Update — SO ${soNo}`),
-    h('p.muted', 'Bring in later changes for this SO. Nothing is saved until you press the button under the summary; your corrections, colour links and notes are kept.'),
+    helpNote('Bring in later changes for this SO. Nothing is saved until you press the button under the summary; your corrections, colour links and notes are kept.'),
     err,
     h('div.card', h('h2', '1. Fabric booking update'),
       dropZone('Drop the new fabric booking file', 'New or changed fabric lines are added. Lines missing from the file stay as they are.', fabIn, (fs) => fabric(fs[0])), fabBox),

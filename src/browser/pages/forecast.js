@@ -4,7 +4,7 @@
 // and an Excel download. Numbers: lib/forecast.js; table: lib/forecastGrid.js.
 // Depends on: db.js, ui.js, files, allOrders, gridView, lib/forecast, forecastGrid, formula. Used by: app.js route #/forecast.
 import { db } from '../db.js';
-import { h, fmt, showError, clear, loadingView } from '../ui.js';
+import { h, fmt, showError, clear, loadingView, helpNote } from '../ui.js';
 import { downloadBlob } from '../files.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { loadAllOrders } from '../allOrders.js';
@@ -28,7 +28,7 @@ export async function render(el) {
   const dashBox = h('div', { id: 'forecast-dash-box' });
   let dashOpen = false;   // the summary is hidden until someone asks for it (the choice is remembered)
   try { dashOpen = localStorage.getItem('forecast-dash') === 'open'; } catch { /* hidden */ }
-  const dashBtn = h('button', { id: 'dash-toggle', type: 'button', onclick: () => { dashOpen = !dashOpen; try { localStorage.setItem('forecast-dash', dashOpen ? 'open' : 'closed'); } catch { /* not saved */ } drawDash(); } }, dashOpen ? 'Hide summary' : 'Show summary');
+  const dashBtn = h('button', { id: 'dash-toggle', type: 'button', 'data-icon': 'chart', onclick: () => { dashOpen = !dashOpen; try { localStorage.setItem('forecast-dash', dashOpen ? 'open' : 'closed'); } catch { /* not saved */ } drawDash(); } }, dashOpen ? 'Hide summary' : 'Show summary');
   function drawDash() {
     dashBtn.textContent = dashOpen ? 'Hide summary' : 'Show summary';
     if (!dashOpen || !state.model || !state.orders.length) { clear(dashBox); return; }
@@ -36,7 +36,7 @@ export async function render(el) {
   }
   const flagsBox = h('div', { id: 'flags-list' });
   const formBox = h('div', { id: 'column-form-box' });
-  const flagsBtn = h('button', { id: 'flags-toggle', type: 'button', onclick: () => { flagsBox.hidden = !flagsBox.hidden; } }, 'Flags');
+  const flagsBtn = h('button', { id: 'flags-toggle', type: 'button', 'data-icon': 'flag', onclick: () => { flagsBox.hidden = !flagsBox.hidden; } }, 'Flags');
   const fromIn = h('input', { type: 'month', id: 'fc-from', value: state.from, onchange: () => rangeChanged() });
   const toIn = h('input', { type: 'month', id: 'fc-to', value: state.to, onchange: () => rangeChanged() });
   const rangeMsg = h('span.error', { id: 'range-msg' });
@@ -215,13 +215,13 @@ export async function render(el) {
     onchange: () => { plotMode = plotSel.value; try { localStorage.setItem('forecast-plot', plotMode); } catch { /* not saved */ } refresh(); } },
     h('option', { value: 'date', selected: plotMode === 'date' }, 'Day wise (exact date)'),
     [1, 2, 3, 4, 5, 6, 0].map((d) => h('option', { value: `week:${d}`, selected: plotMode === `week:${d}` }, `Week wise (opens ${DAYS[d]})`)));
-  const addBtn = h('button', { id: 'add-column', type: 'button', onclick: () => openColumnForm(null, 'add') }, '+ Add column');
-  const dl = h('button', { id: 'download-forecast', type: 'button', onclick: download }, 'Download (Excel)');
-  const reset = h('button', { id: 'fc-reset', type: 'button', onclick: () => { fromIn.value = now; toIn.value = addMonths(now, 3); rangeChanged(); } }, 'Next 4 months');
+  const addBtn = h('button', { id: 'add-column', type: 'button', 'data-icon': 'plus', onclick: () => openColumnForm(null, 'add') }, 'Add column');
+  const dl = h('button', { id: 'download-forecast', type: 'button', 'data-icon': 'download', onclick: download }, 'Download (Excel)');
+  const reset = h('button', { id: 'fc-reset', type: 'button', 'data-icon': 'calendar', onclick: () => { fromIn.value = now; toIn.value = addMonths(now, 3); rangeChanged(); } }, 'Next 4 months');
   el.append(h('h1', 'Shipment forecast'), err, notice,
-    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('label', 'Plot ', plotSel), h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), dashBtn, addBtn, dl, flagsBtn),
+    h('div.controls', h('label', 'From ', fromIn), h('label', 'To ', toIn), reset, h('span.tool-sep'), h('label', 'Plot ', plotSel), h('label', 'Sort ', sortSel), rangeMsg, h('span.spacer'), dashBtn, flagsBtn, addBtn, dl),
     unmatchedNote, dashBox, formBox, flagsBox, gridBox,
-    h('p.muted.small', 'Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. Plot: Day wise puts each PO qty on its exact date (a month is the calendar month); Week wise puts it on the opening day of its week, and the week counts in the month it opens in. [+] opens the days or weeks. Open qty stays in its month even when its date has passed; Past due only holds open qty from before the first month shown.'));
+    helpNote('Click a cell and move with the arrow keys, Tab or Enter. Shift+arrows select a block, Ctrl+C copies it. Double-click a typed extra column to edit it. Plot: Day wise puts each PO qty on its exact date (a month is the calendar month); Week wise puts it on the opening day of its week, and the week counts in the month it opens in. [+] opens the days or weeks. Open qty stays in its month even when its date has passed; Past due only holds open qty from before the first month shown.'));
   flagsBox.hidden = true;
   try { await load(); compute(); drawAll(); } catch (ex) { showError(err, ex); }
 }

@@ -59,3 +59,16 @@ def check_app_installs_service_worker_and_manifest(page, base, fx):
     ok = page.evaluate("() => fetch('icons/maskable-512.png').then(r => r.ok && r.headers.get('content-type').includes('image'))")
     assert ok
     page.reload(); page.wait_for_selector('header#top nav a.active')   # still works with the service worker in charge
+
+def check_date_boxes_read_day_month_year(page, base, fx):
+    from common import sign_in
+    sign_in(page, base)
+    page.goto(base + '#/received'); page.wait_for_selector('#rc-from')
+    page.fill('#rc-from', '2026-11-01'); page.dispatch_event('#rc-from', 'change'); page.locator('#rc-search').click()
+    label = page.locator('#rc-from + .date-text')
+    assert label.inner_text() == '01 Nov 2026', label.inner_text()
+    assert page.input_value('#rc-from') == '2026-11-01', 'the value the page uses is unchanged'
+    page.click('button[data-range="today"]'); page.wait_for_timeout(200)
+    import datetime
+    t = datetime.date.today()
+    assert page.locator('#rc-to + .date-text').inner_text() == t.strftime('%d %b %Y'), 'a date set by the page updates the label'

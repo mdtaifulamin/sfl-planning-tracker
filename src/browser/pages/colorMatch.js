@@ -4,7 +4,7 @@
 // Depends on: db, ui, lib/autoMatch. Used by: app.js route #/so/:soNo/colors.
 import { withPart } from '../../lib/fabricPart.js';
 import { db } from '../db.js';
-import { h, fmt, clear } from '../ui.js';
+import { h, fmt, clear, helpNote } from '../ui.js';
 import { autoLink, linkStatus } from '../../lib/autoMatch.js';
 import { soNav } from './soNav.js';
 import { isCommonItem } from '../../lib/commonItems.js';
@@ -38,7 +38,7 @@ export async function render(el, { soNo }) {
   let selectedLine = null;   // { section, key }
   const removeBtn = h('button', { disabled: true, onclick: () => selectedLine?.remove() }, 'Remove selected link');
   el.append(h('div.sticky-head', soNav(soNo, 'colors'), h('div.row', h('h1', 'Link colors'), removeBtn)),
-    h('p.muted', 'Drag from a dot to a dot to link (or click one dot, then the other). Click a line to select it: a ✕ Remove link button appears on it (or press Delete). One fabric may serve several colors.'));
+    helpNote('Drag from a dot to a dot to link (or click one dot, then the other). Click a line to select it: a ✕ Remove link button appears on it (or press Delete). One fabric may serve several colors.'));
 
   window.addEventListener('keydown', (e) => {
     if (!el.isConnected || !selectedLine || !['Delete', 'Backspace'].includes(e.key) || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName ?? '')) return;

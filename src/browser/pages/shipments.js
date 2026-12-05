@@ -33,7 +33,7 @@ export async function render(el) {
   // The risks open in a window (button next to Download); the week sheet and the risk table both have Excel-style column filters.
   const riskBox = h('div', { id: 'risk-list' });
   const riskDialog = h('dialog.risk-dialog', { id: 'risk-dialog' });
-  const riskBtn = h('button.risk-btn', { id: 'risk-open', type: 'button', onclick: () => { drawRisk(); riskDialog.showModal(); } }, 'Risks');
+  const riskBtn = h('button.risk-btn', { id: 'risk-open', type: 'button', 'data-icon': 'alert', onclick: () => { drawRisk(); riskDialog.showModal(); } }, 'Risks');
   let riskReason = 'all';
   const sheetFilterBar = h('div.filter-bar', { id: 'sheet-filter-bar', hidden: true });
   // The sheet's filters work on the data, not on the screen rows: the lines (left) and the fabric rows (right) of a style are two separate lists.
@@ -54,7 +54,7 @@ export async function render(el) {
   const titleBox = h('h2', { id: 'sheet-title' });
   const sheetBox = h('div', { id: 'sheet' });
   const summaryBox = h('section', { id: 'week-fabric-summary' });
-  const downloadBtn = h('button', { id: 'download-week', type: 'button', disabled: true, onclick: download }, 'Download this week (Excel)');
+  const downloadBtn = h('button', { id: 'download-week', type: 'button', 'data-icon': 'download', disabled: true, onclick: download }, 'Download this week (Excel)');
   let notesMissing = false;
   const notice = h('p.error', { id: 'notes-missing' });
   const periodSel = h('select', { id: 'period', onchange: (e) => { state.period = e.target.value; draw(); } });
@@ -276,7 +276,7 @@ export async function render(el) {
   // the fabric balance summary is hidden until someone asks for it (the choice is remembered in this browser)
   let summaryOpen = false;
   try { summaryOpen = localStorage.getItem('shipments-summary') === 'open'; } catch { /* hidden */ }
-  const summaryBtn = h('button', { id: 'summary-toggle', type: 'button', onclick: () => {
+  const summaryBtn = h('button', { id: 'summary-toggle', type: 'button', 'data-icon': 'chart', onclick: () => {
     summaryOpen = !summaryOpen;
     try { localStorage.setItem('shipments-summary', summaryOpen ? 'open' : 'closed'); } catch { /* not remembered */ }
     drawSummary();
@@ -326,7 +326,7 @@ export async function render(el) {
   enableGridNav(el);
   el.append(h('h1', 'Shipments file'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), summaryBtn, downloadBtn, h('button', { id: 'cut-use-all', type: 'button', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), riskBtn,
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), h('span.tool-sep'), summaryBtn, riskBtn, h('span.tool-sep'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', 'data-icon': 'refresh', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), h('span.tool-sep'),
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),

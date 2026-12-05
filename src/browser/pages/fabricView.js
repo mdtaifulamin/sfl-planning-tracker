@@ -24,9 +24,9 @@ export async function render(el, { soNo }) {
   const bulk = (collapse) => { closed.clear(); if (collapse) order.styles.forEach((s) => closed.add(s.sap_name)); draw(); };
   const help = h('p.muted.small', { hidden: true }, 'Week columns: order qty and fabric needed for shipments in that week (Monday date) = (required + excess) × week qty ÷ order qty. * = from SAP dates (no PO PDF linked yet). Cell colour: green = covered by fabric received, amber = partly, red = nothing yet (leftover in stock plus received fabric cover the earliest week first). Hover a week cell for covered / short.');
   el.append(soNav(soNo, 'fabric'), h('div.row.compact', h('h1', 'Fabric'), filter.el,
-    h('button', { type: 'button', id: 'expand-all', onclick: () => bulk(false) }, 'Expand'),
-    h('button', { type: 'button', id: 'collapse-all', onclick: () => bulk(true) }, 'Collapse'),
-    h('button', { type: 'button', id: 'toggle-weeks', onclick: (e) => { showWeeks = !showWeeks; e.target.textContent = showWeeks ? 'Hide weeks' : 'Show weeks'; draw(); } }, 'Hide weeks'),
+    h('button', { type: 'button', id: 'expand-all', 'data-icon': 'expand', onclick: () => bulk(false) }, 'Expand'),
+    h('button', { type: 'button', id: 'collapse-all', 'data-icon': 'collapse', onclick: () => bulk(true) }, 'Collapse'),
+    h('button', { type: 'button', id: 'toggle-weeks', 'data-icon': 'columns', onclick: (e) => { showWeeks = !showWeeks; e.target.textContent = showWeeks ? 'Hide weeks' : 'Show weeks'; draw(); } }, 'Hide weeks'),
     h('button', { type: 'button', id: 'fabric-help', title: 'How to read the week columns', onclick: () => { help.hidden = !help.hidden; } }, '?')),
     help,
     msg, tableBox, legendBox, removedBox, flagsPanel(order));

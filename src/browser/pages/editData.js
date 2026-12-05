@@ -2,7 +2,7 @@
 // for one PO + colour (all sizes), with a reason. Edits survive a re-import and are marked "edited".
 // Depends on: db, ui, soNav, lib/lineEdits. Used by: app.js route #/so/:soNo/edit.
 import { db } from '../db.js';
-import { h, fmt, clear } from '../ui.js';
+import { h, fmt, clear, helpNote } from '../ui.js';
 import { soNav } from './soNav.js';
 import { groupLines, FIELD_LABEL } from '../../lib/lineEdits.js';
 
@@ -14,7 +14,7 @@ export async function render(el, { soNo }) {
   const msg = h('div', { id: 'edit-msg' });
   const box = h('div');
   el.append(soNav(soNo, 'edit'), h('h1', 'Edit data'),
-    h('p.muted', 'Change a colour code, ship date or price for one PO + colour (every size). Give a reason. Your change stays when the SAP files are imported again; Clear goes back to the file\'s value.'),
+    helpNote('Change a colour code, ship date or price for one PO + colour (every size). Give a reason. Your change stays when the SAP files are imported again; Clear goes back to the file\'s value.'),
     msg, box);
 
   const draw = () => {

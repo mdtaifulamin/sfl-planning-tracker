@@ -3,6 +3,7 @@
 // Depends on: db.js, ui.js, pages/*. Used by: index.html.
 import { db } from './db.js';
 import { h, clear, loadingView } from './ui.js';
+import { startDateFormat } from './dateFormat.js';
 
 const routes = [
   ['#/login', () => import('./pages/login.js')],
@@ -88,5 +89,6 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installPrompt = null; drawHeader(currentProfile); });
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch((err) => console.warn('App install not available:', err));
 
+startDateFormat();   // date boxes read "05 Dec 2026"
 window.addEventListener('hashchange', route);
 route();

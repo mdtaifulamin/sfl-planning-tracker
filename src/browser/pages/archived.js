@@ -1,7 +1,7 @@
 // archived.js — the Archived log (which SOs were archived, when, by whom, to which file) and, for the admin,
 // "Restore SO" from a restore file. Depends on: db, ui, lib/archiveFile. Used by: app.js route #/archived.
 import { db } from '../db.js';
-import { h, fmt } from '../ui.js';
+import { h, fmt, helpNote } from '../ui.js';
 import { parseRestoreFile } from '../../lib/archiveFile.js';
 
 export async function render(el, params, profile) {
@@ -15,7 +15,7 @@ export async function render(el, params, profile) {
           h('td', r.archived_by_name ?? ''), h('td', fmt.date(String(r.archived_at).slice(0, 10))), h('td', r.restored_at ? `restored ${fmt.date(String(r.restored_at).slice(0, 10))}` : '')))))
       : h('p.muted', { id: 'archived-log' }, 'Nothing archived yet.'));
   };
-  el.append(h('h1', 'Archived SOs'), h('p.muted.small', 'SOs that were saved to a PC and deleted from the shared database. The files are on the PC of whoever archived them.'), logBox);
+  el.append(h('h1', 'Archived SOs'), helpNote('SOs that were saved to a PC and deleted from the shared database. The files are on the PC of whoever archived them.'), logBox);
   if (profile?.is_admin) {
     const file = h('input', { id: 'restore-file', type: 'file', accept: '.json,application/json', onchange: async () => {
       const f = file.files[0]; if (!f) return;
