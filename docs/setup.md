@@ -96,6 +96,8 @@ their monthly credits.)
 - **Sewing input per line (Production screen):** same way with `supabase/updates/2026-12-09-sewing-lines.sql`. Without it the sewing input, the two remarks and the ✓ / ✗ on each Production line cannot be saved.
 - **Fabric delivery date range (Shipments sheet):** same way with `supabase/updates/2026-12-10-fabric-date-range.sql`. Without it the from – to boxes in the Fab. Del. Date column cannot be saved.
 - **User roles (Settings → Users):** `supabase/updates/2026-12-12-user-roles.sql`, then deploy the `admin-users` function (section above).
+- **Style "All OK" toggle (Shipments file sheet):** `supabase/updates/2026-12-16-style-ok.sql`.
+- **Speed (indexes):** `supabase/updates/2026-12-15-indexes.sql`.
 - **Balance adjustment (Shipments file sheet, Bal. adj. column):** `supabase/updates/2026-12-14-balance-adjust.sql`.
 - **SAP consumption (BOM upload):** `supabase/updates/2026-12-13-sap-consumption.sql`. Then drop the SAP BOM export on the Upload screen: its consumption per dozen shows on the Fabric screen (Cons./dz) and the Shipments file sheet, and each shipment's fabric = SAP consumption × qty ÷ 12 for those fabrics.
 - **Notes on Excess / Leftover cells (Fabric screen):** same way with `supabase/updates/2026-12-11-fabric-cell-notes.sql`. Without it a note cannot be saved (the pop-up says so).

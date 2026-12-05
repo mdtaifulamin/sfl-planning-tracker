@@ -220,3 +220,24 @@ def check_week_sheet_remembers_week_and_headings_stay_joined(page, base, fx):
     band = page.locator('#sheet thead tr.band').bounding_box(); heads = page.locator('#sheet thead tr.heads').bounding_box()
     assert abs(band['y'] + band['height'] - heads['y']) < 1.5, (band, heads)
     page.click('#sheet .zoom-reset')
+
+def check_week_sheet_style_all_ok_toggle(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-91.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977291")')
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    _open_week(page, base, '2026-12-28')
+    body = page.locator('#sheet tbody[data-style]').first
+    btn = body.locator('button.style-ok')
+    assert btn.inner_text().strip() == 'Mark all OK'
+    btn.click()
+    page.wait_for_selector('#sheet tbody.all-ok')
+    green = page.locator('#sheet tbody.all-ok tr').first.locator('td').nth(3).evaluate('td => getComputedStyle(td).backgroundColor')
+    assert green == 'rgb(234, 246, 236)', green
+    page.reload(); _open_week(page, base, '2026-12-28')
+    assert page.locator('#sheet tbody.all-ok').count() == 1, 'kept after reload'
+    page.locator('#sheet tbody.all-ok button.style-ok').click()
+    page.wait_for_function("!document.querySelector('#sheet tbody.all-ok')")

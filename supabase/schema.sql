@@ -754,3 +754,8 @@ alter table shipment_fabric_notes add column if not exists balance_adjust numeri
 create index if not exists pos_style_id_idx on pos (style_id);
 create index if not exists shipment_fabric_notes_fabric_idx on shipment_fabric_notes (fabric_id);
 create index if not exists style_aliases_style_idx on style_aliases (style_id);
+
+-- ===== 2026-12-16 style all OK =====
+-- Shipments file sheet: the "all OK" toggle of a style for a week. Kept on each of the style's lines in that period (a style is all OK when every
+-- one of its lines is). Safe to run twice.
+alter table shipment_line_notes add column if not exists style_ok boolean;

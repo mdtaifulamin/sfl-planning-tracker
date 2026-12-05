@@ -168,13 +168,23 @@ export async function render(el) {
   const guard = (fn) => async (...a) => { try { showError(err, null); await fn(...a); } catch (ex) { showError(err, ex); } };
   const mergeLineNote = (line, values) => {
     let n = state.notes.lines.find((x) => x.poNo === line.poNo && x.itemNo === line.itemNo && x.seq === line.seq);
-    if (!n) state.notes.lines.push(n = { poNo: line.poNo, itemNo: line.itemNo, seq: line.seq, scanQty: null, shortQty: null, tr: '', lineNumber: '', remarks: '' });
+    if (!n) state.notes.lines.push(n = { poNo: line.poNo, itemNo: line.itemNo, seq: line.seq, scanQty: null, shortQty: null, tr: '', lineNumber: '', remarks: '', styleOk: false });
     Object.assign(n, values);
   };
   const handlers = {
     line: guard(async (line, values) => { await db.saveLineNote(line.poNo, line.itemNo, line.seq, values); mergeLineNote(line, values); patchTotals(sheetBox, (state.sheet = sheetNow())); drawSummary(); }),
     // a fabric row is cumulative: its typed cutting status is kept on every PO item behind it
     fabric: guard(async (row, values) => { for (const p of row.parts) await db.saveFabricNote(p.poNo, p.itemNo, p.seq, p.fabricId, values); state.notes = await db.getShipmentNotes(); }),
+    // "all OK" for a style in this period: kept on each of its lines; the style is redrawn shaded green (or back)
+    styleOk: guard(async (block, on) => {
+      try { for (const lb of block.lines) await db.saveLineNote(lb.line.poNo, lb.line.itemNo, lb.line.seq, { styleOk: on }); } catch (ex) {
+        throw /style_ok/.test(ex.message) ? new Error('"All OK" cannot be saved yet: run supabase/updates/2026-12-16-style-ok.sql in the Supabase SQL Editor.') : ex;
+      }
+      for (const lb of block.lines) mergeLineNote(lb.line, { styleOk: on });
+      state.sheet = sheetNow();
+      const fresh = state.sheet.blocks.find((b) => b.soNo === block.soNo && b.styleName === block.styleName);
+      if (fresh) replaceBlock(sheetBox, fresh, handlers, sheetCols);
+    }),
     merchandiser: guard(async (block, name) => {
       await db.setMerchandiser(block.styleId, name);
       const style = state.orders.get(block.soNo)?.styles.find((x) => x.id === block.styleId);

@@ -515,3 +515,15 @@ div.sew-block h3.sew-head { cursor: pointer; user-select: none; }
 div.sew-block h3.sew-head .chev { color: #1f4e79; font-size: 12px; }
 div.sew-block.folded > .sew-wrap { display: none; }
 div.sew-block.folded button { display: none; }
+
+/* Shipments file: a style marked "all OK" for the period is shaded soft green */
+table.sheet tbody.all-ok tr > td, table.sheet tbody.all-ok tr > td:nth-child(-n+2) { background: #eaf6ec; }
+table.sheet tbody.all-ok tr.style-total > td { background: #d6efda; }
+table.sheet tbody.all-ok input { background: #f4fbf5; }
+table.sheet td.style-ok-cell { text-align: left; }
+table.sheet button.style-ok { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px 2px 4px; font-size: 12px; border-radius: 999px; background: #fff; }
+table.sheet button.style-ok .sw { width: 26px; height: 14px; border-radius: 999px; background: #c9d1dc; position: relative; transition: background .15s; }
+table.sheet button.style-ok .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+table.sheet button.style-ok[aria-pressed="true"] { color: #1b6e2a; font-weight: 600; border-color: #9fd3a8; background: #f0faf1; }
+table.sheet button.style-ok[aria-pressed="true"] .sw { background: #2e9e48; }
+table.sheet button.style-ok[aria-pressed="true"] .sw::after { left: 14px; }

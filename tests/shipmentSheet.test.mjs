@@ -200,3 +200,11 @@ test('adjustWrites shares a typed adjustment over the PO items behind the row by
   assert.deepEqual(adjustWrites(row, 49).map((w) => [w.itemNo, w.values.balanceAdjust]), [['00010', 36.75], ['00020', 12.25]]);
   assert.deepEqual(adjustWrites(row, null).map((w) => [w.itemNo, w.values.balanceAdjust]), [['00020', null]], 'only parts that hold one are cleared');
 });
+
+test('a style is "all OK" for the period only when every one of its lines is marked OK', () => {
+  const two = { lines: [line(), line({ itemNo: '00020', destination: 'UK' })] };
+  const note = (itemNo, styleOk) => ({ poNo: 'P1', itemNo, seq: 1, scanQty: null, shortQty: null, tr: '', lineNumber: '', remarks: '', styleOk });
+  assert.equal(sheet({ ...two, notes: { lines: [], fabrics: [] } }).blocks[0].allOk, false);
+  assert.equal(sheet({ ...two, notes: { lines: [note('00010', true)], fabrics: [] } }).blocks[0].allOk, false, 'one line still open');
+  assert.equal(sheet({ ...two, notes: { lines: [note('00010', true), note('00020', true)], fabrics: [] } }).blocks[0].allOk, true);
+});

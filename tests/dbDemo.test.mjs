@@ -344,7 +344,7 @@ test('typed notes: start empty; saving a line note twice with different fields k
   await db.saveLineNote('P1', '00010', 1, { scanQty: 40 });
   await db.saveLineNote('P1', '00010', 1, { tr: 'TR1', remarks: 'hold' });
   const { lines } = await db.getShipmentNotes();
-  assert.deepEqual(lines, [{ poNo: 'P1', itemNo: '00010', seq: 1, scanQty: 40, shortQty: null, tr: 'TR1', lineNumber: '', remarks: 'hold' }]);
+  assert.deepEqual(lines, [{ poNo: 'P1', itemNo: '00010', seq: 1, scanQty: 40, shortQty: null, tr: 'TR1', lineNumber: '', remarks: 'hold', styleOk: false }]);
 });
 
 test('typed notes: a correction of 0 is stored as 0; clearing removes it, and the row too when no cutting status remains', async () => {

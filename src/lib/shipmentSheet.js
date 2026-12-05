@@ -149,6 +149,7 @@ export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', ba
     Object.assign(b.total, { orderQty: b.total.orderQty + line.orderQty, scanQty: b.total.scanQty + (note.scanQty ?? 0), shortQty: b.total.shortQty + (note.shortQty ?? 0) });
   }
   const out = [...blocks.values()].sort((a, b) => a.soNo.localeCompare(b.soNo) || a.styleName.localeCompare(b.styleName)).map((b) => {
+    b.allOk = b.lines.length > 0 && b.lines.every((lb) => lb.note.styleOk === true);   // the planner's "all OK" for this style in the period
     const byColor = perColorRows(b.lines);
     b.fabrics = mergeSameFabric(byColor);
     const t = b.total;

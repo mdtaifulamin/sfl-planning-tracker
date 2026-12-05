@@ -30,7 +30,7 @@ export const rowToChange = (c) => ({ poNo: c.po_no, itemNo: c.item_no, seq: c.se
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
 /** database row -> LineNote */
-export const noteRowToLine = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, scanQty: num(r.scan_qty), shortQty: num(r.short_qty), tr: r.tr ?? '', lineNumber: r.line_number ?? '', remarks: r.remarks ?? '' });
+export const noteRowToLine = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, scanQty: num(r.scan_qty), shortQty: num(r.short_qty), tr: r.tr ?? '', lineNumber: r.line_number ?? '', remarks: r.remarks ?? '', styleOk: r.style_ok === true });
 
 /** database row -> FabricNote */
 export const noteRowToFabric = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, fabricId: r.fabric_id, cuttingStatus: r.cutting_status ?? '', overrideField: r.override_field ?? null, overrideValue: num(r.override_value), reason: r.reason ?? '', balanceAdjust: num(r.balance_adjust) });
@@ -40,6 +40,7 @@ export function lineNoteValuesToRow(v) {
   const m = { scanQty: 'scan_qty', shortQty: 'short_qty', tr: 'tr', lineNumber: 'line_number', remarks: 'remarks' };
   const out = {};
   for (const [k, col] of Object.entries(m)) if (k in v) out[col] = k === 'scanQty' || k === 'shortQty' ? num(v[k]) : v[k];
+  if ('styleOk' in v) out.style_ok = v.styleOk ? true : null;   // the style's "all OK" toggle, kept on each of its lines in the period
   return out;
 }
 

@@ -170,8 +170,12 @@ const totalCell = (c, v) => num(c, v, c === 'deliBal' ? { class: balClass(v) } :
 export function drawBlock(block, handlers) {
   const total = h('tr.style-total', h('td'), h('td', `${block.styleName} Total`), h('td'),
     h('td', block.styleId ? typed('merchandiser', block.merchandiser, (e) => handlers.merchandiser(block, e.target.value.trim())) : ''),
-    h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, block.total[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => totalCell(c, block.total[c])), ...blanks(4));
-  return h('tbody', { 'data-style': blockKey(block) }, Array.from({ length: Math.max(block.lines.length, block.fabrics.length) }, (_, i) => sheetRow(block, i, handlers)), total);
+    h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, block.total[c])),
+    // the style's "all OK" toggle for this week: when on, the whole style is shaded soft green
+    h('td.style-ok-cell', { colSpan: 3 }, handlers.styleOk ? h('button.style-ok', { type: 'button', 'aria-pressed': String(!!block.allOk), title: block.allOk ? 'Marked all OK for this period: tap to undo' : 'Mark this style\'s shipment all OK for this period',
+      onclick: () => handlers.styleOk(block, !block.allOk) }, h('span.sw'), block.allOk ? 'All OK' : 'Mark all OK') : ''), ...blanks(3),
+    ...TOTAL_COLS.slice(3).map((c) => totalCell(c, block.total[c])), ...blanks(4));
+  return h(`tbody${block.allOk ? '.all-ok' : ''}`, { 'data-style': blockKey(block) }, Array.from({ length: Math.max(block.lines.length, block.fabrics.length) }, (_, i) => sheetRow(block, i, handlers)), total);
 }
 
 /** Draws the whole sheet into `box` (a message when there is nothing to show). */
