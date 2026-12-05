@@ -2,6 +2,7 @@
 // ready to archive. "Export all to Excel" saves a backup workbook of every active SO.
 // Depends on: db.js, ui.js, files, lib/readyToArchive, lib/archiveSheets. Used by: app.js route #/orders.
 import { db } from '../db.js';
+import { newSoLayout } from '../layout.js';
 import { h, fmt } from '../ui.js';
 import { workbookBlob, downloadBlob } from '../files.js';
 import { readyToArchive } from '../../lib/readyToArchive.js';
@@ -46,12 +47,12 @@ export async function render(el, params, profile) {
     const body = h('tbody', rows.map((o) => {
       const st = shortStyles(o.styles, 4), open = expanded.has(o.so_no);
       return h('tr', { 'data-so': o.so_no },
-        h('td', h('strong', o.so_no)), h('td', o.buyer),
+        h('td', newSoLayout() ? so(o, 'overview', h('strong', o.so_no)) : h('strong', o.so_no)), h('td', o.buyer),
         h('td.styles', open || !st.more ? o.styles : st.shown, st.more ? [' ', h('a.more', { href: 'javascript:void(0)', onclick: () => { open ? expanded.delete(o.so_no) : expanded.add(o.so_no); draw(); } }, open ? 'show less' : `+ ${st.more} more`)] : ''),
         h('td.num', fmt.qty(o.total_qty)), h('td', fmt.date(o.nearest_ihod)),
         h('td.num', o.open_flags ? h('span.pill.warn', `⚠ ${o.open_flags}`) : h('span.pill.ok', '✓')),
         h('td', h(`span.ready-pill.pill${o.ready ? '.ok' : ''}`, { title: o.readyReason }, o.ready ? 'Ready' : 'Not ready'), ' ', so(o, 'archive', 'Archive')),
-        h('td.open-links', so(o, 'fabric', 'Fabric'), so(o, 'shipment', 'Production'), so(o, 'colors', 'Colors'), so(o, 'po', 'POs')));
+        h('td.open-links', newSoLayout() ? so(o, 'overview', 'Overview') : '', so(o, 'fabric', 'Fabric'), so(o, 'shipment', 'Production'), so(o, 'colors', 'Colors'), so(o, 'po', 'POs')));
     }));
     box.replaceChildren(rows.length ? h('table', { id: 'orders' }, head, body) : h('p.muted', 'No SO matches that search.'));
   };

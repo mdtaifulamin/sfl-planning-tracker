@@ -4,6 +4,7 @@
 import { db } from './db.js';
 import { h, clear, loadingView } from './ui.js';
 import { startDateFormat } from './dateFormat.js';
+import { newSoLayout } from './layout.js';
 
 const routes = [
   ['#/login', () => import('./pages/login.js')],
@@ -14,6 +15,7 @@ const routes = [
   ['#/shipments', () => import('./pages/shipments.js')],
   ['#/forecast', () => import('./pages/forecast.js')],
   ['#/shipped', () => import('./pages/shipped.js')],
+  ['#/so/:soNo/overview', () => import('./pages/soOverview.js')],
   ['#/so/:soNo/po', () => import('./pages/poReview.js')],
   ['#/so/:soNo/edit', () => import('./pages/editData.js')],
   ['#/so/:soNo/colors', () => import('./pages/colorMatch.js')],
@@ -42,7 +44,9 @@ async function drawHeader(profile) {
   const top = clear(document.getElementById('top'));
   const setH = () => document.documentElement.style.setProperty('--top-h', `${top.offsetHeight}px`);
   if (!top.dataset.sized) { top.dataset.sized = '1'; window.addEventListener('resize', () => { setH(); top.centreNav?.(); }); }
-  const here = location.hash.split('/')[1] ?? '';
+  // new SO layout: inside an SO the Orders tab stays lit, so you can see where you are
+  const here0 = location.hash.split('/')[1] ?? '';
+  const here = here0 === 'so' && newSoLayout() ? 'orders' : here0;
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
   top.append(h('span.brand', h('span.logo', 'SF'), h('span.brand-text', h('b', 'Planning Tracker'), h('small', 'Square Fashions'))));
   if (profile) {

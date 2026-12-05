@@ -2,6 +2,7 @@
 // and the users: an admin adds users, sets each one's role (admin / read & write / read only), sets or resets passwords and removes users.
 // Depends on: db, ui, lib/countries. Used by: app.js route #/settings.
 import { db } from '../db.js';
+import { newSoLayout, setNewSoLayout } from '../layout.js';
 import { h } from '../ui.js';
 import { DEFAULT_ADDRESS_MAP } from '../../lib/countries.js';
 import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../../lib/userRoles.js';
@@ -9,7 +10,7 @@ import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../
 export async function render(el, _params, me) {
   const { buyers, profiles } = await db.getSettings();
   const countries = [...new Set([...Object.values(DEFAULT_ADDRESS_MAP), ...buyers.flatMap((b) => Object.values(b.address_map ?? {}))])].sort();
-  el.append(h('h1', 'Settings'));
+  el.append(h('h1', 'Settings'), layoutCard());
   await db.trimLog();   // the change log keeps the last 90 days only
   const size = await db.getDatabaseSize();
   const pct = Math.min(100, (size.bytes / size.limitBytes) * 100);
@@ -101,4 +102,14 @@ function usersCard(profiles, me) {
   card.append(h('h3', 'Add a user'), h('div.row', email, name, role), h('div.row', pw, h('button', { type: 'button', id: 'nu-suggest', onclick: () => { pw.value = suggestPassword(); } }, 'Suggest a password'), add),
     h('p.muted.small', 'Read only: can look at everything but cannot change anything. Read & write: the normal planner. Admin: also manages users, archives and deletes SOs.'));
   return card;
+}
+
+// The "New SO layout" switch: kept in this browser only, so trying it changes nothing for anyone else; Off = the screens as before.
+function layoutCard() {
+  const box = h('input', { type: 'checkbox', id: 'new-so-layout', checked: newSoLayout(),
+    onchange: () => { setNewSoLayout(box.checked); note.replaceChildren(h('div.notice.ok', box.checked ? 'New SO layout is on. Open any SO from Orders to see it.' : 'Back to the usual layout.')); } });
+  const note = h('div');
+  return h('div.card', { id: 'layout-card' }, h('h2', 'Layout'),
+    h('label.switch-row', box, h('span', h('b', 'New SO layout'), h('span.muted.small', ' — SO Overview page, Orders › SO › page trail, tabs Overview · Fabric · Production · Setup ▾, and style names on the Shipments file and Today screens open the style in its SO.'))),
+    h('p.muted.small', 'Only this browser changes; your data stays the same. Turn it off any time to get the usual layout back.'), note);
 }

@@ -8,6 +8,7 @@ import { h, fmt, showError } from '../ui.js';
 import { soNav } from './soNav.js';
 import { flagsPanel } from './flagsPanel.js';
 import { styleFilter } from './styleFilter.js';
+import { styleFromHash } from '../layout.js';
 import { buildFabricRows } from '../../lib/views.js';
 import { ITEM_TYPES } from '../../lib/leadDays.js';
 
@@ -21,6 +22,7 @@ export async function render(el, { soNo }) {
   let showWeeks = true;                            // the week columns can be hidden
   const closed = new Set();                       // style names the planner has collapsed
   const filter = styleFilter(order.styles.map((s) => s.sap_name), () => draw());
+  if (styleFromHash()) filter.set(styleFromHash());   // opened from a style link: show just that style
   const bulk = (collapse) => { closed.clear(); if (collapse) order.styles.forEach((s) => closed.add(s.sap_name)); draw(); };
   const help = h('p.muted.small', { hidden: true }, 'Week columns: order qty and fabric needed for shipments in that week (Monday date) = (required + excess) × week qty ÷ order qty. * = from SAP dates (no PO PDF linked yet). Cell colour: green = covered by fabric received, amber = partly, red = nothing yet (leftover in stock plus received fabric cover the earliest week first). Hover a week cell for covered / short.');
   el.append(soNav(soNo, 'fabric'), h('div.row.compact', h('h1', 'Fabric'), filter.el,

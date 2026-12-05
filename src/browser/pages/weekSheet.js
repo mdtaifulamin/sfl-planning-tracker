@@ -8,6 +8,10 @@
 import { fabricPart } from '../../lib/fabricPart.js';
 import { h, fmt, clear } from '../ui.js';
 import { rowVisible } from '../../lib/columnFilter.js';
+import { newSoLayout, styleHref } from '../layout.js';
+
+// new SO layout: the style name opens that style in its SO (Fabric page); usual layout: plain text
+const styleCell = (block) => h('td', block.styleId && newSoLayout() ? h('a.style-link', { href: styleHref(block.soNo, block.styleName, 'fabric'), title: 'Open this style in its SO (Fabric)' }, block.styleName) : block.styleName);
 
 export const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty', 'TR', 'Line Number', 'Remarks', 'Unit', 'Fabric color',
   'Fabric consumption', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Colorwise qty', 'Cut Qty', 'Cut Bal', 'Remarks (cutting)', 'Fab. Del. Date', 'Item', 'Fix'];
@@ -144,9 +148,9 @@ function fabricCells(row, handlers, getTr) {
 
 /** Left half of a sheet row (SO … Remarks) for one shipment line; the rest of the row is blank when there is no line. */
 function lineCells(lb, block, handlers) {
-  if (!lb) return [h('td', block.soNo), h('td', block.styleName), ...blanks(9)];
+  if (!lb) return [h('td', block.soNo), styleCell(block), ...blanks(9)];
   const l = lb.line, n = lb.note, grey = lb.inApp ? '' : '.not-in-app';
-  return [h('td', l.soNo), h('td', block.styleName), h(`td${grey}`, l.poNo), h(`td${grey}`, l.destination), h(`td${grey}`, l.styleNo), num('orderQty', l.orderQty),
+  return [h('td', l.soNo), styleCell(block), h(`td${grey}`, l.poNo), h(`td${grey}`, l.destination), h(`td${grey}`, l.styleNo), num('orderQty', l.orderQty),
     h('td', typed('scan', n.scanQty, (e) => handlers.line(l, { scanQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('short', n.shortQty, (e) => handlers.line(l, { shortQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('tr', n.tr, (e) => handlers.line(l, { tr: e.target.value }))),

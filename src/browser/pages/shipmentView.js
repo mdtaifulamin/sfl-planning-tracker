@@ -8,6 +8,7 @@ import { h, fmt, helpNote } from '../ui.js';
 import { soNav } from './soNav.js';
 import { flagsPanel } from './flagsPanel.js';
 import { styleFilter } from './styleFilter.js';
+import { styleFromHash } from '../layout.js';
 import { buildShipmentRows } from '../../lib/views.js';
 import { latestByColor } from '../../lib/progress.js';
 import { columnFilters } from '../columnFilter.js';
@@ -121,6 +122,7 @@ export async function render(el, { soNo }) {
     filter.shown(seen.size);
   };
   const filter = styleFilter(order.styles.map((s) => s.sap_name), applyStyleFilter);
+  if (styleFromHash()) filter.set(styleFromHash());   // opened from a style link: show just that style
   const tableWrap = h('div.table-wrap');
   const filterBar = h('div.filter-bar', { hidden: true });
   const filters = columnFilters({ onChange: ({ shown, total, active }) => {

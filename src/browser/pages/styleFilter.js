@@ -16,6 +16,8 @@ export function styleFilter(names, onChange) {
   return {
     el: h('div.style-filter', h('label', 'Style: '), search, select, clear, count),
     matches: (name) => (pick ? name === pick : !text || name.toLowerCase().includes(text)),
+    /** pick one style, as if chosen in the drop-down (used by ?style= links) */
+    set: (name) => { if (!unique.includes(name)) return false; pick = name; text = ''; search.value = ''; select.value = name; return true; },
     shown: (n) => { count.textContent = n === unique.length ? '' : `${n} of ${unique.length} styles shown`; },
   };
 }

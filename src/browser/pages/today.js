@@ -9,6 +9,7 @@ import { shipmentRisk } from '../../lib/shipmentRisk.js';
 import { weekFabricSummary } from '../../lib/weekFabricSummary.js';
 import { todaySummary } from '../../lib/todaySummary.js';
 import { weekOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
+import { newSoLayout, styleHref } from '../layout.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const q = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : 1 });
@@ -65,13 +66,14 @@ export async function render(el) {
 
     const open = () => { try { localStorage.setItem('shipments-period-week', week); } catch { /* ignore */ } location.hash = '#/shipments'; };
     const styleCard = (s) => h(`div.today-style${s.allOk ? '.ok' : s.riskLines ? '.risk' : ''}`, { 'data-style': s.styleName },
-      h('div.ts-top', h('div', h('div.ts-name', s.styleName), h('div.ts-so', s.inApp ? `SO ${shortSo(s.soNo)}` : 'Not in the app (SO or PO missing)')), h('div.ts-pcs', h('b', q(s.pcs)), h('span', 'pcs'))),
+      h('div.ts-top', h('div', h('div.ts-name', s.inApp && newSoLayout() ? h('a.style-link', { href: styleHref(s.soNo, s.styleName, 'fabric'), title: 'Open this style on the Fabric page' }, s.styleName) : s.styleName), h('div.ts-so', s.inApp ? `SO ${shortSo(s.soNo)}` : 'Not in the app (SO or PO missing)')), h('div.ts-pcs', h('b', q(s.pcs)), h('span', 'pcs'))),
       h('div.ts-tags',
         s.allOk ? h('span.tag.ok', '✓ All OK') : '',
         s.riskLines ? h('span.tag.risk', `${s.riskLines} line${s.riskLines === 1 ? '' : 's'} at risk`) : '',
         ...s.short.map((x) => h('span.tag.short', `${q(x.qty)} ${x.unit} short`)),
         !s.allOk && !s.riskLines && !s.short.length && s.inApp ? h('span.tag.fine', 'Fabric in · not marked OK yet') : ''),
-      s.why.length ? h('ul.ts-why', s.why.slice(0, 3).map((w) => h('li', w))) : '');
+      s.why.length ? h('ul.ts-why', s.why.slice(0, 3).map((w) => h('li', w))) : '',
+      s.inApp && newSoLayout() ? h('div.ts-links', h('a', { href: styleHref(s.soNo, s.styleName, 'fabric') }, 'Open Fabric →'), h('a', { href: styleHref(s.soNo, s.styleName, 'shipment') }, 'Production'), h('a', { href: `#/so/${encodeURIComponent(s.soNo)}/overview` }, 'SO overview')) : '');
 
     clear(body).append(
       unread.length ? h('p.error', `The database was busy: SO ${unread.join(', ')} could not be read. Pull down or reopen to try again.`) : '',
