@@ -579,3 +579,30 @@ button[data-icon="calendar"] { --ico: url("data:image/svg+xml,%3Csvg%20xmlns%3D%
 button[data-icon="columns"] { --ico: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%2218%22%20height%3D%2216%22%20rx%3D%222%22/%3E%3Cpath%20d%3D%22M9%204v16M15%204v16%22/%3E%3C/svg%3E"); }
 button[data-icon="eye"] { --ico: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2012s3.6-7%2010-7%2010%207%2010%207-3.6%207-10%207S2%2012%202%2012z%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%223%22/%3E%3C/svg%3E"); }
 .tool-sep { width: 1px; align-self: stretch; min-height: 24px; background: var(--hair); margin: 0 4px; }
+
+/* ===== Today (phone-first week at a glance) ===== */
+.today-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.today-head h1 { margin-bottom: 4px; }
+.today-sub { color: var(--muted); font-size: 14px; }
+.today-weeks { gap: 8px; margin: 6px 0 16px; }
+.today-chips { display: inline-flex; gap: 2px; padding: 3px; background: #efeff0; border: 1px solid rgba(38, 47, 67, .1); border-radius: 999px; }
+.today-chip { border: 0; background: none; box-shadow: none; border-radius: 999px; padding: 6px 14px; color: #6b7385; font-size: 13.5px; }
+.today-chip:hover:not(:disabled) { transform: none; box-shadow: none; background: rgba(255, 255, 255, .7); }
+.today-chip.on { background: #f8f9f9; color: #000; font-weight: 600; box-shadow: 0 -1px 1px #fff, 0 2px 3px rgba(0, 0, 0, .12), 0 3px 5px rgba(0, 0, 0, .08); }
+.today-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 20px; }
+.today-section { margin-bottom: 18px; }
+.today-section h2 { margin: 0 0 10px; display: inline-block; }
+details.today-ok > summary { cursor: pointer; list-style: none; } details.today-ok > summary::-webkit-details-marker { display: none; }
+details.today-ok > summary h2::before { content: '▸ '; color: var(--muted); } details.today-ok[open] > summary h2::before { content: '▾ '; }
+.today-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.today-style { background: #fff; border: 1px solid var(--hair); border-left: 4px solid #c9d1dc; border-radius: 14px; padding: 12px 14px; box-shadow: var(--lift); }
+.today-style.risk { border-left-color: #c0392b; } .today-style.ok { border-left-color: #2e9e48; background: #f4fbf5; }
+.ts-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.ts-name { font-weight: 700; font-size: 15px; } .ts-so { font-size: 12px; color: var(--muted); }
+.ts-pcs { text-align: right; line-height: 1.1; } .ts-pcs b { display: block; font-size: 18px; } .ts-pcs span { font-size: 11px; color: var(--muted); }
+.ts-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag { font-size: 12px; padding: 2px 9px; border-radius: 999px; font-weight: 600; }
+.tag.ok { background: #e3f4e6; color: #1b6e2a; } .tag.risk { background: #fde8e6; color: #a1281c; } .tag.short { background: #fff1d6; color: #8a5200; } .tag.fine { background: #eef1f5; color: #4b5565; font-weight: 500; }
+.ts-why { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: #5b6475; }
+.today-open { margin-top: 6px; }
+@media (max-width: 520px) { .today-kpis { grid-template-columns: 1fr 1fr; } .today-kpis .dc-big { font-size: 22px; } .today-list { grid-template-columns: 1fr; } }

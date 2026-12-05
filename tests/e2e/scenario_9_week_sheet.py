@@ -244,3 +244,26 @@ def check_week_sheet_style_all_ok_toggle(page, base, fx):
     assert page.locator('#sheet tbody.all-ok').count() == 1, 'kept after reload'
     page.locator('#sheet tbody.all-ok button.style-ok').click()
     page.wait_for_function("!document.querySelector('#sheet tbody.all-ok')")
+
+def check_today_screen_shows_the_week_at_a_glance(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-91.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977291")')
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    page.click('header#top nav >> text=Today')
+    page.wait_for_selector('#today-week option[value="2026-12-28"]', state='attached')
+    page.select_option('#today-week', '2026-12-28')
+    page.wait_for_selector('.today-kpis .dash-card')
+    assert 'SHIPPING' in page.inner_text('.today-kpis').upper()
+    assert 'Week of 28 Dec 2026' in page.inner_text('#today-sub')
+    card = page.locator('.today-style').first
+    assert card.locator('.ts-name').inner_text(), 'a card per style'
+    page.set_viewport_size({'width': 400, 'height': 860}); page.wait_for_timeout(200)
+    assert page.evaluate('document.documentElement.scrollWidth') <= 402, 'fits a phone screen'
+    page.screenshot(path='/tmp/today_phone.png', full_page=True)
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    page.click('.today-open')
+    page.wait_for_selector('#period'); page.wait_for_function("document.querySelector('#period').value === '2026-12-28'")
