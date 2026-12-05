@@ -42,10 +42,13 @@ export function lineFabricFacts(order, asOf) {
     if (r.group === 'other') continue;
     const style = o.styles.find((s) => s.sap_name === r.styleName);
     const fabric = style.fabrics.find((f) => f.id === r.id);
-    let left = Math.max(0, r.received);
+    // same rule as the Fabric screen (owner, 5 Dec 2026): a line needs its share of (required + excess), or SAP consumption x qty / 12;
+    // leftover already in stock and received fabric cover the lines in fill order. "Received" on the sheet = what covers the line.
+    const stock = Number(r.leftover || 0) * r.share;
+    let left = Math.max(0, r.received + stock);
     const sapCons = sapConsFor(style, r.material);   // SAP consumption (BOM) per dozen, when uploaded
     for (const l of fillOrder(shipLinesForColor(style, r.group), lastCountry)) {
-      const fabricQty = sapCons != null ? (sapCons * l.qty) / 12 : requiredForShipment(l.qty, r.orderQty, r.totalReq);
+      const fabricQty = sapCons != null ? (sapCons * l.qty) / 12 : requiredForShipment(l.qty, r.orderQty, r.totalReq + stock);
       const covered = Math.min(fabricQty, left);
       left -= covered;
       const k = `${l.poNo}|${l.itemNo ?? ''}`;

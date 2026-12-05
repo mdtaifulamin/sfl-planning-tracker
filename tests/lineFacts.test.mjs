@@ -58,3 +58,17 @@ test('SAP consumption, when there is one, sets the fabric of each shipment line 
   assert.equal(plain.fabricQty, 1000, 'without SAP consumption: the booking share');
   assert.equal(plain.sapCons, null);
 });
+
+test('leftover in stock covers shipment lines like received fabric, and does not shrink a line\'s fabric need (same rule as the Fabric screen)', () => {
+  const o = miniOrder();
+  o.styles[0].fabrics[0].leftover = 500;
+  const [f] = lineFabricFacts(o, null).get('P1|00010');
+  assert.equal(f.fabricQty, 1000, 'the need stays required x share');
+  assert.equal(f.received, 1000, '995 received + 500 leftover cover the whole 1000');
+  const s = miniOrder();
+  s.styles[0].fabrics[0].leftover = 500;
+  s.styles[0].sap_consumption = [{ style_name: 'PADDY PRO', material: 'M1', qty_per_dozen: 12, unit: 'KG' }];
+  s.styles[0].fabrics[0].fabric_receipts = [];
+  const [g] = lineFabricFacts(s, null).get('P1|00010');
+  assert.deepEqual([g.fabricQty, g.received], [1000, 500], 'with SAP consumption too: nothing received, the 500 kg leftover covers part');
+});

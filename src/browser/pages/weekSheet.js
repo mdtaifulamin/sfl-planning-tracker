@@ -216,7 +216,8 @@ export function drawSheet(box, sheet, handlers, emptyText, f = {}) {
     h('button.zoom-btn', { type: 'button', id: 'sheet-zoom-out', title: 'Zoom out (see more)', onclick: () => setZoom(zoom - 10) }, '−'), zoomOut,
     h('button.zoom-btn', { type: 'button', id: 'sheet-zoom-in', title: 'Zoom in', onclick: () => setZoom(zoom + 10) }, '+'),
     h('button.zoom-btn.zoom-reset', { type: 'button', title: 'Back to 100 %', onclick: () => setZoom(100) }, '100%')));
-  const heads = HEAD.map((t, col) => h('th', t, ' ', h('button.filter-btn', { type: 'button', 'data-col': col, title: 'Filter this column', className: `filter-btn${f.filters?.has(col) ? ' on' : ''}`,
+  const HEAD_TIPS = { Received: 'Fabric that covers this line: leftover in stock plus fabric received, given to the earliest shipments first (same rule as the Fabric screen).', 'Fabric QTY': 'Fabric this line needs: SAP consumption × qty ÷ 12 when the SAP BOM is uploaded, otherwise its share of required + excess.' };
+  const heads = HEAD.map((t, col) => h('th', { title: HEAD_TIPS[t] ?? '' }, t, ' ', h('button.filter-btn', { type: 'button', 'data-col': col, title: 'Filter this column', className: `filter-btn${f.filters?.has(col) ? ' on' : ''}`,
     onclick: (e) => { e.stopPropagation(); f.onFilter?.(col, e.currentTarget); } }, '▾')));
   const foot = h('tr.sheet-total', h('td'), h('td', 'Total'), h('td'), h('td'), h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, sheet.totals[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => totalCell(c, sheet.totals[c])), ...blanks(4));
   const table = h('table.sheet.navgrid', { style: zoom !== 100 ? `zoom:${zoom / 100}` : '' }, h('colgroup', cols), h('thead', h('tr.band', band), h('tr.heads', heads)), ...shownBlocks.map((b) => drawBlock(b, handlers)), h('tfoot', foot));
