@@ -235,8 +235,8 @@ def check_week_sheet_style_all_ok_toggle(page, base, fx):
     assert btn.inner_text().strip() == 'Mark all OK'
     btn.click()
     page.wait_for_selector('#sheet tbody.all-ok')
-    green = page.locator('#sheet tbody.all-ok tr').first.locator('td').nth(3).evaluate('td => getComputedStyle(td).backgroundColor')
-    assert green == 'rgb(234, 246, 236)', green
+    shades = page.locator('#sheet tbody.all-ok td').evaluate_all('tds => [...new Set(tds.map(td => getComputedStyle(td).backgroundColor))]')
+    assert shades == ['rgb(227, 244, 230)'], shades   # one green for every cell of the style, total row included
     page.reload(); _open_week(page, base, '2026-12-28')
     assert page.locator('#sheet tbody.all-ok').count() == 1, 'kept after reload'
     page.locator('#sheet tbody.all-ok button.style-ok').click()

@@ -517,9 +517,9 @@ div.sew-block.folded > .sew-wrap { display: none; }
 div.sew-block.folded button { display: none; }
 
 /* Shipments file: a style marked "all OK" for the period is shaded soft green */
-table.sheet tbody.all-ok tr > td, table.sheet tbody.all-ok tr > td:nth-child(-n+2) { background: #eaf6ec; }
-table.sheet tbody.all-ok tr.style-total > td { background: #d6efda; }
-table.sheet tbody.all-ok input { background: #f4fbf5; }
+/* one green for the whole style (lines, fabric rows, total row, frozen cells, boxes): it beats the zebra and total-row shading */
+table.sheet tbody.all-ok tr > td, table.sheet tbody.all-ok tr > td:nth-child(-n+2), table.sheet tbody.all-ok tr.style-total > td { background: #e3f4e6 !important; }
+table.sheet tbody.all-ok input { background: transparent !important; }
 table.sheet td.style-ok-cell { text-align: left; }
 table.sheet button.style-ok { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px 2px 4px; font-size: 12px; border-radius: 999px; background: #fff; }
 table.sheet button.style-ok .sw { width: 26px; height: 14px; border-radius: 999px; background: #c9d1dc; position: relative; transition: background .15s; }
