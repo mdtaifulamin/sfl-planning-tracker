@@ -321,17 +321,16 @@ def check_fabric_weeks_start_at_each_colours_own_first_shipment(page, base, fx):
     first = page.locator('#fabric tbody tr[data-material]').first.locator('td.wk-start').first
     assert first.inner_text().strip() not in ('', '–'), first.inner_text()
 
-def check_production_sewing_weeks_start_at_each_colours_first_shipment(page, base, fx):
+def check_production_sewing_weeks_follow_each_styles_shipments(page, base, fx):
     _with_po91(page, base, fx)
     page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table.sewing')
-    heads = page.locator('table.sewing').first.locator('thead th.wk-name').all_inner_texts()
-    assert heads and heads[0] == '1st shipment', heads
-    for row in page.locator('table.sewing tbody tr[data-code]').all():
-        cells = row.locator('td.wk-start')
-        n = cells.count()
-        dates = [cells.nth(i).get_attribute('data-week') for i in range(n)]
-        filled = [d for d in dates if d]
-        assert dates[:len(filled)] == filled, ('weeks start at the left with no gaps', dates)
-        assert filled == sorted(filled), dates
-        if filled:
-            assert cells.first.locator('.wk-date').inner_text().startswith('Wk '), 'the cell shows its week'
+    for table in page.locator('table.sewing').all():
+        heads = table.locator('thead th.wk-name')
+        weeks = [heads.nth(i).get_attribute('data-week') for i in range(heads.count())]
+        filled = [w for w in weeks if w]
+        assert filled and heads.first.inner_text().startswith('1st shipment') and 'Wk ' in heads.first.inner_text(), heads.first.inner_text()
+        assert weeks[:len(filled)] == filled and filled == sorted(filled), weeks   # the style's own weeks, from the first column, in date order
+        for row in table.locator('tbody tr[data-code]').all():                     # every colour's figure sits under the style's week it ships in
+            for c in row.locator('td.wk-lines').all():
+                idx = row.locator('td.wk-start').evaluate_all('(els, el) => els.indexOf(el)', c.element_handle())
+                assert weeks[idx], (idx, weeks)
