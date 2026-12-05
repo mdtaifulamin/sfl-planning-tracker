@@ -439,3 +439,17 @@ header#top nav a { flex: 1 0 auto; text-align: center; }
 header#top button.install { background: linear-gradient(var(--brand-hi), #1f4e79); color: #fff; border-color: #17406a; padding: 5px 12px; font-size: 13px; white-space: nowrap; }
 @media (display-mode: standalone) { header#top button.signout { padding: 4px 10px; } }
 @media (max-width: 760px) { #users { overflow-x: auto; } #users table { min-width: 560px; } }
+
+/* Fabric received tab */
+#rc-kpis { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+#rc-chart h3 { margin: 0 0 10px; font-size: 14px; }
+.rc-bars { display: flex; align-items: flex-end; gap: 3px; height: 140px; overflow-x: auto; padding-bottom: 2px; }
+.rc-bar { flex: 1 0 14px; min-width: 14px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; padding: 0; border: 0; background: none; box-shadow: none; border-radius: 4px; cursor: pointer; }
+.rc-bar:hover:not(:disabled) { transform: none; box-shadow: none; background: rgba(44, 106, 163, .06); }
+.rc-bar:disabled { cursor: default; opacity: 1; }
+.rc-fill { width: 70%; max-width: 26px; border-radius: 4px 4px 2px 2px; background: linear-gradient(#3d86c6, #1f4e79); transform-origin: bottom; animation: dash-grow-y .8s cubic-bezier(.22, 1, .36, 1) both; }
+.rc-d { font-size: 10px; color: var(--muted); }
+#rc-table tr.rc-day td { background: #eef3f9; border-top: 1px solid #d7e1ee; }
+#rc-table td.neg { color: #b42318; }
+#rc-search { min-width: 240px; }
+@media (prefers-reduced-motion: reduce) { .rc-fill { animation: none; } }

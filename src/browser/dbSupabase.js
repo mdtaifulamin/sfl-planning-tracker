@@ -159,6 +159,19 @@ export function createSupabaseDb(url, key) {
       for (const part of chunks(styleIds, 100)) out.push(...ok(await sb.from('daily_progress').select('*').in('style_id', part)));
       return out;
     },
+    /** Every fabric receipt with posting date between from and to (inclusive), with its SO, style and fabric. */
+    async listReceipts(from, to) {
+      const out = [];
+      for (let start = 0; ; start += 1000) {
+        const part = ok(await sb.from('fabric_receipts')
+          .select('posting_date, batch, movement, qty, fabric:fabrics(material, description, color_code, unit, style:styles(sap_name, so:sales_orders(so_no)))')
+          .gte('posting_date', from).lte('posting_date', to).order('posting_date', { ascending: false }).order('id').range(start, start + 999));
+        out.push(...part);
+        if (part.length < 1000) break;
+      }
+      return out.map((r) => ({ date: r.posting_date, soNo: r.fabric?.style?.so?.so_no ?? '', style: r.fabric?.style?.sap_name ?? '', material: r.fabric?.material ?? '',
+        description: r.fabric?.description ?? '', color: r.fabric?.color_code ?? '', unit: r.fabric?.unit ?? '', batch: r.batch ?? '', movement: r.movement ?? '', qty: Number(r.qty) || 0 }));
+    },
     async saveReceipts(rows) {
       const pairs = [...new Set(rows.map((r) => `${r.fabric_id}|${r.posting_date}`))];
       for (const pair of pairs) {

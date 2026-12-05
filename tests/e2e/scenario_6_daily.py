@@ -190,3 +190,29 @@ def check_production_colorwise_sort_groups_colours_under_each_style(page, base, 
     assert page.input_value('#prod-sort') == 'color', 'the choice is remembered'
     page.select_option('#prod-sort', 'date')
     assert page.input_value('#prod-sort') == 'date'
+
+def check_fabric_received_tab_lists_receipts_by_date(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/daily'); page.wait_for_selector('h1:has-text("Daily uploads")')
+    page.set_input_files('#daily-files-input', [os.path.join(fx, 'fabric-received.xlsx')])
+    page.wait_for_selector('#daily-summary')
+    page.click('button:has-text("Save today")'); page.wait_for_selector('#daily-result .notice.ok')
+    page.click('nav >> text=Fabric received')
+    page.wait_for_selector('h1:has-text("Fabric received")')
+    page.fill('#rc-from', '2026-11-01'); page.fill('#rc-to', '2026-11-30'); page.dispatch_event('#rc-to', 'change')
+    page.wait_for_selector('#rc-table')
+    day = page.locator('#rc-table tr.rc-day').first
+    assert '29 Nov 2026' in day.inner_text() and '150' in day.inner_text(), day.inner_text()
+    assert page.locator('#rc-table tbody tr:not(.rc-day)').count() == 1
+    assert '150' in page.inner_text('#rc-kpis')
+    assert page.locator('#rc-chart .rc-bar').count() == 30, 'every day of the range has a bar'
+    page.fill('#rc-search', 'zzzz'); page.wait_for_selector('#rc-empty')
+    page.fill('#rc-search', '')
+    with page.expect_download() as d:
+        page.click('#rc-download')
+    assert d.value.suggested_filename == 'Fabric_received_2026-11-01_2026-11-30.xlsx'
+    page.click('button[data-range="today"]'); page.wait_for_timeout(300)
+    assert page.input_value('#rc-from') == page.input_value('#rc-to')
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    page.fill('#rc-from', '2026-11-01'); page.fill('#rc-to', '2026-11-30'); page.dispatch_event('#rc-to', 'change'); page.wait_for_selector('#rc-table')
+    page.screenshot(path='/tmp/received_tab.png', full_page=True)

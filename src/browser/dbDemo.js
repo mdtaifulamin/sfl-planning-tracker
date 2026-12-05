@@ -224,6 +224,15 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       const ids = new Set(styleIds);
       return JSON.parse(JSON.stringify((data.daily_progress ?? []).filter((p) => ids.has(p.style_id))));
     },
+    async listReceipts(from, to) {
+      need();
+      const fab = new Map(data.fabrics.map((f) => [f.id, f])), sty = new Map(data.styles.map((x) => [x.id, x])), so = new Map(data.sales_orders.map((x) => [x.id, x]));
+      return (data.fabric_receipts ?? []).filter((r) => r.posting_date >= from && r.posting_date <= to).map((r) => {
+        const f = fab.get(r.fabric_id) ?? {}, st = sty.get(f.style_id) ?? {};
+        return { date: r.posting_date, soNo: so.get(st.so_id)?.so_no ?? '', style: st.sap_name ?? '', material: f.material ?? '', description: f.description ?? '',
+          color: f.color_code ?? '', unit: f.unit ?? '', batch: r.batch ?? '', movement: r.movement ?? '', qty: Number(r.qty) || 0 };
+      });
+    },
     async saveReceipts(rows) {
       need();
       data.fabric_receipts ??= [];
