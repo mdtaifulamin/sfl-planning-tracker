@@ -25,13 +25,14 @@ test('fabric rows: totals and per-week requirement from PO PDF quantities', asyn
   assert.equal(rows.find((r) => r.material === '000000001500090041').unlinked, true);   // 493 has no SAP color
 });
 
-test('fabric rows: leftover lowers total and week values scale', async () => {
+test('fabric rows: leftover lowers the total, not the week need (it covers the earliest week instead)', async () => {
   const { db, order } = await so3525();
   const f = order.styles.flatMap((s) => s.fabrics).find((x) => x.material === '000000001500090040');
   await db.updateFabric(f.id, { leftover: 10 });
   const black = buildFabricRows(await db.getOrder('30003525')).rows.find((r) => r.material === '000000001500090040');
   assert.equal(black.totalReq, 749.26);
-  assert.equal(black.weeks['2026-12-28'].required.toFixed(3), (1140 / 2841 * 749.26).toFixed(3));
+  assert.equal(black.weeks['2026-12-28'].required.toFixed(3), (1140 / 2841 * 759.26).toFixed(3));
+  assert.equal(black.weeks['2026-12-28'].covered.toFixed(3), '10.000', 'the 10 kg leftover covers part of the first week');
 });
 
 test('fabric rows: planner-entered excess raises the total', async () => {
@@ -176,4 +177,16 @@ test('fabric rows: the Body is chosen per color, and a lone kg fabric is the Bod
   const { miniOrder } = await import('./helpers.mjs');
   const { rows } = buildFabricRows(miniOrder());
   assert.deepEqual(rows.map((r) => r.role), ['body']);
+});
+
+test('fabric rows: a week needs (required + excess) x its share; leftover in stock covers the earliest weeks like received fabric', async () => {
+  const { order } = await so3525();
+  const f = order.styles.flatMap((s) => s.fabrics).find((x) => x.material === '000000001500090040');   // 002 BLACK KG, total 759.26
+  f.leftover = 600;
+  const row = buildFabricRows(order).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(row.balance.toFixed(2), '159.26');
+  const gross = Number(f.required) + Number(f.excess);
+  assert.equal(row.weeks['2026-12-28'].required.toFixed(3), (1140 / 2841 * gross).toFixed(3), 'leftover does not shrink the week need');
+  assert.equal(row.weeks['2026-12-28'].short, 0, 'the 600 kg leftover covers the first week');
+  assert.equal(row.weeks['2027-01-04'].short.toFixed(2), '159.26', 'what is still short adds up to the balance');
 });

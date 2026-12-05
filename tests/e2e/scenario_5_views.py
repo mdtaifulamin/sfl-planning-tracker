@@ -18,7 +18,8 @@ def check_fabric_view_totals_weeks_and_leftover(page, base, fx):
     assert '759.26' in t and '2,841' in t and '304.67' in t, t
     row.locator('input.leftover').fill('10'); row.locator('input.leftover').dispatch_event('change')
     page.wait_for_function("document.querySelector('tr[data-material=\"000000001500090040\"]').innerText.includes('749.26')")
-    assert '300.65' in page.locator('tr[data-material="000000001500090040"]').inner_text()
+    t = page.locator('tr[data-material="000000001500090040"]').inner_text()
+    assert '304.67' in t and 'short 294.67' in t, t   # the week need stays; the 10 kg leftover covers part of it
     row.locator('input.excess').fill('20'); row.locator('input.excess').dispatch_event('change')
     page.wait_for_function("document.querySelector('tr[data-material=\"000000001500090040\"]').innerText.includes('769.26')")
     assert page.locator('tr[data-material="000000001500090041"] .colors .warn-mark').count() == 1     # 493 not linked

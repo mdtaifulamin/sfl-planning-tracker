@@ -22,7 +22,7 @@ export async function render(el, { soNo }) {
   const closed = new Set();                       // style names the planner has collapsed
   const filter = styleFilter(order.styles.map((s) => s.sap_name), () => draw());
   const bulk = (collapse) => { closed.clear(); if (collapse) order.styles.forEach((s) => closed.add(s.sap_name)); draw(); };
-  const help = h('p.muted.small', { hidden: true }, 'Week columns: order qty and fabric needed for shipments in that week (Monday date). * = from SAP dates (no PO PDF linked yet). Cell colour: green = covered by fabric received, amber = partly, red = nothing yet (received fabric covers the earliest week first). Hover a week cell for covered / short.');
+  const help = h('p.muted.small', { hidden: true }, 'Week columns: order qty and fabric needed for shipments in that week (Monday date) = (required + excess) × week qty ÷ order qty. * = from SAP dates (no PO PDF linked yet). Cell colour: green = covered by fabric received, amber = partly, red = nothing yet (leftover in stock plus received fabric cover the earliest week first). Hover a week cell for covered / short.');
   el.append(soNav(soNo, 'fabric'), h('div.row.compact', h('h1', 'Fabric'), filter.el,
     h('button', { type: 'button', id: 'expand-all', onclick: () => bulk(false) }, 'Expand'),
     h('button', { type: 'button', id: 'collapse-all', onclick: () => bulk(true) }, 'Collapse'),
@@ -159,7 +159,7 @@ export async function render(el, { soNo }) {
               h('small', c.short <= 0.0005 ? 'covered' : `short ${fmt.dec(c.short)}`))];
         }))];
     });
-    const legend = h('div.legend.small.muted', h('span', h('i.sw.cov-ok'), 'Covered by received fabric'), h('span', h('i.sw.cov-part'), 'Partly covered (short amount shown)'), h('span', h('i.sw.cov-none'), 'Nothing received for it'), h('span', '* = dates from SAP, no PO PDF yet'));
+    const legend = h('div.legend.small.muted', h('span', h('i.sw.cov-ok'), 'Covered by leftover + received fabric'), h('span', h('i.sw.cov-part'), 'Partly covered (short amount shown)'), h('span', h('i.sw.cov-none'), 'Nothing received for it'), h('span', '* = dates from SAP, no PO PDF yet'));
     tableBox.replaceChildren(h('table', { id: 'fabric' }, h('thead', head0, head2), h('tbody', body)));
     legendBox.replaceChildren(legend);
     const target = want ?? keep;

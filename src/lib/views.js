@@ -43,9 +43,11 @@ export function buildFabricRows(order) {
             weeks[w].fromSap ||= l.fromSap;
           }
         }
-        for (const w of Object.values(weeks)) w.required = requiredForShipment(w.qty, orderQty, totalReq);
-        // received fabric covers the earliest shipment week first
-        let left = Math.max(0, received);
+        // a week needs its share of (required + excess); leftover already in stock and received fabric cover the earliest week first,
+        // so what the weeks are still short adds up to the balance (owner, 5 Dec 2026)
+        const grossReq = (Number(f.required) + Number(f.excess)) * share, stock = Number(f.leftover) * share;
+        for (const w of Object.values(weeks)) w.required = requiredForShipment(w.qty, orderQty, grossReq);
+        let left = Math.max(0, received + stock);
         for (const w of Object.keys(weeks).sort()) {
           const c = Math.min(weeks[w].required, left);
           left -= c;
