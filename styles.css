@@ -453,3 +453,20 @@ header#top button.install { background: linear-gradient(var(--brand-hi), #1f4e79
 #rc-table td.neg { color: #b42318; }
 #rc-search { min-width: 240px; }
 @media (prefers-reduced-motion: reduce) { .rc-fill { animation: none; } }
+
+/* Shipments: fabric balance summary for the week shown */
+.week-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 8px; }
+.week-top > #week-fabric-summary:empty { display: none; }
+.week-top:has(#week-fabric-summary:empty) { grid-template-columns: 1fr; }
+#week-fabric-summary h2 { margin: 0 0 10px; }
+.wfs-cards { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 12px; }
+.dash-card.done .dc-big { color: #2e7d32; }
+.wfs-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.wfs-list { background: #fff; border: 1px solid var(--hair); border-radius: 14px; padding: 10px 14px; box-shadow: var(--lift); }
+.wfs-list h4 { margin: 0 0 6px; font-size: 13px; color: #1f4e79; }
+.wfs-list ol { margin: 0; padding-left: 18px; font-size: 12.5px; }
+.wfs-list li { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.wfs-list li::marker { color: var(--muted); }
+.wfs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1100px) { .week-top { grid-template-columns: 1fr; } }
+.wfs-list li b { white-space: nowrap; }

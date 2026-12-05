@@ -11,6 +11,7 @@ import { take } from '../handoff.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
 import { buildWeekSheet, periodsOf, correctionWrites } from '../../lib/shipmentSheet.js';
+import { weekFabricSummary, RIB_PARTS } from '../../lib/weekFabricSummary.js';
 import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
 import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
 import { weekSheetLayout, pendingLayout } from '../../lib/sheetLayout.js';
@@ -51,6 +52,7 @@ export async function render(el) {
   const movedBox = h('div', { id: 'moved-list' });
   const titleBox = h('h2', { id: 'sheet-title' });
   const sheetBox = h('div', { id: 'sheet' });
+  const summaryBox = h('section', { id: 'week-fabric-summary' });
   const downloadBtn = h('button', { id: 'download-week', type: 'button', disabled: true, onclick: download }, 'Download this week (Excel)');
   let notesMissing = false;
   const notice = h('p.error', { id: 'notes-missing' });
@@ -162,7 +164,7 @@ export async function render(el) {
     Object.assign(n, values);
   };
   const handlers = {
-    line: guard(async (line, values) => { await db.saveLineNote(line.poNo, line.itemNo, line.seq, values); mergeLineNote(line, values); patchTotals(sheetBox, (state.sheet = sheetNow())); }),
+    line: guard(async (line, values) => { await db.saveLineNote(line.poNo, line.itemNo, line.seq, values); mergeLineNote(line, values); patchTotals(sheetBox, (state.sheet = sheetNow())); drawSummary(); }),
     // a fabric row is cumulative: its typed cutting status is kept on every PO item behind it
     fabric: guard(async (row, values) => { for (const p of row.parts) await db.saveFabricNote(p.poNo, p.itemNo, p.seq, p.fabricId, values); state.notes = await db.getShipmentNotes(); }),
     merchandiser: guard(async (block, name) => {
@@ -179,7 +181,7 @@ export async function render(el) {
       const first = row.parts[0];
       const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === first.poNo && lb.line.itemNo === first.itemNo));
       if (block) replaceBlock(sheetBox, block, handlers, sheetCols);
-      patchTotals(sheetBox, state.sheet);
+      patchTotals(sheetBox, state.sheet); drawSummary();
       drawRisk();
     },
     // the delivery range typed in the Fab. Del. Date cell goes to every fabric line behind the row; "to" is what the risk rules use
@@ -231,8 +233,34 @@ export async function render(el) {
     const atRisk = rowsNow().filter((r) => r.risk.atRisk).length;
     clear(titleBox).append(state.period ? periodName(state.period) : 'Shipments', state.period ? h('span.muted.small', `  ${lines.length} lines · ${fmt.qty(state.sheet.totals.orderQty)} pcs`) : '', atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : '');
     drawRisk();
+    drawSummary();
     drawSheet(sheetBox, state.sheet, handlers, 'No shipment lines yet. Upload the buyer file to start.', { filters: sheetCols, onFilter: onSheetFilter });
     drawFilterBar();
+  }
+
+  // ───────── fabric balance summary for the period shown (main fabric, collar + cuff + neck, other trims) ─────────
+  function drawSummary() {
+    const sum = weekFabricSummary(state.sheet ?? { blocks: [] });
+    clear(summaryBox);
+    if (!sum.groups.length) return;
+    const q = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : 2 });
+    const pct = (g) => (g.required > 0 ? Math.min(100, Math.round((g.received / g.required) * 100)) : 100);
+    const card = (cls, label, g, unit, extra) => h(`div.dash-card.${cls}${g.balance > 0 ? '' : '.done'}`, { 'data-group': label },
+      h('div.dc-label', label), h('div.dc-big', g.balance > 0 ? `${q(g.balance)} ${unit}` : 'All in'),
+      h('div.dc-sub', `still to get · received ${q(g.received)} of ${q(g.required)}${extra ? ` · ${extra}` : ''}`),
+      h('div.dc-bar', h('div.dc-fill', { style: `width:${pct(g)}%` })));
+    const open = (g) => (g.openRows ? `${g.openStyles} style${g.openStyles === 1 ? '' : 's'} short` : '');
+    const main = sum.groups.find((g) => g.key === 'main');
+    const ribs = sum.groups.filter((g) => RIB_PARTS.includes(g.key));
+    const others = sum.groups.filter((g) => g.key !== 'main' && !RIB_PARTS.includes(g.key));
+    const ribUnit = ribs[0]?.unit || 'PC';
+    const list = (title, rows) => (rows.length ? h('div.wfs-list', h('h4', title), h('ol', rows.map((r) => h('li', h('span.wfs-name', `${r.styleName} `, h('span.muted', r.part ? `${r.part}${/\(([^)]*)\)/.exec(r.description ?? '')?.[1] ? ` ${/\(([^)]*)\)/.exec(r.description)[1]}` : ''}` : r.description)), h('b', `${q(r.balance)} ${r.unit}`))))) : '');
+    summaryBox.append(h('h2', `Fabric balance this ${state.mode === 'month' ? 'month' : 'week'}`),
+      h('div.dash-cards.wfs-cards',
+        main ? card('c-blue', 'Main fabric', main, main.unit || 'KG', open(main)) : '',
+        ribs.length ? card('c-teal', ribs.map((g) => g.label).join(' + '), sum.ribs, ribUnit, ribs.length > 1 ? ribs.map((g) => `${g.label} ${q(g.balance)}`).join(', ') : open(ribs[0])) : '',
+        others.map((g) => card('c-amber', g.label, g, g.unit || 'PC', open(g)))),
+      h('div.wfs-lists', list('Main fabric still to get', sum.topFabric), list('Trims still to get', sum.topTrims)));
   }
 
   let lastKey = '';
@@ -254,7 +282,7 @@ export async function render(el) {
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
-    notice, movedBox, titleBox, sheetFilterBar, sheetBox, riskDialog);
+    notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog);
   try { await load(); } catch (ex) { showError(err, ex); }
   draw();
   const waiting = take('shipments');

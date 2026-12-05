@@ -112,3 +112,23 @@ def check_week_sheet_typed_boxes_corrections_and_totals(page, base, fx):
     assert page.locator('#sheet tr.not-in-app').count() == 1
     assert page.locator('#sheet tr.fabric-row').count() == 0
     assert page.inner_text('.error').strip() == ''
+
+def check_week_sheet_fabric_balance_summary(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-91.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977291")')
+    page.goto(base + '#/so/30003525/colors'); page.wait_for_selector('.style-links .link-status')
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    _open_week(page, base, '2026-12-28')
+    page.wait_for_selector('#week-fabric-summary .dash-card')
+    box = page.inner_text('#week-fabric-summary')
+    assert 'Fabric balance this week' in box and 'MAIN FABRIC' in box.upper(), box
+    # the main fabric balance equals the open Deli. Bal of the sheet's kg fabric rows (no fabric received yet, so balance = Fabric QTY)
+    main = page.locator('#week-fabric-summary .dash-card[data-group="Main fabric"]')
+    assert 'still to get' in main.inner_text()
+    page.select_option('#view-mode', 'month'); page.wait_for_selector('#week-fabric-summary h2:has-text("this month")')
+    page.set_viewport_size({'width': 1400, 'height': 900}); page.wait_for_timeout(300)
+    page.screenshot(path='/tmp/week_summary.png')
