@@ -205,3 +205,18 @@ def check_week_sheet_zoom(page, base, fx):
     page.reload(); _open_week(page, base, '2026-12-28')
     assert page.inner_text('#sheet-zoom-val') == '80%', 'zoom is remembered'
     page.click('#sheet .zoom-reset'); assert page.inner_text('#sheet-zoom-val') == '100%'
+
+def check_week_sheet_remembers_week_and_headings_stay_joined(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2027-01-11"]', state='attached')
+    _open_week(page, base, '2027-01-11')
+    page.reload(); page.wait_for_selector('#period option[value="2027-01-11"]', state='attached')
+    assert page.input_value('#period') == '2027-01-11', 'the chosen week is kept after a refresh'
+    page.click('#sheet-zoom-out'); page.click('#sheet-zoom-out')
+    wrap = page.locator('#sheet .table-wrap')
+    wrap.evaluate('w => w.scrollTop = 40'); page.wait_for_timeout(100)
+    band = page.locator('#sheet thead tr.band').bounding_box(); heads = page.locator('#sheet thead tr.heads').bounding_box()
+    assert abs(band['y'] + band['height'] - heads['y']) < 1.5, (band, heads)
+    page.click('#sheet .zoom-reset')

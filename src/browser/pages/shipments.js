@@ -4,6 +4,7 @@
 // as they stood on a past day. Lines of SOs or POs that are not in the app are shown greyed. Typed values (scan qty, TR,
 // cutting status, corrections, merchandiser) are saved as they are typed; a correction changes the balances, totals and risk.
 // Depends on: db.js, ui.js, files, weekSheet, lib/weekSheetGrid, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
+import { getOrders } from '../allOrders.js';
 import { db } from '../db.js';
 import { h, fmt, showError, clear } from '../ui.js';
 import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
@@ -59,15 +60,16 @@ export async function render(el) {
   const periodSel = h('select', { id: 'period', onchange: (e) => { state.period = e.target.value; draw(); } });
 
   async function load() {
+    // the plan, the typed values and the orders are read side by side (not one after the other): much faster with many SOs
+    const notesP = db.getShipmentNotes().then((n) => { notesMissing = false; return n; })
+      // typed values live in tables from the shipment-sheet SQL update; without them the page still shows the plan (nothing typed can be saved)
+      .catch(() => { notesMissing = true; return { lines: [], fabrics: [] }; });
     state.plan = await db.getShipmentPlan();
-    state.changes = state.plan.upload ? await db.getShipmentChanges(state.plan.upload.id) : [];
-    // typed values live in tables from the shipment-sheet SQL update; without them the page still shows the plan (nothing typed can be saved)
-    try { state.notes = await db.getShipmentNotes(); notesMissing = false; } catch { state.notes = { lines: [], fabrics: [] }; notesMissing = true; }
-    state.orders = new Map();
-    for (const so of new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))) {
-      const order = await db.getOrder(so);
-      if (order) state.orders.set(so, order);
-    }
+    const sos = [...new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))];
+    const [changes, notes, orders] = await Promise.all([
+      state.plan.upload ? db.getShipmentChanges(state.plan.upload.id) : [], notesP, getOrders(db, sos)]);
+    state.changes = changes; state.notes = notes;
+    state.orders = new Map(orders.map((o) => [o.so_no, o]));
   }
 
   async function onFile(file) {
@@ -94,9 +96,13 @@ export async function render(el) {
   function fillPeriods() {
     const periods = periodsOf(state.plan.lines, state.mode, state.basis);
     if (!periods.includes(state.period)) {
+      // the week (or month) the planner looked at last, unless it is already past; otherwise the current one
       const now = periodOfDate(today());
-      state.period = periods.find((p) => p >= now) ?? periods.at(-1) ?? '';
+      let saved = null;
+      try { saved = localStorage.getItem(`shipments-period-${state.mode}`); } catch { /* none */ }
+      state.period = saved && saved >= now && periods.includes(saved) ? saved : periods.find((p) => p >= now) ?? periods.at(-1) ?? '';
     }
+    try { if (state.period) localStorage.setItem(`shipments-period-${state.mode}`, state.period); } catch { /* not remembered */ }
     clear(periodSel).append(...periods.map((p) => h('option', { value: p, selected: p === state.period }, periodName(p))));
     periodSel.disabled = !periods.length;
     return periods;

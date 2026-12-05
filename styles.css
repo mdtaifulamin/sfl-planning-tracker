@@ -506,3 +506,7 @@ table.sheet tbody:nth-of-type(even) tr:not(.style-total) > :nth-child(-n+2) { ba
 .col-groups .zoom-btn { padding: 2px 10px; font-size: 13px; border-radius: 8px; min-width: 30px; }
 .col-groups .zoom-reset { font-size: 11px; }
 .col-groups .zoom-val { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+/* both heading rows (group band + names) stick together, so no row shows through between them at any zoom */
+table.sheet thead { position: sticky; top: 0; z-index: 6; }
+table.sheet thead th, table.sheet thead tr.band th, table.sheet thead tr.heads th { top: auto; }
+table.sheet thead th:not(:nth-child(-n+2)) { position: static; }
