@@ -78,15 +78,23 @@ export async function render(el, { soNo }) {
     const a = document.activeElement;
     const keep = a?.matches?.('#fabric input.cell[data-fid]') ? { id: a.dataset.fid, field: a.dataset.field, value: a.value, start: a.selectionStart, end: a.selectionEnd } : null;
     const all = buildFabricRows(order);
-    const weeks = showWeeks ? all.weeks : [];
     const rows = all.rows.filter((r) => filter.matches(r.styleName));
     filter.shown(new Set(rows.map((r) => r.styleName)).size);
+    // Each style shows its OWN shipment weeks from the first week column (owner, 5 Dec 2026): column 1 = that style's first shipment week.
+    // The dates sit in the style's band; the heading only numbers the shipments.
+    const styleWeeks = new Map();
+    for (const r of rows) { const set = styleWeeks.get(r.styleName) ?? new Set(); Object.keys(r.weeks).forEach((w) => set.add(w)); styleWeeks.set(r.styleName, set); }
+    for (const [k, v] of styleWeeks) styleWeeks.set(k, [...v].sort());
+    const nWeeks = showWeeks ? Math.max(0, ...[...styleWeeks.values()].map((v) => v.length)) : 0;
+    const weeks = Array.from({ length: nWeeks }, (_, i) => i);
+    const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
+    const weekOfStyle = (name, i) => styleWeeks.get(name)?.[i];
     const BASE = 11;                                   // columns before the week columns
     const span = BASE + weeks.length * 2;
     const wkLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `Mon ${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`; };
     // Two header rows only (group band with the week labels, then column names), fixed heights so they never overlap.
     const head0 = h('tr.band', h('th.b-fabric', { colSpan: 3 }, 'Fabric'), h('th.b-qty', { colSpan: 5 }, 'Quantity'), h('th.b-recv', { colSpan: 3 }, 'Receiving'),
-      weeks.map((w) => h('th.b-week.wk-name', { colSpan: 2 }, wkLabel(w))));
+      weeks.map((i) => h('th.b-week.wk-name', { colSpan: 2, title: 'Each style\'s own shipment weeks: the dates are in the style\'s dark band' }, `${ordinal(i + 1)} shipment`)));
     const head2 = h('tr.cols', ['Description', 'Unit', 'Order', 'Required', 'Cons./dz', 'Excess', 'Leftover', 'Total', 'Received', 'Balance', 'Delivery'].map((t, i) => h(`th${i >= 2 && i <= 9 ? '.num' : ''}`, { title: t === 'Cons./dz' ? 'Consumption per dozen: booking (required ÷ order × 12) and, when the SAP BOM is uploaded, SAP\'s. With SAP consumption, each week\'s fabric = SAP consumption × week qty ÷ 12.' : '' }, t)),
       weeks.flatMap(() => [h('th.num.wk-start', 'Order'), h('th.num', 'Fabric')]));
     let lastStyle = null, lastGroup = null, lastRole = null;
@@ -124,8 +132,9 @@ export async function render(el, { soNo }) {
       const mine = rows.filter((x) => x.styleName === r.styleName);
       const unlinked = mine.filter((x) => x.unlinked).length;
       const styleHead = newStyle ? [h('tr.style-head', { 'data-style': r.styleName, onclick: () => { closed.has(r.styleName) ? closed.delete(r.styleName) : closed.add(r.styleName); draw(); } },
-        h('td', { colSpan: span }, `${closed.has(r.styleName) ? '▶' : '▼'} `, h('strong', r.styleName), h('span.muted.small', `  ${mine.length} fabric lines`),
-          unlinked ? h('span.warn-mark', `  ⚠ ${unlinked} not linked`) : '', '  ', itemTypeSelect(r.styleName)))] : [];
+        h('td', { colSpan: BASE }, `${closed.has(r.styleName) ? '▶' : '▼'} `, h('strong', r.styleName), h('span.muted.small', `  ${mine.length} fabric lines`),
+          unlinked ? h('span.warn-mark', `  ⚠ ${unlinked} not linked`) : '', '  ', itemTypeSelect(r.styleName)),
+        weeks.map((i) => { const w = weekOfStyle(r.styleName, i); return h('td.wk-date', { colSpan: 2 }, w ? wkLabel(w) : ''); }))] : [];
       if (closed.has(r.styleName)) return styleHead;
       // colour bar with the kg totals of that colour (pieces are not added to kg), and a total row for the week columns
       let header = [];
@@ -136,7 +145,9 @@ export async function render(el, { soNo }) {
         const totalsText = r.group !== 'other' && g.length ? [h('span.sum', `Fabrics (kg): required ${fmt.dec(sum((x) => x.totalReq))} · received ${fmt.dec(sum((x) => x.received))} · balance `, h('strong', fmt.dec(sum((x) => x.balance))))] : [];
         header = [h('tr.color-group', h('td', { colSpan: span }, h('strong', r.groupLabel), totalsText))];
         if (g.length && weeks.length && r.group !== 'other') {
-          header.push(h('tr.color-sum', h('td', { colSpan: BASE }, 'Colour total (kg fabrics)'), weeks.flatMap((w) => {
+          header.push(h('tr.color-sum', h('td', { colSpan: BASE }, 'Colour total (kg fabrics)'), weeks.flatMap((i) => {
+            const w = weekOfStyle(r.styleName, i);
+            if (!w) return [h('td.num.wk-start.none'), h('td.num.none')];
             const have = g.filter((x) => x.weeks[w]);
             return have.length ? [h('td.num.wk-start', fmt.qty(have[0].weeks[w].qty)), h('td.num', fmt.dec(have.reduce((t, x) => t + x.weeks[w].required, 0)))] : [h('td.num.wk-start.dash', '–'), h('td.num.dash', '–')];
           })));
@@ -159,7 +170,9 @@ export async function render(el, { soNo }) {
         h('td.num.received', fmt.dec(r.received), h('span.bar', h('i', { style: { width: `${covered}%` } }))),
         h('td.num.balance', r.balance ? h('span.bad-num', num(r.balance)) : h('span.ok-num', '0')),
         h('td', expectedInput(r.id)),
-        weeks.flatMap((w) => {
+        weeks.flatMap((i) => {
+          const w = weekOfStyle(r.styleName, i);
+          if (!w) return [h('td.num.wk-start.none'), h('td.num.none')];   // this style has fewer shipment weeks
           const c = r.weeks[w];
           if (!c) return [h('td.num.wk-start.dash', '–'), h('td.num.dash', '–')];
           const cls = c.short <= 0.0005 ? 'cov-ok' : c.covered > 0 ? 'cov-part' : 'cov-none';
