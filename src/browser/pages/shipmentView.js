@@ -12,7 +12,7 @@ import { buildShipmentRows } from '../../lib/views.js';
 import { latestByColor } from '../../lib/progress.js';
 import { columnFilters } from '../columnFilter.js';
 import { enableGridNav } from '../gridNav.js';
-import { inputBalance, weeksOf, weekQty, weekLines, nextMark } from '../../lib/sewingWeeks.js';
+import { inputBalance, weekQty, weekLines, nextMark } from '../../lib/sewingWeeks.js';
 import { weekOf } from '../../lib/shipmentWeeks.js';
 import { applyLineSewing, weekMark, itemKey } from '../../lib/sewingLines.js';
 
@@ -179,7 +179,12 @@ const weekLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `${d.get
 
 function sewingPanel(order, getRows, notes, ctx) {
   const { reloadData } = ctx;
-  const weeks = weeksOf(getRows());                                   // the same week columns on every style so the tables line up
+  // Each colour shows its OWN shipment weeks from the first week column (owner, 5 Dec 2026): column 1 = the colour's first shipment week, the date
+  // sits in each cell. Every style gets the same number of columns (the busiest colour of the SO) so the tables line up.
+  const ownWeeks = (styleName, code) => Object.entries(weekQty(getRows(), styleName, code)).filter(([, q]) => q).map(([w]) => w).sort();
+  const nWeeks = Math.max(0, ...order.styles.flatMap((s) => [...new Set(s.sap_lines.map((l) => l.color_code))].map((c) => ownWeeks(s.sap_name, c).length)));
+  const weeks = Array.from({ length: nWeeks }, (_, i) => i);
+  const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
   const noteOf = new Map((notes ?? []).map((n) => [`${n.styleId}|${n.colorCode}|${n.week}`, n]));
   const box = h('div.card', h('h3', 'Sewing input (running total per color)'),
     h('p.muted.small', 'Type the total sewing input to date, or use the figure from the latest cutting report. Nothing is copied automatically. Input balance = order qty + sewing allowance − sewing input. In each shipment week tap the box to mark whether the real sewing input for that week is OK (✓), not OK (✗) or not checked.'),
@@ -216,7 +221,7 @@ function sewingPanel(order, getRows, notes, ctx) {
       return h('td.mark-cell', b);
     };
     let totOrder = 0, totCut = 0, totIn = 0, totBal = 0;
-    const weekTot = Object.fromEntries(weeks.map((w) => [w, 0]));
+    const own = new Map(codes.map((c) => [c, ownWeeks(s.sap_name, c)]));
     const body = codes.map((code) => {
       const p = latest.get(`${s.id}|${code}`) ?? {};
       const report = p.sew_input_report;
@@ -231,24 +236,25 @@ function sewingPanel(order, getRows, notes, ctx) {
         h('td', report === undefined ? '' : h('button', { onclick: () => save(code, Number(report), `cutting report ${p.day}`, false) }, 'Use ▸')),
         h('td.num', input), h('td.small.source', p.sew_source ?? ''),
         h(`td.num.bal${bal > 0.5 ? '' : '.done'}`, fmt.qty(Math.round(bal))), h('td', remarks),
-        ...weeks.flatMap((w) => {
+        ...weeks.flatMap((i) => {
+          const w = own.get(code)[i];
+          if (!w) return [h('td.num.wk-start.none'), h('td.mark-cell.none')];   // this colour has fewer shipment weeks
           const q = wq.get(code)[w];
-          if (q) weekTot[w] += q;
           // the week's qty; hovering it lists each line behind it: last 3 digits of the PO, country and qty
           const lines = wl.get(code)[w] ?? [];
-          const cell = h('td.num.wk-start.wk-lines', { 'data-qty': q },
-            h('span.wk-qty', { tabindex: lines.length ? 0 : null }, fmt.qty(q)),
+          const cell = h('td.num.wk-start.wk-lines', { 'data-qty': q, 'data-week': w },
+            h('div.wk-date', `Wk ${weekLabel(w)}`), h('span.wk-qty', { tabindex: lines.length ? 0 : null }, fmt.qty(q)),
             lines.length ? h('div.wk-tip', ...lines.map((x) => h('div.wk-line', h('span.po3', { title: `PO ${x.po}` }, `…${x.po3}`), h('span.ctry', x.country), h('span.q', fmt.qty(x.qty))))) : '');
           return q ? [cell, markCell(code, w)] : [h('td.num.wk-start.dash', '–'), h('td.mark-cell.dash', '–')];
         }));
     });
     const total = h('tr.sew-total', h('td', 'Total'), h('td.num', fmt.qty(totOrder)), h('td.num', fmt.qty(totCut)), h('td'), h('td'), h('td.num', { 'data-t': 'in' }, fmt.qty(totIn)), h('td'),
-      h('td.num', { 'data-t': 'bal' }, fmt.qty(Math.round(totBal))), h('td'), ...weeks.flatMap((w) => [h('td.num.wk-start', weekTot[w] ? fmt.qty(weekTot[w]) : '–'), h('td')]));
+      h('td.num', { 'data-t': 'bal' }, fmt.qty(Math.round(totBal))), h('td'), ...weeks.flatMap(() => [h('td.num.wk-start'), h('td')]));   // a column holds different weeks per colour, so no column total
     const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [190, 54])];
     const table = h('table.sewing.navgrid', { 'data-style': s.sap_name, style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead',
-        h('tr', SEW_COLS.map(([t]) => h('th', { rowSpan: 2 }, t)), weeks.map((w) => h('th.wk-name', { colSpan: 2 }, `Wk ${weekLabel(w)}`))),
+        h('tr', SEW_COLS.map(([t]) => h('th', { rowSpan: 2 }, t)), weeks.map((i) => h('th.wk-name', { colSpan: 2, title: 'Each colour\'s own shipment weeks: the week date is in each cell' }, `${ordinal(i + 1)} shipment`))),
         h('tr', weeks.flatMap(() => [h('th.num.wk-start', 'Order'), h('th', 'OK?')]))),
       h('tbody', body), h('tfoot', total));
     const fillAll = h('button', { onclick: async () => {

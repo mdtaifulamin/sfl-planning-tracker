@@ -320,3 +320,18 @@ def check_fabric_weeks_start_at_each_colours_own_first_shipment(page, base, fx):
     # every week cell of a colour's fabric rows inside its own weeks holds a figure (no "–" gaps)
     first = page.locator('#fabric tbody tr[data-material]').first.locator('td.wk-start').first
     assert first.inner_text().strip() not in ('', '–'), first.inner_text()
+
+def check_production_sewing_weeks_start_at_each_colours_first_shipment(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table.sewing')
+    heads = page.locator('table.sewing').first.locator('thead th.wk-name').all_inner_texts()
+    assert heads and heads[0] == '1st shipment', heads
+    for row in page.locator('table.sewing tbody tr[data-code]').all():
+        cells = row.locator('td.wk-start')
+        n = cells.count()
+        dates = [cells.nth(i).get_attribute('data-week') for i in range(n)]
+        filled = [d for d in dates if d]
+        assert dates[:len(filled)] == filled, ('weeks start at the left with no gaps', dates)
+        assert filled == sorted(filled), dates
+        if filled:
+            assert cells.first.locator('.wk-date').inner_text().startswith('Wk '), 'the cell shows its week'

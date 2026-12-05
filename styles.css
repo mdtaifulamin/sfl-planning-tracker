@@ -530,3 +530,6 @@ table.sheet button.style-ok[aria-pressed="true"] .sw::after { left: 14px; }
 /* Fabric screen: each style's own shipment week dates in its dark band */
 #fabric tr.color-group td.wk-date { text-align: center; font-weight: 700; font-size: 12px; color: #1f4e79; border-left: 1px solid #c3d3e6; white-space: nowrap; }
 #fabric td.none { background: #f7f8fa; }
+/* Production sewing section: each colour's own shipment weeks, the week date in the cell */
+table.sewing td.wk-lines .wk-date { font-size: 10.5px; color: #1f4e79; font-weight: 600; text-align: right; margin-bottom: 1px; }
+table.sewing td.none { background: #f7f8fa; }
