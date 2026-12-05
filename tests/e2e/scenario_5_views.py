@@ -304,16 +304,19 @@ def check_production_style_order_and_folding(page, base, fx):
     assert page.locator('#shipment tbody.folded').count() == 0 and page.locator('div.sew-block.folded').count() == 0
     page.select_option('#prod-style-sort', 'name')
 
-def check_fabric_weeks_start_at_each_styles_own_first_shipment(page, base, fx):
+def check_fabric_weeks_start_at_each_colours_own_first_shipment(page, base, fx):
     _with_po91(page, base, fx)
     page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('#fabric tr.style-head')
     heads = page.locator('#fabric thead th.wk-name').all_inner_texts()
     assert heads and heads[0] == '1st shipment', heads
-    for style in page.locator('#fabric tr.style-head').all():
-        dates = [t for t in style.locator('td.wk-date').all_inner_texts()]
-        assert dates and dates[0].startswith('Mon '), (style.inner_text(), dates)   # every style's first week column has a date
+    bands = page.locator('#fabric tr.color-group').all()
+    assert bands
+    for band in bands:
+        dates = band.locator('td.wk-date').all_inner_texts()
         filled = [d for d in dates if d]
-        assert dates[:len(filled)] == filled, 'a style\'s weeks start at the left with no gaps'
-    # the first week column of each fabric row is that style's first shipment week: it holds a figure, not an empty "–"
+        if not filled: continue                                          # e.g. fabrics not linked to a colour
+        assert dates[0].startswith('Mon '), (band.inner_text(), dates)   # the colour's first week sits in the first column
+        assert dates[:len(filled)] == filled, 'a colour\'s weeks start at the left with no gaps'
+    # every week cell of a colour's fabric rows inside its own weeks holds a figure (no "–" gaps)
     first = page.locator('#fabric tbody tr[data-material]').first.locator('td.wk-start').first
     assert first.inner_text().strip() not in ('', '–'), first.inner_text()

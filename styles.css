@@ -528,5 +528,5 @@ table.sheet button.style-ok[aria-pressed="true"] { color: #1b6e2a; font-weight: 
 table.sheet button.style-ok[aria-pressed="true"] .sw { background: #2e9e48; }
 table.sheet button.style-ok[aria-pressed="true"] .sw::after { left: 14px; }
 /* Fabric screen: each style's own shipment week dates in its dark band */
-#fabric tr.style-head td.wk-date { text-align: center; font-weight: 700; font-size: 12px; color: #fff; border-left: 1px solid rgba(255, 255, 255, .25); white-space: nowrap; }
+#fabric tr.color-group td.wk-date { text-align: center; font-weight: 700; font-size: 12px; color: #1f4e79; border-left: 1px solid #c3d3e6; white-space: nowrap; }
 #fabric td.none { background: #f7f8fa; }
