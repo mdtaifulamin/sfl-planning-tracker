@@ -96,7 +96,7 @@ export async function render(el) {
     const { flags, unmatched } = state.model;
     flagsBtn.textContent = `${flags.length} flag${flags.length === 1 ? '' : 's'}`;
     flagsBtn.className = flags.length ? 'warn' : '';
-    unmatchedNote.textContent = unmatched.length ? `${unmatched.length} shipped-file rows match no style yet. Fix them on the Shipped file tab.` : '';
+    unmatchedNote.textContent = unmatched.length ? `${unmatched.length} shipped-file rows match no style yet. Fix them on the Daily shipped tab.` : '';
     const groups = Object.keys(KIND_LABEL).map((k) => [k, flags.filter((f) => f.kind === k)]).filter(([, l]) => l.length);
     const corrected = Object.entries(state.meta.corrections);
     const parts = [];

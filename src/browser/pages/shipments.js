@@ -231,7 +231,7 @@ export async function render(el) {
     downloadBtn.disabled = !state.sheet.blocks.length;
     const lines = state.sheet.blocks.flatMap((b) => b.lines);
     const atRisk = rowsNow().filter((r) => r.risk.atRisk).length;
-    clear(titleBox).append(state.period ? periodName(state.period) : 'Shipments', state.period ? h('span.muted.small', `  ${lines.length} lines · ${fmt.qty(state.sheet.totals.orderQty)} pcs`) : '', atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : '');
+    clear(titleBox).append(state.period ? periodName(state.period) : 'Shipments file', state.period ? h('span.muted.small', `  ${lines.length} lines · ${fmt.qty(state.sheet.totals.orderQty)} pcs`) : '', atRisk ? h('span.pill.warn', ` ${atRisk} at risk`) : '');
     drawRisk();
     drawSummary();
     drawSheet(sheetBox, state.sheet, handlers, 'No shipment lines yet. Upload the buyer file to start.', { filters: sheetCols, onFilter: onSheetFilter });
@@ -276,7 +276,7 @@ export async function render(el) {
   const input = h('input', { type: 'file', id: 'plan-file', accept: '.xls,.xlsx', onchange: () => input.files[0] && onFile(input.files[0]) });
   const select = (id, opts, key) => h('select', { id, onchange: (e) => { state[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: state[key] === v }, t)));
   enableGridNav(el);
-  el.append(h('h1', 'Shipments'),
+  el.append(h('h1', 'Shipments file'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
     h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), riskBtn,
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),

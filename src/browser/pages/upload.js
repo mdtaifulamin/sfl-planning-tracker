@@ -8,7 +8,7 @@ import { loadAllOrders } from '../allOrders.js';
 import { stash } from '../handoff.js';
 import { classifySheets, poFromFileName } from '../../lib/classifyFile.js';
 
-const SCREEN = { import: ['Import SO', '#/import'], daily: ['Daily uploads', '#/daily'], shipments: ['Shipments', '#/shipments'], shipped: ['Shipped file', '#/shipped'] };
+const SCREEN = { import: ['Import SO', '#/import'], daily: ['Daily uploads', '#/daily'], shipments: ['Shipments file', '#/shipments'], shipped: ['Daily shipped', '#/shipped'] };
 
 export async function render(el) {
   const err = h('div.error');

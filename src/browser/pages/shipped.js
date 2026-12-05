@@ -153,7 +153,7 @@ export async function render(el) {
       h('table.small', h('tbody', state.meta.uploads.map((u) => h('tr', h('td', u.fileName), h('td', `${fmt.date(u.dateFrom)} – ${fmt.date(u.dateTo)}`), h('td.num', `${u.rowCount} rows`), h('td', fmt.date(u.uploadedAt))))))) : '');
   }
 
-  el.append(h('h1', 'Shipped file'), err, zone, result, flow, h('h2', 'Shipped day by day'), gridBox, uploadsBox);
+  el.append(h('h1', 'Daily shipped'), err, zone, result, flow, h('h2', 'Shipped day by day'), gridBox, uploadsBox);
   const waiting = take('shipped');
   try { await load(); drawGrid(); drawUploads(); if (waiting?.[0]) await onFile(waiting[0]); } catch (ex) { showError(err, ex); clear(gridBox).append(h('p.muted', 'The shipped-file tables are not in the database yet. Run the forecast SQL update (docs/setup.md).')); }
 }
