@@ -28,9 +28,9 @@ test('main fabric and each trim part get required, received and the balance stil
   assert.deepEqual(s.groups.map((g) => g.key), ['main', 'Collar', 'Cuff', 'Neck', 'other']);
 });
 
-test('collar + cuff + neck combined, and the biggest open balances (fabric and trims apart)', () => {
+test('collar + neck combined (cuff on its own), and the biggest open balances (fabric and trims apart)', () => {
   const s = weekFabricSummary(sheet, { topN: 3 });
-  assert.deepEqual([s.ribs.required, s.ribs.received, s.ribs.balance], [18500, 15000, 3500]);
+  assert.deepEqual([s.ribs.required, s.ribs.received, s.ribs.balance], [6500, 6000, 500], 'collar 6000/6000 + neck 500/0; the cuff is not in it');
   assert.deepEqual(s.topTrims.map((t) => [t.styleName, t.part, t.balance]), [['C-PARRIS 01', 'Cuff', 3000], ['PADDY', '', 800], ['PADDY', 'Neck', 500]]);
   assert.deepEqual(s.topFabric.map((t) => [t.styleName, t.balance]), [['PADDY', 200], ['C-PARRIS 01', 40]], 'kg and pieces are ranked apart');
 });

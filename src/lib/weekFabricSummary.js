@@ -6,7 +6,7 @@ import { fabricPart } from './fabricPart.js';
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const ORDER = ['main', 'Collar', 'Cuff', 'Neck', 'Placket', 'Bottom', 'other'];
-export const RIB_PARTS = ['Collar', 'Cuff', 'Neck'];
+export const RIB_PARTS = ['Collar', 'Neck'];   // collar + neck are counted together (owner, 5 Dec 2026); cuff has its own card
 const LABEL = { main: 'Main fabric', other: 'Other trims' };
 
 /** @returns {{groups:{key,label,unit,required,received,balance,openRows,openStyles}[], ribs:{required,received,balance}, topFabric:object[], topFabricOther:object[], topTrims:object[]}} (each {soNo,styleName,description,part,unit,balance}) */
