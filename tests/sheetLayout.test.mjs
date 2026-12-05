@@ -37,8 +37,8 @@ test('layout: Deli. Bal is red while open and green when done; a gap row separat
   const sh = sheet();
   const L = weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info);
   const fab = L.rows.find((r) => r.kind === 'line');
-  assert.equal(fab.values[16], 5);
-  assert.equal(fab.tones[16], 'red');
+  assert.equal(fab.values[17], 5);
+  assert.equal(fab.tones[17], 'red');
   const two = buildWeekSheet({ lines: [line(), line({ soNo: '30003526', styleName: 'Other' })], orders: new Map([['30003525', miniOrder()]]), notes: { lines: [], fabrics: [] }, period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: '2026-11-25' });
   const L2 = weekSheetLayout(weekSheetGrid(two, '2026-12-07', 'week'), info);
   assert.equal(L2.rows.filter((r) => r.kind === 'gap').length, 1);
@@ -65,7 +65,7 @@ test('the painted workbook has the look: colors, number formats, frozen panes, f
   assert.equal(ws.getCell('A3').value, 'SO');
   assert.equal(ws.getCell('F4').numFmt, '#,##0');
   assert.equal(ws.getCell('O4').numFmt, '#,##0.00');
-  assert.equal(ws.getCell('Q4').font.color.argb, 'FFC00000');
+  assert.equal(ws.getCell('R4').font.color.argb, 'FFC00000');
   assert.equal(ws.views[0].state, 'frozen');
   assert.deepEqual([ws.views[0].xSplit, ws.views[0].ySplit], [2, 3]);
   assert.ok(!ws.model.merges.some((m) => /^[AB]\d+:[AB]\d+$/.test(m) && !/^[AB]1:/.test(m)), 'SO and Style are not merged');
@@ -83,14 +83,27 @@ test('the Excel file has live formulas: Deli. Bal, Cut Bal and the style total r
   const back = new ExcelJS.Workbook(); await back.xlsx.load(await wb.xlsx.writeBuffer());
   const ws = back.getWorksheet('7-Dec');
   const f = (a) => ws.getCell(a).value?.formula;
-  assert.equal(f('Q4'), 'ROUND(O4-P4,3)', 'Deli. Bal = Fabric QTY - Received');
-  assert.equal(f('T4'), 'ROUND(R4-S4,3)', 'Cut Bal = Colorwise qty - Cut Qty');
+  assert.equal(f('R4'), 'ROUND(O4-P4-N(Q4),3)', 'Deli. Bal = Fabric QTY - Received - Bal. adj.');
+  assert.equal(f('U4'), 'ROUND(S4-T4,3)', 'Cut Bal = Colorwise qty - Cut Qty');
   const total = ws.getColumn(2).values.findIndex((v) => typeof v === 'string' && v.endsWith(' Total'));
   assert.ok(total > 4, 'total row found');
   assert.match(f(`F${total}`), /^SUM\(F4:F\d+\)$/, 'order qty total sums the block');
   assert.match(f(`O${total}`), /^SUM\(O\d+(:O\d+)?(,O\d+(:O\d+)?)*\)$/, 'fabric total sums the kg rows only, not the pieces');
   assert.ok(!f(`O${total}`).includes(`O${total - 1}`) || ws.getCell(`L${total - 1}`).value !== 'PCS', 'the collar (pieces) row is left out of the fabric total');
-  assert.equal(f(`T${total}`), `ROUND(R${total}-S${total},3)`);
+  assert.equal(f(`U${total}`), `ROUND(S${total}-T${total},3)`);
   // the shown result is still the app's figure
   assert.ok(Number.isFinite(ws.getCell(`F${total}`).value.result));
+});
+
+test('a balance adjustment goes to the Excel file: Bal. adj. column and Deli. Bal formula that takes it off', async () => {
+  const sh = buildWeekSheet({ lines: [line(), line({ itemNo: '00020', destination: 'UK' })], orders: new Map([['30003525', twoStyles()]]),
+    notes: { lines: [], fabrics: [{ poNo: 'P1', itemNo: '00010', seq: 1, fabricId: 'F1', cuttingStatus: '', overrideField: null, overrideValue: null, reason: '', balanceAdjust: 4 }] },
+    period: '2026-12-07', mode: 'week', basis: 'proposed', asOf: '2026-11-25' });
+  const wb = buildWorkbook(ExcelJS, [weekSheetLayout(weekSheetGrid(sh, '2026-12-07', 'week'), info)]);
+  const back = new ExcelJS.Workbook(); await back.xlsx.load(await wb.xlsx.writeBuffer());
+  const ws = back.getWorksheet('7-Dec');
+  assert.equal(ws.getCell('Q3').value, 'Bal. adj.');
+  assert.equal(ws.getCell('Q4').value, 4);
+  assert.equal(ws.getCell('R4').value.formula, 'ROUND(O4-P4-N(Q4),3)');
+  assert.equal(ws.getCell('R4').value.result, ws.getCell('O4').value - ws.getCell('P4').value - 4);
 });

@@ -3,17 +3,17 @@
 // then a Total row (typed merchandiser name). It only draws and reports what the planner typed: saving is done by `handlers`.
 // Like the owner's sheet: a style's shipment lines (PO, country, order qty, typed boxes) go down the left and its cumulative fabric
 // rows (all countries/PO items added up) down the right of the SAME rows.
-// handlers: line(line, values), fabric(row, values), merchandiser(block, name), correct(row, {field,value,reason}|null)
+// handlers: line(line, values), fabric(row, values), merchandiser(block, name), correct(row, {field,value,reason}|null), adjust(row, qty|null)
 // Depends on: ui.js. Used by: pages/shipments.js.
 import { fabricPart } from '../../lib/fabricPart.js';
 import { h, fmt, clear } from '../ui.js';
 import { rowVisible } from '../../lib/columnFilter.js';
 
 export const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty', 'TR', 'Line Number', 'Remarks', 'Unit', 'Fabric color',
-  'Fabric consumption', 'Fabric QTY', 'Received', 'Deli. Bal', 'Colorwise qty', 'Cut Qty', 'Cut Bal', 'Remarks (cutting)', 'Fab. Del. Date', 'Item', 'Fix'];
+  'Fabric consumption', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Colorwise qty', 'Cut Qty', 'Cut Bal', 'Remarks (cutting)', 'Fab. Del. Date', 'Item', 'Fix'];
 export const LEFT_COLS = 11;      // SO … Remarks belong to the shipment lines (left); Unit … Fix to the fabric rows (right)
 const FIELD_LABEL = { fabricQty: 'Fabric QTY', received: 'Received', cutQty: 'Cut Qty' };
-const TOTAL_COLS = ['orderQty', 'scanQty', 'shortQty', 'fabricQty', 'received', 'deliBal', 'colorQty', 'cutQty', 'cutBal'];
+const TOTAL_COLS = ['orderQty', 'scanQty', 'shortQty', 'fabricQty', 'received', 'adjust', 'deliBal', 'colorQty', 'cutQty', 'cutBal'];
 
 const dec = (v) => (v === null || v === undefined ? '' : fmt.dec(v));
 export const expectedText = (row) => (row.expectedFrom && row.expected && row.expectedFrom < row.expected ? `${fmt.date(row.expectedFrom)} – ${fmt.date(row.expected)}` : fmt.date(row.expected));
@@ -22,9 +22,9 @@ export const lineTexts = (lb, block) => {
   const l = lb.line, n = lb.note;
   return [l.soNo ?? block.soNo, block.styleName, l.poNo, l.destination, l.styleNo, dec(l.orderQty), dec(n.scanQty), dec(n.shortQty), n.tr, n.lineNumber, n.remarks].map((v) => (v === null || v === undefined ? '' : String(v)));
 };
-/** Texts of a fabric row's cells by column index (11 … 23; the first 11 stay empty). */
+/** Texts of a fabric row's cells by column index (11 … 24; the first 11 stay empty). */
 export const fabricTexts = (row) => [...Array(LEFT_COLS).fill(''), row.unit, `${row.description || row.material}${fabricPart(row.description) ? ` ${fabricPart(row.description)}` : ''}`, dec(row.consumption), dec(row.fabricQty), dec(row.received),
-  dec(row.deliBal), dec(row.colorQty), dec(row.cutQty), dec(row.cutBal), row.cuttingStatus ?? '', expectedText(row), row.itemType ?? '', ''].map((v) => (v === null || v === undefined ? '' : String(v)));
+  row.adjust ? dec(row.adjust) : '', dec(row.deliBal), dec(row.colorQty), dec(row.cutQty), dec(row.cutBal), row.cuttingStatus ?? '', expectedText(row), row.itemType ?? '', ''].map((v) => (v === null || v === undefined ? '' : String(v)));
 
 /**
  * filterBlock(block, filters) → the block with only the lines and fabric rows that pass, or null when it has nothing to show.
@@ -112,7 +112,11 @@ function fabricCells(row, handlers, getTr) {
     return num(field, v, c ? { class: 'num corrected', title: `Corrected from ${fmt.dec(c.appValue)}: ${c.reason}` } : {});
   };
   return [h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material, fabricPart(row.description) ? h('span.part', ` ${fabricPart(row.description)}`) : ''),
-    consCell(row), mark('fabricQty', row.fabricQty), mark('received', row.received), num('deliBal', row.deliBal), num('colorQty', row.colorQty),
+    consCell(row), mark('fabricQty', row.fabricQty), mark('received', row.received),
+    h('td.adj', { 'data-col': 'adjust' }, h('input.adjust', { type: 'number', step: 'any', value: row.adjust ? String(row.adjust) : '', placeholder: '0',
+      title: 'Balance adjustment: the part of the balance you will not need (e.g. 49). A minus number adds to the balance. Deli. Bal = Fabric QTY − Received − this.',
+      onchange: (e) => handlers.adjust(row, numberOrNull(e.target.value)) })),
+    num('deliBal', row.deliBal, row.adjust ? { class: 'num adjusted', title: `Adjusted by ${fmt.dec(row.adjust)} (before: ${fmt.dec(row.deliBal + row.adjust)})` } : {}), num('colorQty', row.colorQty),
     cutCell(row, handlers), num('cutBal', row.cutBal),
     h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(row, { cuttingStatus: e.target.value }))),
     expectedCell(row, handlers), h('td', { 'data-col': 'itemType' }, row.itemType),
@@ -142,7 +146,7 @@ function sheetRow(block, i, handlers) {
   const lb = block.lines[i], row = block.fabrics[i];
   const cls = ['tr', lb ? 'line-row' : '', row ? 'fabric-row' : '', lb && !lb.inApp && !row ? 'not-in-app' : ''].filter(Boolean).join('.');
   let tr;
-  const right = row ? fabricCells(row, handlers, () => tr) : lb && !lb.inApp ? [h('td.muted.small', { colSpan: 13 }, 'Not in app (SO or PO)')] : blanks(13);
+  const right = row ? fabricCells(row, handlers, () => tr) : lb && !lb.inApp ? [h('td.muted.small', { colSpan: 14 }, 'Not in app (SO or PO)')] : blanks(14);
   tr = h(cls, lb ? { 'data-po': lb.line.poNo } : {}, ...lineCells(lb, block, handlers), ...right);
   return tr;
 }

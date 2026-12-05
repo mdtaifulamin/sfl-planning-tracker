@@ -8,12 +8,12 @@ const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'A
 const OPEN_LIMIT = 0.5;
 
 const SHIPMENT_COLS = 11;            // SO … Remarks (columns 0–10); the fabric half starts at column 11 (Unit)
-const FMT = ['', '', '', '', '', 'int', 'int', 'int', '', '', '', '', '', 'dec2', 'dec2', 'dec2', 'dec2', 'int', 'int', 'int', '', 'date', ''];
-const WIDTHS = [7, 18, 12, 21, 12, 10, 9, 9, 9, 9, 16, 6, 40, 12, 12, 11, 11, 11, 10, 10, 18, 22, 10];
-const BALANCE_COLS = [16, 19];       // Deli. Bal, Cut Bal: red while open, green when done
+const FMT = ['', '', '', '', '', 'int', 'int', 'int', '', '', '', '', '', 'dec2', 'dec2', 'dec2', 'dec2', 'dec2', 'int', 'int', 'int', '', 'date', ''];
+const WIDTHS = [7, 18, 12, 21, 12, 10, 9, 9, 9, 9, 16, 6, 40, 12, 12, 11, 10, 11, 11, 10, 10, 18, 22, 10];
+const BALANCE_COLS = [17, 20];       // Deli. Bal, Cut Bal: red while open, green when done
 // column letters of the formulas (0-based column index → A, B, …)
 const L = (c) => String.fromCharCode(65 + c);
-const COL = { order: 5, scan: 6, short: 7, unit: 11, cons: 13, fabric: 14, recv: 15, deli: 16, colorQty: 17, cutQty: 18, cutBal: 19 };
+const COL = { order: 5, scan: 6, short: 7, unit: 11, cons: 13, fabric: 14, recv: 15, adj: 16, deli: 17, colorQty: 18, cutQty: 19, cutBal: 20 };
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const num = (v) => typeof v === 'number';
 const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
@@ -41,7 +41,8 @@ export function weekSheetLayout(main, { period, mode = 'week', buyer = '', lines
   let block = [];
   const rowFormulas = (xr, v) => {
     const f = {};
-    if (num(v[COL.fabric]) && num(v[COL.recv]) && num(v[COL.deli]) && r3(v[COL.fabric] - v[COL.recv]) === v[COL.deli]) f[COL.deli] = { formula: `ROUND(${L(COL.fabric)}${xr}-${L(COL.recv)}${xr},3)`, result: v[COL.deli] };
+    const adj = num(v[COL.adj]) ? v[COL.adj] : 0;   // Deli. Bal = Fabric QTY - Received - Bal. adj. (blank = 0)
+    if (num(v[COL.fabric]) && num(v[COL.recv]) && num(v[COL.deli]) && r3(v[COL.fabric] - v[COL.recv] - adj) === v[COL.deli]) f[COL.deli] = { formula: `ROUND(${L(COL.fabric)}${xr}-${L(COL.recv)}${xr}-N(${L(COL.adj)}${xr}),3)`, result: v[COL.deli] };
     if (num(v[COL.colorQty]) && num(v[COL.cutQty]) && num(v[COL.cutBal]) && r3(v[COL.colorQty] - v[COL.cutQty]) === v[COL.cutBal]) f[COL.cutBal] = { formula: `ROUND(${L(COL.colorQty)}${xr}-${L(COL.cutQty)}${xr},3)`, result: v[COL.cutBal] };
     if (num(v[COL.cons]) && num(v[COL.fabric]) && num(v[COL.colorQty]) && v[COL.colorQty] > 0 && r3((v[COL.fabric] / v[COL.colorQty]) * 12) === v[COL.cons]) f[COL.cons] = { formula: `ROUND(${L(COL.fabric)}${xr}/${L(COL.colorQty)}${xr}*12,3)`, result: v[COL.cons] };
     return f;
@@ -55,7 +56,7 @@ export function weekSheetLayout(main, { period, mode = 'week', buyer = '', lines
     const kg = b.filter((x) => x.kind === 'line' && num(x.values[COL.fabric]));  // kg fabrics only, pieces (collar, cuff) are not in the totals
     const ranges = (c) => kg.reduce((out, x) => { const last = out.at(-1); if (last && last.to === x.xr - 1) last.to = x.xr; else out.push({ from: x.xr, to: x.xr }); return out; }, [])
       .map((g) => (g.from === g.to ? `${L(c)}${g.from}` : `${L(c)}${g.from}:${L(c)}${g.to}`)).join(',');
-    for (const c of [COL.fabric, COL.recv, COL.deli]) if (kg.length && num(v[c]) && r3(sum(c, kg)) === v[c]) f[c] = { formula: `SUM(${ranges(c)})`, result: v[c] };
+    for (const c of [COL.fabric, COL.recv, COL.adj, COL.deli]) if (kg.length && num(v[c]) && r3(sum(c, kg)) === v[c]) f[c] = { formula: `SUM(${ranges(c)})`, result: v[c] };
     const first = b.filter((x) => x.colorFirst);                                 // each colour once
     for (const c of [COL.colorQty, COL.cutQty]) if (num(v[c]) && first.length && r3(sum(c, first)) === v[c]) f[c] = { formula: first.map((x) => `${L(c)}${x.xr}`).join('+'), result: v[c] };
     if (num(v[COL.cutBal]) && f[COL.colorQty] && f[COL.cutQty] && r3(v[COL.colorQty] - v[COL.cutQty]) === v[COL.cutBal]) f[COL.cutBal] = { formula: `ROUND(${L(COL.colorQty)}${xr}-${L(COL.cutQty)}${xr},3)`, result: v[COL.cutBal] };

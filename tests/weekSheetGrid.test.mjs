@@ -15,20 +15,21 @@ test('main grid: title, header, line row, fabric row, style total with merchandi
   const { name, grid } = weekSheetGrid(make([line()], notes, o), '2026-12-07', 'week');
   assert.equal(name, '7-Dec');
   assert.equal(grid[0][0], 'Shipment Schedule');
-  assert.equal(grid[1].length, 23);
+  assert.equal(grid[1].length, 24);
+  assert.deepEqual(grid[1].slice(14, 18), ['Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal']);
   assert.deepEqual(grid[1].slice(0, 8), ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty']);
   // the line (PO, country, order qty ...) and the first fabric share ONE row, like the owner's sheet
   assert.deepEqual(grid[2].slice(0, 11), [3525, 'PADDY PRO', 'P1', 'AG Sea 10', '50566736', 1000, 40, '', 'T1', '7', 'hold']);
   const f = grid[2];
-  assert.deepEqual([f[11], f[12], f[14], f[15], f[16], f[17], f[18], f[19]], ['KG', 'SD PIQUE (001 BLACK)', 1000, 995, 5, 1000, 0, 1000]);
+  assert.deepEqual([f[11], f[12], f[14], f[15], f[16], f[17], f[18], f[19], f[20]], ['KG', 'SD PIQUE (001 BLACK)', 1000, 995, '', 5, 1000, 0, 1000]);
   const total = grid[3];
-  assert.deepEqual([total[1], total[3], total[5], total[6], total[14], total[16]], ['PADDY PRO Total', 'Mr. Khalil', 1000, 40, 1000, 5]);
+  assert.deepEqual([total[1], total[3], total[5], total[6], total[14], total[17]], ['PADDY PRO Total', 'Mr. Khalil', 1000, 40, 1000, 5]);
 });
 
 test('corrections are in the numbers; a month sheet is named by month', () => {
   const notes = { lines: [], fabrics: [{ poNo: 'P1', itemNo: '00010', seq: 1, fabricId: 'F1', cuttingStatus: 'Cutting ok', overrideField: 'fabricQty', overrideValue: 1200, reason: 'r' }] };
   const { grid } = weekSheetGrid(make([line()], notes), '2026-12-07', 'week');
-  assert.deepEqual([grid[2][14], grid[2][16], grid[2][20]], [1200, 205, 'Cutting ok']);
+  assert.deepEqual([grid[2][14], grid[2][17], grid[2][21]], [1200, 205, 'Cutting ok']);
   assert.equal(weekSheetGrid(make(), '2026-12', 'month').name, 'Dec-2026');
 });
 
@@ -62,7 +63,7 @@ test('two countries with one color: both lines listed, ONE cumulative fabric row
   const { grid } = weekSheetGrid(make([line(), line({ itemNo: '00020', destination: 'China Sea 20' })], undefined, o), '2026-12-07', 'week');
   // lines down the left, the cumulative fabric on the right of the same rows; SO and Style repeat on every row
   assert.deepEqual(grid.slice(2).map((r) => [r[1], r[3], r[12]]), [['PADDY PRO', 'AG Sea 10', 'SD PIQUE (001 BLACK)'], ['PADDY PRO', 'China Sea 20', ''], ['PADDY PRO Total', '', '']]);
-  assert.deepEqual([grid[2][14], grid[2][15], grid[2][17], grid[2][18]], [2000, 995, 2000, 1500]);
+  assert.deepEqual([grid[2][14], grid[2][15], grid[2][18], grid[2][19]], [2000, 995, 2000, 1500]);
 });
 
 test('a fabric ending in a part code shows the part name in the Excel Fabric column', () => {

@@ -10,7 +10,7 @@ import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
 import { take } from '../handoff.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
-import { buildWeekSheet, periodsOf, correctionWrites } from '../../lib/shipmentSheet.js';
+import { buildWeekSheet, periodsOf, correctionWrites, adjustWrites } from '../../lib/shipmentSheet.js';
 import { weekFabricSummary, RIB_PARTS } from '../../lib/weekFabricSummary.js';
 import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
 import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
@@ -184,6 +184,20 @@ export async function render(el) {
       patchTotals(sheetBox, state.sheet); drawSummary();
       drawRisk();
     },
+    // a balance adjustment (qty of the balance not needed) is shared over the PO items behind the row; Deli. Bal = Fabric QTY − Received − adjustment
+    adjust: guard(async (row, value) => {
+      try {
+        for (const w of adjustWrites(row, value)) await db.saveFabricNote(w.poNo, w.itemNo, w.seq, w.fabricId, w.values);
+      } catch (ex) {
+        throw /balance_adjust/.test(ex.message) ? new Error('Balance adjustments cannot be saved yet: run supabase/updates/2026-12-14-balance-adjust.sql in the Supabase SQL Editor.') : ex;
+      }
+      state.notes = await db.getShipmentNotes();
+      state.sheet = sheetNow();
+      const first = row.parts[0];
+      const block = state.sheet.blocks.find((b) => b.lines.some((lb) => lb.line.poNo === first.poNo && lb.line.itemNo === first.itemNo));
+      if (block) replaceBlock(sheetBox, block, handlers, sheetCols);
+      patchTotals(sheetBox, state.sheet); drawSummary();
+    }),
     // the delivery range typed in the Fab. Del. Date cell goes to every fabric line behind the row; "to" is what the risk rules use
     expected: guard(async (row, fromIn, toIn) => {
       let from = fromIn || '', to = toIn || '';

@@ -33,7 +33,7 @@ const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v)
 export const noteRowToLine = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, scanQty: num(r.scan_qty), shortQty: num(r.short_qty), tr: r.tr ?? '', lineNumber: r.line_number ?? '', remarks: r.remarks ?? '' });
 
 /** database row -> FabricNote */
-export const noteRowToFabric = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, fabricId: r.fabric_id, cuttingStatus: r.cutting_status ?? '', overrideField: r.override_field ?? null, overrideValue: num(r.override_value), reason: r.reason ?? '' });
+export const noteRowToFabric = (r) => ({ poNo: r.po_no, itemNo: r.item_no, seq: r.seq, fabricId: r.fabric_id, cuttingStatus: r.cutting_status ?? '', overrideField: r.override_field ?? null, overrideValue: num(r.override_value), reason: r.reason ?? '', balanceAdjust: num(r.balance_adjust) });
 
 /** The given camelCase fields of a line note as database columns (only the fields that were given). */
 export function lineNoteValuesToRow(v) {
@@ -47,6 +47,7 @@ export function lineNoteValuesToRow(v) {
 export function fabricNoteValuesToRow(v) {
   const out = {};
   if ('cuttingStatus' in v) out.cutting_status = v.cuttingStatus;
+  if ('balanceAdjust' in v) out.balance_adjust = num(v.balanceAdjust) || null;   // 0 = no adjustment
   if ('overrideField' in v) {
     out.override_field = v.overrideField;
     if (v.overrideField === null) Object.assign(out, { override_value: null, reason: null });
@@ -58,8 +59,8 @@ export function fabricNoteValuesToRow(v) {
   return out;
 }
 
-/** true when a fabric note row holds nothing (no cutting status, no correction) and can be deleted */
-export const fabricRowIsEmpty = (r) => !r.cutting_status && !r.override_field;
+/** true when a fabric note row holds nothing (no cutting status, no correction, no balance adjustment) and can be deleted */
+export const fabricRowIsEmpty = (r) => !r.cutting_status && !r.override_field && !Number(r.balance_adjust);
 
 // ───────── shipped file + forecast ─────────
 /** shipped-file row (camelCase, from parseShippedRows) -> database row */

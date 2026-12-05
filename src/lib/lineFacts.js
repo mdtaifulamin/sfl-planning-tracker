@@ -92,7 +92,7 @@ export function applyOverrides(facts, notes, line) {
   const used = new Set();
   return facts.map((f) => {
     const n = mine.get(f.fabricId);
-    const out = { ...f, cuttingStatus: n?.cuttingStatus ?? '', corrected: null };
+    const out = { ...f, cuttingStatus: n?.cuttingStatus ?? '', corrected: null, balanceAdjust: Number(n?.balanceAdjust) || 0 };
     if (n?.overrideField && n.overrideValue !== null && n.overrideValue !== undefined && !used.has(f.fabricId)) {
       used.add(f.fabricId);
       out.corrected = { field: n.overrideField, appValue: f[n.overrideField], reason: n.reason ?? '' };

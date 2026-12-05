@@ -741,3 +741,9 @@ create policy update_all on sap_consumption for update to authenticated using (t
 create policy delete_all on sap_consumption for delete to authenticated using (true);
 drop trigger if exists aa_read_only on sap_consumption;
 create trigger aa_read_only before insert or update or delete on sap_consumption for each row execute function enforce_can_write();
+
+-- ===== 2026-12-14 balance adjustment =====
+-- Balance adjustment on the Shipments file sheet: the qty of a fabric's delivery balance the planner will not need (a minus number adds to
+-- the balance). Typed on a cumulative fabric row and shared over the PO items behind it; Deli. Bal = Fabric QTY - Received - adjustment.
+-- Safe to run twice.
+alter table shipment_fabric_notes add column if not exists balance_adjust numeric;

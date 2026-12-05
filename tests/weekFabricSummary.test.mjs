@@ -40,3 +40,8 @@ test('empty week', () => {
   assert.deepEqual(s.groups, []);
   assert.equal(s.ribs.balance, 0);
 });
+
+test('a typed balance adjustment lowers what is still to get', () => {
+  const s = weekFabricSummary({ blocks: [{ soNo: '1', styleName: 'A', fabrics: [f({ fabricQty: 100, received: 60, adjust: 30 })] }] });
+  assert.equal(s.groups[0].balance, 10);
+});

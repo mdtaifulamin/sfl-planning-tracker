@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWeekSheet, periodsOf, correctionWrites } from '../src/lib/shipmentSheet.js';
+import { buildWeekSheet, periodsOf, correctionWrites, adjustWrites } from '../src/lib/shipmentSheet.js';
 import { miniOrder } from './helpers.mjs';
 
 const line = (o = {}) => ({ poNo: 'P1', itemNo: '00010', seq: 1, soNo: '30003525', styleName: 'Paddy Pro X', destination: 'AG Sea 10', orderQty: 1000,
@@ -16,7 +16,7 @@ test('one line of one style: fabric row numbers and style total', () => {
   assert.equal(blocks[0].styleName, 'PADDY PRO');
   const f = blocks[0].fabrics[0];
   assert.deepEqual([f.fabricQty, f.received, f.deliBal, f.colorQty, f.cutQty, f.cutBal, f.consumption, f.corrected], [1000, 995, 5, 1000, 900, 100, 12, null]);
-  assert.deepEqual(blocks[0].total, { orderQty: 1000, scanQty: 0, shortQty: 0, fabricQty: 1000, received: 995, deliBal: 5, colorQty: 1000, cutQty: 900, cutBal: 100 });
+  assert.deepEqual(blocks[0].total, { orderQty: 1000, scanQty: 0, shortQty: 0, fabricQty: 1000, received: 995, adjust: 0, deliBal: 5, colorQty: 1000, cutQty: 900, cutBal: 100 });
 });
 
 test('trims (Pcs) are listed after fabrics, with no consumption or cut figures, and stay out of the kg totals', () => {
@@ -180,4 +180,23 @@ test('a typed delivery range: from – to on the row; a single date has no "from
   assert.deepEqual(at(null, '2026-12-15'), [null, '2026-12-15']);
   assert.deepEqual(at('2026-12-15', '2026-12-15'), ['2026-12-15', '2026-12-15'], 'same day: both boxes show it');
   assert.deepEqual(at('2026-12-20', '2026-12-15'), [null, '2026-12-15'], 'from after to is ignored');
+});
+
+test('a balance adjustment takes its qty off Deli. Bal (row and totals) without changing Fabric QTY or Received', () => {
+  const b = sheet({ notes: { lines: [], fabrics: [fabNote({ balanceAdjust: 4 })] } }).blocks[0];
+  const f = b.fabrics[0];
+  assert.deepEqual([f.fabricQty, f.received, f.adjust, f.deliBal], [1000, 995, 4, 1]);
+  assert.deepEqual([b.total.adjust, b.total.deliBal], [4, 1]);
+  const neg = sheet({ notes: { lines: [], fabrics: [fabNote({ balanceAdjust: -10 })] } }).blocks[0].fabrics[0];
+  assert.equal(neg.deliBal, 15, 'a negative adjustment adds to the balance');
+});
+
+test('adjustWrites shares a typed adjustment over the PO items behind the row by their Fabric QTY; null clears it', () => {
+  const row = { parts: [
+    { poNo: 'P1', itemNo: '00010', seq: 1, fabricId: 'F1', counted: true, app: { fabricQty: 300 }, adjust: 0 },
+    { poNo: 'P1', itemNo: '00020', seq: 1, fabricId: 'F1', counted: true, app: { fabricQty: 100 }, adjust: 5 },
+    { poNo: 'P1', itemNo: '00020', seq: 2, fabricId: 'F1', counted: false, app: { fabricQty: 0 }, adjust: 0 },
+  ] };
+  assert.deepEqual(adjustWrites(row, 49).map((w) => [w.itemNo, w.values.balanceAdjust]), [['00010', 36.75], ['00020', 12.25]]);
+  assert.deepEqual(adjustWrites(row, null).map((w) => [w.itemNo, w.values.balanceAdjust]), [['00020', null]], 'only parts that hold one are cleared');
 });

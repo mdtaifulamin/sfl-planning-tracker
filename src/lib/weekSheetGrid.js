@@ -7,7 +7,7 @@ import { withPart } from './fabricPart.js';
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const parts = (iso) => ({ y: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7)) - 1, d: Number(iso.slice(8, 10)) });
 const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order qty', 'Scan qty', 'Short Qty', 'TR', 'Line Number', 'Remarks', 'Unit', 'Fabric color',
-  'Fabric consumption', 'Fabric QTY', 'Received', 'Deli. Bal', 'Colorwise qty', 'Cut Qty', 'Cut Bal', 'Remarks', 'Fab. Del. Date', 'Item'];
+  'Fabric consumption', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Colorwise qty', 'Cut Qty', 'Cut Bal', 'Remarks', 'Fab. Del. Date', 'Item'];
 const OPEN_LIMIT = 0.5;
 
 const soShort = (so) => { const s = String(so ?? '').replace(/^3000/, ''); return /^\d+$/.test(s) ? Number(s) : s; };
@@ -32,13 +32,13 @@ export function weekSheetGrid(sheet, period, mode = 'week') {
     for (let i = 0; i < Math.max(b.lines.length, b.fabrics.length); i++) {
       const lb = b.lines[i], f = b.fabrics[i];
       const left = lb ? [lb.line.poNo, lb.line.destination, blank(lb.line.styleNo), lb.line.orderQty, blank(lb.note.scanQty), blank(lb.note.shortQty), lb.note.tr, lb.note.lineNumber, lb.note.remarks] : Array(9).fill('');
-      const right = f ? [f.unit, withPart(f.description) || f.material, blank(f.consumption), f.fabricQty, f.received, f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expectedFrom && f.expected && f.expectedFrom < f.expected ? `${shortDate(f.expectedFrom)} – ${shortDate(f.expected)}` : f.expected ?? '', f.itemType] : Array(12).fill('');
+      const right = f ? [f.unit, withPart(f.description) || f.material, blank(f.consumption), f.fabricQty, f.received, f.adjust ? f.adjust : '', f.deliBal, blank(f.colorQty), blank(f.cutQty), blank(f.cutBal), f.cuttingStatus, f.expectedFrom && f.expected && f.expectedFrom < f.expected ? `${shortDate(f.expectedFrom)} – ${shortDate(f.expected)}` : f.expected ?? '', f.itemType] : Array(13).fill('');
       grid.push([soShort(b.soNo), b.styleName, ...left, ...right]);
       const colorFirst = !!f && !f.isTrim && !colors.has(f.color) && !!colors.add(f.color);
       meta.push({ kind: f?.isTrim ? 'trim' : 'line', block: bi, colorFirst });
     }
     const t = b.total;
-    grid.push(['', `${b.styleName} Total`, '', b.merchandiser, '', t.orderQty, t.scanQty, t.shortQty, '', '', '', '', '', '', t.fabricQty, t.received, t.deliBal, t.colorQty, t.cutQty, t.cutBal, '', '', '']);
+    grid.push(['', `${b.styleName} Total`, '', b.merchandiser, '', t.orderQty, t.scanQty, t.shortQty, '', '', '', '', '', '', t.fabricQty, t.received, t.adjust || '', t.deliBal, t.colorQty, t.cutQty, t.cutBal, '', '', '']);
     meta.push({ kind: 'total', block: bi });
   }
   return { name: periodSheetName(period, mode), grid, meta };

@@ -132,3 +132,29 @@ def check_week_sheet_fabric_balance_summary(page, base, fx):
     page.select_option('#view-mode', 'month'); page.wait_for_selector('#week-fabric-summary h2:has-text("this month")')
     page.set_viewport_size({'width': 1400, 'height': 900}); page.wait_for_timeout(300)
     page.screenshot(path='/tmp/week_summary.png')
+
+def check_week_sheet_balance_adjustment(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-91.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977291")')
+    page.goto(base + '#/so/30003525/colors'); page.wait_for_selector('.style-links .link-status')
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    _open_week(page, base, '2026-12-28')
+    row = page.locator('#sheet tr.fabric-row').first
+    num = lambda s: float((s or '0').replace(',', '') or 0)
+    before = num(row.locator('td[data-col="deliBal"]').inner_text())
+    assert before > 1, before
+    row.locator('input.adjust').fill('1'); row.locator('input.adjust').dispatch_event('change')
+    page.wait_for_function("document.querySelector('#sheet tr.fabric-row td[data-col=\"deliBal\"]').classList.contains('adjusted')")
+    row = page.locator('#sheet tr.fabric-row').first
+    after = num(row.locator('td[data-col="deliBal"]').inner_text())
+    assert abs(before - 1 - after) < 0.011, (before, after)
+    page.reload(); _open_week(page, base, '2026-12-28')
+    row = page.locator('#sheet tr.fabric-row').first
+    assert row.locator('input.adjust').input_value() == '1', 'the adjustment is saved'
+    row.locator('input.adjust').fill(''); row.locator('input.adjust').dispatch_event('change')
+    page.wait_for_function("!document.querySelector('#sheet tr.fabric-row td[data-col=\"deliBal\"]').classList.contains('adjusted')")
+    assert abs(num(page.locator('#sheet tr.fabric-row').first.locator('td[data-col="deliBal"]').inner_text()) - before) < 0.011, 'clearing it brings the balance back'

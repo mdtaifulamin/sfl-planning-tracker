@@ -17,7 +17,7 @@ export function weekFabricSummary(sheet, { topN = 6 } = {}) {
       const part = fabricPart(r.description);
       const key = part || (r.isTrim ? 'other' : 'main');
       if (!groups.has(key)) groups.set(key, { key, label: LABEL[key] ?? part, units: new Map(), required: 0, received: 0, balance: 0, openRows: 0, styles: new Set() });
-      const g = groups.get(key), bal = Math.max(0, (r.fabricQty ?? 0) - (r.received ?? 0));
+      const g = groups.get(key), bal = Math.max(0, (r.fabricQty ?? 0) - (r.received ?? 0) - (r.adjust ?? 0));   // a typed balance adjustment counts
       g.required += r.fabricQty ?? 0; g.received += r.received ?? 0; g.balance += bal;
       g.units.set(r.unit || '', (g.units.get(r.unit || '') ?? 0) + 1);
       if (bal > 0) { g.openRows++; g.styles.add(`${b.soNo}|${b.styleName}`); open.push({ key, soNo: b.soNo, styleName: b.styleName, description: r.description || r.material, part, unit: r.unit ?? '', balance: r3(bal) }); }

@@ -34,10 +34,10 @@ test('a block with no match on the filtered side disappears; the style column fi
   assert.ok(filterBlock(block(), F(1, { values: new Set(['PADDY']) })));
 });
 
-test('texts: lines use columns 0-10, fabric rows 11-23 (blank on the left)', () => {
+test('texts: lines use columns 0-10, fabric rows 11-24 (blank on the left)', () => {
   assert.equal(lineTexts(lb('49A'), { soNo: '3525', styleName: 'PADDY' })[2], '49A');
   const t = fabricTexts(fab('JERSEY (001 BLACK)'));
-  assert.equal(t.length, 24);
+  assert.equal(t.length, 25);
   assert.equal(t[LEFT_COLS], 'KG');
   assert.equal(t[LEFT_COLS - 1], '');
 });

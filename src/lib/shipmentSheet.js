@@ -4,7 +4,7 @@
 // A fabric row adds up every shipment line of the style in the period (Germany 10 kg + China 15 kg of color 001 = 25 kg); a PO item
 // split in several lines counts once. Each row lists its `parts` (the PO items behind it, with the app's own numbers) so a typed
 // cutting status or a correction can be saved on them.
-// Fabric consumption = Fabric QTY / Colorwise qty x 12 (kg per dozen). Deli. Bal = Fabric QTY - Received. Cut Bal = Colorwise qty - Cut Qty.
+// Fabric consumption = Fabric QTY / Colorwise qty x 12 (kg per dozen). Deli. Bal = Fabric QTY - Received - Bal. adj. (typed by the planner). Cut Bal = Colorwise qty - Cut Qty.
 // Totals: Order qty, Scan, Short per line; fabric figures (Fabric QTY, Received, Deli. Bal) of fabric rows only, trims are not added to kg;
 // Colorwise / Cut / Cut Bal once per color. A PO item split in several lines (seq) is counted once in the fabric and cut totals.
 // Depends on: lineFacts, shipmentWeeks. Used by: Shipments page (weekSheet).
@@ -16,7 +16,7 @@ const r3 = (n) => Math.round(n * 1000) / 1000;
 /** the first day of a delivery range (kept when it is the same day as the last day, dropped when it is after it) */
 const rangeFrom = (from, to) => (from && to && from <= to ? from : null);
 const earlier = (a, b) => (a && b ? (a < b ? a : b) : a ?? b ?? null);
-const ZERO = () => ({ orderQty: 0, scanQty: 0, shortQty: 0, fabricQty: 0, received: 0, deliBal: 0, colorQty: 0, cutQty: 0, cutBal: 0 });
+const ZERO = () => ({ orderQty: 0, scanQty: 0, shortQty: 0, fabricQty: 0, received: 0, adjust: 0, deliBal: 0, colorQty: 0, cutQty: 0, cutBal: 0 });
 
 const periodOf = (line, mode, basis) => {
   const d = weekBasisDate(line, basis);
@@ -41,7 +41,7 @@ function sheetRow(f) {
   const trim = f.isTrim;
   return { fabricId: f.fabricId, material: f.material, description: f.description, unit: f.unit, isTrim: trim, color: f.color, itemType: f.itemType,
     consumption: trim || !f.colorQty ? null : r3((f.fabricQty / f.colorQty) * 12),
-    fabricQty: r3(f.fabricQty), received: r3(f.received), deliBal: r3(f.fabricQty - f.received),
+    fabricQty: r3(f.fabricQty), received: r3(f.received), adjust: r3(f.balanceAdjust ?? 0), deliBal: r3(f.fabricQty - f.received - (f.balanceAdjust ?? 0)),
     colorQty: trim ? null : f.colorQty, cutQty: trim ? null : r3(f.cutQty), cutBal: trim ? null : r3(f.colorQty - f.cutQty),
     expected: f.expected, expectedFrom: rangeFrom(f.expectedFrom, f.expected), cuttingStatus: f.cuttingStatus, corrected: f.corrected,
     sapCons: f.sapCons ?? null, bookingCons: f.bookingCons ?? null };
@@ -54,11 +54,11 @@ function perColorRows(lines) {
   const rows = new Map();
   for (const lb of reps.values()) for (const f of lb.fabrics) {
     const k = `${f.fabricId}|${f.color}`;
-    if (!rows.has(k)) rows.set(k, { ...f, fabricQty: 0, received: 0, colorQty: 0, cutQty: 0, expected: null, expectedFrom: null, cuttingStatus: '', corrected: null, parts: [] });
+    if (!rows.has(k)) rows.set(k, { ...f, fabricQty: 0, received: 0, adjust: 0, colorQty: 0, cutQty: 0, expected: null, expectedFrom: null, cuttingStatus: '', corrected: null, parts: [] });
     const r = rows.get(k);
     const app = (field) => (f.corrected?.field === field ? f.corrected.appValue : f[field]) ?? 0;
-    r.parts.push({ poNo: lb.line.poNo, itemNo: lb.line.itemNo, seq: lb.line.seq, fabricId: f.fabricId, counted: true, colorQty: f.colorQty ?? 0, app: { fabricQty: app('fabricQty'), received: app('received'), cutQty: app('cutQty') }, corrected: f.corrected });
-    r.fabricQty += f.fabricQty; r.received += f.received; r.colorQty += f.colorQty ?? 0; r.cutQty += f.cutQty ?? 0;
+    r.parts.push({ poNo: lb.line.poNo, itemNo: lb.line.itemNo, seq: lb.line.seq, fabricId: f.fabricId, counted: true, colorQty: f.colorQty ?? 0, app: { fabricQty: app('fabricQty'), received: app('received'), cutQty: app('cutQty') }, corrected: f.corrected, adjust: f.adjust ?? 0 });
+    r.fabricQty += f.fabricQty; r.received += f.received; r.adjust += f.adjust ?? 0; r.colorQty += f.colorQty ?? 0; r.cutQty += f.cutQty ?? 0;
     if (f.expected && (!r.expected || f.expected > r.expected)) r.expected = f.expected;
     r.expectedFrom = earlier(r.expectedFrom, rangeFrom(f.expectedFrom, f.expected));
     if (!r.cuttingStatus && f.cuttingStatus) r.cuttingStatus = f.cuttingStatus;
@@ -69,14 +69,14 @@ function perColorRows(lines) {
     for (const f of lb.fabrics) {
       const r = rows.get(`${f.fabricId}|${f.color}`);
       if (!r) continue;
-      r.parts.push({ poNo: lb.line.poNo, itemNo: lb.line.itemNo, seq: lb.line.seq, fabricId: f.fabricId, counted: false, app: { fabricQty: 0, received: 0, cutQty: 0 }, corrected: null });
+      r.parts.push({ poNo: lb.line.poNo, itemNo: lb.line.itemNo, seq: lb.line.seq, fabricId: f.fabricId, counted: false, app: { fabricQty: 0, received: 0, cutQty: 0 }, corrected: null, adjust: 0 });
       if (!r.cuttingStatus && f.cuttingStatus) r.cuttingStatus = f.cuttingStatus;
     }
   }
   return [...rows.values()].map((r) => {
     const first = r.parts.find((p) => p.corrected);
     const corrected = first ? { field: first.corrected.field, appValue: r3(r.parts.reduce((t, p) => t + p.app[first.corrected.field], 0)), reason: first.corrected.reason } : null;
-    return { ...r, fabricQty: r3(r.fabricQty), received: r3(r.received), deliBal: r3(r.fabricQty - r.received),
+    return { ...r, fabricQty: r3(r.fabricQty), received: r3(r.received), adjust: r3(r.adjust), deliBal: r3(r.fabricQty - r.received - r.adjust),
       consumption: r.isTrim || !r.colorQty ? null : r3((r.fabricQty / r.colorQty) * 12),
       colorQty: r.isTrim ? null : r3(r.colorQty), cutQty: r.isTrim ? null : r3(r.cutQty), cutBal: r.isTrim ? null : r3(r.colorQty - r.cutQty), corrected };
   }).sort((a, b) => Number(a.isTrim) - Number(b.isTrim));
@@ -90,9 +90,9 @@ function mergeSameFabric(rows) {
   const out = new Map();
   for (const r of rows) {
     const k = `${r.material}|${r.description}|${r.unit}|${r.isTrim}`;
-    if (!out.has(k)) { out.set(k, { ...r, fabricQty: 0, received: 0, expected: null, expectedFrom: null, cuttingStatus: '', parts: [], byColor: new Map() }); }
+    if (!out.has(k)) { out.set(k, { ...r, fabricQty: 0, received: 0, adjust: 0, expected: null, expectedFrom: null, cuttingStatus: '', parts: [], byColor: new Map() }); }
     const m = out.get(k);
-    m.fabricQty += r.fabricQty; m.received += r.received;
+    m.fabricQty += r.fabricQty; m.received += r.received; m.adjust += r.adjust ?? 0;
     m.parts.push(...r.parts);
     if (!m.byColor.has(r.color)) m.byColor.set(r.color, { colorQty: r.colorQty ?? 0, cutQty: r.cutQty ?? 0 });
     if (r.expected && (!m.expected || r.expected > m.expected)) m.expected = r.expected;
@@ -104,7 +104,7 @@ function mergeSameFabric(rows) {
     const corrected = first ? { field: first.corrected.field, appValue: r3(m.parts.filter((p) => p.counted).reduce((t, p) => t + p.app[first.corrected.field], 0)), reason: first.corrected.reason } : null;
     const colorQty = r3([...m.byColor.values()].reduce((t, c) => t + c.colorQty, 0)), cutQty = r3([...m.byColor.values()].reduce((t, c) => t + c.cutQty, 0));
     const { byColor, ...row } = m;
-    return { ...row, fabricQty: r3(m.fabricQty), received: r3(m.received), deliBal: r3(m.fabricQty - m.received),
+    return { ...row, fabricQty: r3(m.fabricQty), received: r3(m.received), adjust: r3(m.adjust), deliBal: r3(m.fabricQty - m.received - m.adjust),
       consumption: m.isTrim || !colorQty ? null : r3((m.fabricQty / colorQty) * 12),
       colorQty: m.isTrim ? null : colorQty, cutQty: m.isTrim ? null : cutQty, cutBal: m.isTrim ? null : r3(colorQty - cutQty), corrected };
   });
@@ -115,7 +115,7 @@ function addRows(t, rows, line, seen) {
   for (const r of rows) {
     if (r.isTrim) continue;
     const fk = `${line.poNo}|${line.itemNo}|${r.fabricId}|${r.color}`;
-    if (!seen.has(fk)) { seen.add(fk); t.fabricQty += r.fabricQty; t.received += r.received; t.deliBal += r.deliBal; }
+    if (!seen.has(fk)) { seen.add(fk); t.fabricQty += r.fabricQty; t.received += r.received; t.adjust += r.adjust ?? 0; t.deliBal += r.deliBal; }
     const ck = `${line.poNo}|${line.itemNo}|${r.color}`;
     if (!seen.has(ck)) { seen.add(ck); t.colorQty += r.colorQty; t.cutQty += r.cutQty; t.cutBal += r.cutBal; }
   }
@@ -155,7 +155,7 @@ export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', ba
     const colors = new Set();
     for (const r of byColor) {
       if (r.isTrim) continue;
-      t.fabricQty += r.fabricQty; t.received += r.received; t.deliBal += r.deliBal;
+      t.fabricQty += r.fabricQty; t.received += r.received; t.adjust += r.adjust ?? 0; t.deliBal += r.deliBal;
       if (!colors.has(r.color)) { colors.add(r.color); t.colorQty += r.colorQty; t.cutQty += r.cutQty; t.cutBal += r.cutBal; }
     }
     b.total = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, r3(v)]));
@@ -189,4 +189,23 @@ export function correctionWrites(row, c) {
     });
   }
   return writes;
+}
+
+/**
+ * The note saves for a balance adjustment typed on a cumulative fabric row: the qty taken off Deli. Bal (negative adds to it), shared
+ * between the PO items behind the row by their Fabric QTY (the last takes the rounding remainder). null or 0 clears it.
+ * @param {object} row a block.fabrics row @param {number|null} value
+ * @returns {{poNo:string,itemNo:string,seq:number,fabricId:string,values:{balanceAdjust:number|null}}[]}
+ */
+export function adjustWrites(row, value) {
+  const counted = row.parts.filter((p) => p.counted);
+  const at = (p, v) => ({ poNo: p.poNo, itemNo: p.itemNo, seq: p.seq, fabricId: p.fabricId, values: { balanceAdjust: v } });
+  if (!value) return row.parts.filter((p) => p.adjust).map((p) => at(p, null));
+  const total = counted.reduce((t, p) => t + p.app.fabricQty, 0);
+  let left = value;
+  return counted.map((p, i) => {
+    const v = i === counted.length - 1 ? r3(left) : r3(value * (total ? p.app.fabricQty / total : 1 / counted.length));
+    left -= v;
+    return at(p, v);
+  });
 }
