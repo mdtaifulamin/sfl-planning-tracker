@@ -6,7 +6,7 @@
 // Depends on: db.js, ui.js, files, weekSheet, lib/weekSheetGrid, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
 import { readOrders } from '../allOrders.js';
 import { db } from '../db.js';
-import { h, fmt, showError, clear } from '../ui.js';
+import { h, fmt, showError, clear, loadingView } from '../ui.js';
 import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
 import { take } from '../handoff.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
@@ -64,10 +64,12 @@ export async function render(el) {
     const notesP = db.getShipmentNotes().then((n) => { notesMissing = false; return n; })
       // typed values live in tables from the shipment-sheet SQL update; without them the page still shows the plan (nothing typed can be saved)
       .catch(() => { notesMissing = true; return { lines: [], fabrics: [] }; });
+    const wait = loadingView('Loading the buyer plan…');
+    if (!state.sheet) clear(sheetBox).append(wait);   // first load only; later reloads keep the sheet on screen
     state.plan = await db.getShipmentPlan();
     const sos = [...new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))];
     const [changes, notes, read] = await Promise.all([
-      state.plan.upload ? db.getShipmentChanges(state.plan.upload.id) : [], notesP, readOrders(db, sos)]);
+      state.plan.upload ? db.getShipmentChanges(state.plan.upload.id) : [], notesP, readOrders(db, sos, { onProgress: (n, of) => wait.say(`Loading orders… ${n} of ${of}`) })]);
     state.changes = changes; state.notes = notes;
     state.orders = new Map(read.orders.map((o) => [o.so_no, o]));
     // an SO that still could not be read is named, so its lines are not mistaken for "not in the app"

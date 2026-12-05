@@ -50,3 +50,16 @@ export function dropZone(title, hint, input, onFiles) {
   input.addEventListener('change', () => { onFiles([...input.files]); input.value = ''; });
   return zone;
 }
+
+/**
+ * A loading placeholder: a sliding bar, a message and shimmering rows (styles.css .loading). Call .say(text) to update the message,
+ * e.g. "Loading orders… 3 of 17".
+ * @param {string} text
+ */
+export function loadingView(text = 'Loading…') {
+  const msg = h('div.load-msg', text);
+  const box = h('div.loading', { 'aria-busy': 'true', 'aria-label': 'Loading' }, h('div.load-bar'), msg,
+    h('div.load-rows', h('div'), h('div'), h('div'), h('div', { style: { width: '70%' } }), h('div', { style: { width: '85%' } })));
+  box.say = (t) => { msg.textContent = t; };
+  return box;
+}

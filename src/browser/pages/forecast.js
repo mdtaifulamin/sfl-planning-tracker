@@ -4,7 +4,7 @@
 // and an Excel download. Numbers: lib/forecast.js; table: lib/forecastGrid.js.
 // Depends on: db.js, ui.js, files, allOrders, gridView, lib/forecast, forecastGrid, formula. Used by: app.js route #/forecast.
 import { db } from '../db.js';
-import { h, fmt, showError, clear } from '../ui.js';
+import { h, fmt, showError, clear, loadingView } from '../ui.js';
 import { downloadBlob } from '../files.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { loadAllOrders } from '../allOrders.js';
@@ -28,7 +28,7 @@ export async function render(el) {
   const dashBox = h('div', { id: 'forecast-dash-box' });
   let dashOpen = false;   // the summary is hidden until someone asks for it (the choice is remembered)
   try { dashOpen = localStorage.getItem('forecast-dash') === 'open'; } catch { /* hidden */ }
-  const dashBtn = h('button', { id: 'dash-toggle', type: 'button', onclick: () => { dashOpen = !dashOpen; try { localStorage.setItem('forecast-dash', dashOpen ? 'open' : 'closed'); } catch { /* not saved */ } drawDash(); } });
+  const dashBtn = h('button', { id: 'dash-toggle', type: 'button', onclick: () => { dashOpen = !dashOpen; try { localStorage.setItem('forecast-dash', dashOpen ? 'open' : 'closed'); } catch { /* not saved */ } drawDash(); } }, dashOpen ? 'Hide summary' : 'Show summary');
   function drawDash() {
     dashBtn.textContent = dashOpen ? 'Hide summary' : 'Show summary';
     if (!dashOpen || !state.model || !state.orders.length) { clear(dashBox); return; }
@@ -36,7 +36,7 @@ export async function render(el) {
   }
   const flagsBox = h('div', { id: 'flags-list' });
   const formBox = h('div', { id: 'column-form-box' });
-  const flagsBtn = h('button', { id: 'flags-toggle', type: 'button', onclick: () => { flagsBox.hidden = !flagsBox.hidden; } });
+  const flagsBtn = h('button', { id: 'flags-toggle', type: 'button', onclick: () => { flagsBox.hidden = !flagsBox.hidden; } }, 'Flags');
   const fromIn = h('input', { type: 'month', id: 'fc-from', value: state.from, onchange: () => rangeChanged() });
   const toIn = h('input', { type: 'month', id: 'fc-to', value: state.to, onchange: () => rangeChanged() });
   const rangeMsg = h('span.error', { id: 'range-msg' });
@@ -44,7 +44,10 @@ export async function render(el) {
   async function load() {
     // the Shipments file's typed values (balance adjustments, Fabric QTY / Received corrections) count in the fabric figures
     const notesP = db.getShipmentNotes().catch(() => ({ lines: [], fabrics: [] }));
-    state.orders = await loadAllOrders(db);
+    const wait = loadingView('Loading orders…');
+    clear(gridBox).append(wait);
+    state.orders = await loadAllOrders(db, (n, of) => wait.say(`Loading orders… ${n} of ${of}`));
+    wait.say('Working out the forecast…');
     state.notes = await notesP;
     try { state.plan = (await db.getShipmentPlan()).lines; } catch { state.plan = []; }
     try { state.stored = await db.getShippedRows(); state.meta = await db.getShippedMeta(); state.tablesMissing = false; } catch { state.stored = []; state.tablesMissing = true; }

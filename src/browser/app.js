@@ -2,7 +2,7 @@
 // signed-out users on the login page. Each page is a separate module with render(el, params).
 // Depends on: db.js, ui.js, pages/*. Used by: index.html.
 import { db } from './db.js';
-import { h, clear } from './ui.js';
+import { h, clear, loadingView } from './ui.js';
 
 const routes = [
   ['#/login', () => import('./pages/login.js')],
@@ -71,7 +71,7 @@ export async function route() {
   const found = match(location.hash) ?? match('#/orders');
   currentProfile = profile;
   await drawHeader(profile);
-  clear(el).append(h('div.loading', { 'aria-busy': 'true', 'aria-label': 'Loading' }, h('div.load-bar'), h('div.load-rows', h('div'), h('div'), h('div'), h('div', { style: { width: '70%' } }), h('div', { style: { width: '85%' } }))));
+  clear(el).append(loadingView());
   try {
     const page = await found.load();
     clear(el);

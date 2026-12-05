@@ -25,3 +25,9 @@ test('a timed-out order is tried again; one that keeps failing is named, the res
   assert.equal(calls.B, 3, 'tried three times');
   await assert.rejects(getOrders(db, ['B'], { wait: 1 }), /Could not read SO B/);
 });
+
+test('reports progress after each order (for the loading message)', async () => {
+  const seen = [];
+  await readOrders({ getOrder: async (so) => ({ so_no: so }) }, ['1', '2', '3'], { onProgress: (n, of) => seen.push(`${n}/${of}`) });
+  assert.deepEqual(seen, ['1/3', '2/3', '3/3']);
+});

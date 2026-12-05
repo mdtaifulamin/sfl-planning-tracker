@@ -2,7 +2,7 @@
 // Pick a date range (or Today / Last 7 days / This month), search by SO, style, fabric, colour or batch, see the daily bars,
 // every receipt grouped under its date with a day total, and download it as Excel. Depends on: db, ui, lib/fabricReceivedLog.
 import { db } from '../db.js';
-import { h, fmt, showError } from '../ui.js';
+import { h, fmt, showError, loadingView } from '../ui.js';
 import { downloadBlob } from '../files.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { receivedLog, receivedLogLayout, quickRange, unitText } from '../../lib/fabricReceivedLog.js';
@@ -34,7 +34,7 @@ export async function render(el) {
     await load();
   }
   async function load() {
-    err.textContent = ''; list.replaceChildren(h('p.muted', 'Loading…'));
+    err.textContent = ''; list.replaceChildren(loadingView('Loading fabric receipts…'));
     try { rows = await db.listReceipts(range.from, range.to); draw(); } catch (ex) { list.replaceChildren(); showError(err, ex); }
   }
   function draw() {
