@@ -534,3 +534,4 @@ table.sheet button.style-ok[aria-pressed="true"] .sw::after { left: 14px; }
 table.sewing td.wk-lines .wk-date { font-size: 10.5px; color: #1f4e79; font-weight: 600; text-align: right; margin-bottom: 1px; }
 table.sewing td.none { background: #f7f8fa; }
 table.sewing th.wk-name .wk-when { font-size: 11px; font-weight: 600; color: #1f4e79; margin-top: 1px; }
+.c-purple { --ac: #6a4c93; }

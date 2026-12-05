@@ -45,3 +45,22 @@ test('a typed balance adjustment lowers what is still to get', () => {
   const s = weekFabricSummary({ blocks: [{ soNo: '1', styleName: 'A', fabrics: [f({ fabricQty: 100, received: 60, adjust: 30 })] }] });
   assert.equal(s.groups[0].balance, 10);
 });
+
+test('different units are never added together: kg and yd main fabric get their own groups and lists', () => {
+  const s = weekFabricSummary({ blocks: [{ soNo: '1', styleName: 'CAP 1', fabrics: [
+    f({ unit: 'KG', fabricQty: 100, received: 40 }), f({ unit: 'YD', material: 'Y1', description: 'TWILL (100 WHITE)', fabricQty: 500, received: 47 }),
+    f({ unit: 'KG', material: 'M3', fabricQty: 10, received: 10 }),
+  ] }] });
+  const kg = s.groups.find((g) => g.key === 'main' && g.unit === 'KG'), yd = s.groups.find((g) => g.key === 'main' && g.unit === 'YD');
+  assert.deepEqual([kg.label, kg.balance, kg.required], ['Main fabric', 60, 110]);
+  assert.deepEqual([yd.label, yd.balance, yd.required], ['Main fabric', 453, 500]);
+  assert.deepEqual(s.topFabric.map((t) => [t.unit, t.balance]), [['KG', 60]], 'the kg list');
+  assert.deepEqual(s.topFabricOther.map((t) => [t.unit, t.balance]), [['YD', 453]], 'other units have their own list');
+});
+
+test('a balance under half a unit is not counted as short (no "0 PC · 1 style short")', () => {
+  const s = weekFabricSummary({ blocks: [{ soNo: '1', styleName: 'A', fabrics: [f({ isTrim: true, unit: 'PC', description: 'X (001)PL', fabricQty: 100, received: 99.7 })] }] });
+  const g = s.groups[0];
+  assert.deepEqual([g.balance, g.openRows, g.openStyles], [0, 0, 0]);
+  assert.deepEqual(s.topTrims, []);
+});

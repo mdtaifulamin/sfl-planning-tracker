@@ -282,17 +282,20 @@ export async function render(el) {
       h('div.dc-sub', `still to get · received ${q(g.received)} of ${q(g.required)}${extra ? ` · ${extra}` : ''}`),
       h('div.dc-bar', h('div.dc-fill', { style: `width:${pct(g)}%` })));
     const open = (g) => (g.openRows ? `${g.openStyles} style${g.openStyles === 1 ? '' : 's'} short` : '');
-    const main = sum.groups.find((g) => g.key === 'main');
-    const ribs = sum.groups.filter((g) => RIB_PARTS.includes(g.key));
-    const others = sum.groups.filter((g) => g.key !== 'main' && !RIB_PARTS.includes(g.key));
-    const ribUnit = ribs[0]?.unit || 'PC';
+    // one card per unit: kg and yd (or m) main fabric are never added together
+    const mains = sum.groups.filter((g) => g.key === 'main');
+    const ribs = sum.groups.filter((g) => RIB_PARTS.includes(g.key) && (g.unit === 'PC' || !g.unit));
+    const others = sum.groups.filter((g) => g.key !== 'main' && !ribs.includes(g));
+    const multi = (g) => sum.groups.filter((x) => x.key === g.key).length > 1;
+    const named = (g) => (multi(g) || (g.key === 'main' && g.unit && g.unit !== 'KG') ? `${g.label} (${g.unit || '—'})` : g.label);
     const list = (title, rows) => (rows.length ? h('div.wfs-list', h('h4', title), h('ol', rows.map((r) => h('li', h('span.wfs-name', `${r.styleName} `, h('span.muted', r.part ? `${r.part}${/\(([^)]*)\)/.exec(r.description ?? '')?.[1] ? ` ${/\(([^)]*)\)/.exec(r.description)[1]}` : ''}` : r.description)), h('b', `${q(r.balance)} ${r.unit}`))))) : '');
+    const otherUnits = [...new Set(sum.topFabricOther.map((r) => r.unit))].join(' / ');
     summaryBox.append(h('h2', `Fabric balance this ${state.mode === 'month' ? 'month' : 'week'}`),
       h('div.dash-cards.wfs-cards',
-        main ? card('c-blue', 'Main fabric', main, main.unit || 'KG', open(main)) : '',
-        ribs.length ? card('c-teal', ribs.map((g) => g.label).join(' + '), sum.ribs, ribUnit, ribs.length > 1 ? ribs.map((g) => `${g.label} ${q(g.balance)}`).join(', ') : open(ribs[0])) : '',
-        others.map((g) => card('c-amber', g.label, g, g.unit || 'PC', open(g)))),
-      h('div.wfs-lists', list('Main fabric still to get', sum.topFabric), list('Trims still to get', sum.topTrims)));
+        mains.map((g) => card(g.unit === 'KG' ? 'c-blue' : 'c-purple', named(g), g, g.unit || 'KG', open(g))),
+        ribs.length ? card('c-teal', ribs.map((g) => g.label).join(' + '), sum.ribs, 'PC', ribs.length > 1 ? ribs.map((g) => `${g.label} ${q(g.balance)}`).join(', ') : open(ribs[0])) : '',
+        others.map((g) => card('c-amber', named(g), g, g.unit || 'PC', open(g)))),
+      h('div.wfs-lists', list('Main fabric still to get (KG)', sum.topFabric), list(`Main fabric still to get (${otherUnits})`, sum.topFabricOther), list('Trims still to get', sum.topTrims)));
   }
 
   let lastKey = '';
