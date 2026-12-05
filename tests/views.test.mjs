@@ -190,3 +190,16 @@ test('fabric rows: a week needs (required + excess) x its share; leftover in sto
   assert.equal(row.weeks['2026-12-28'].short, 0, 'the 600 kg leftover covers the first week');
   assert.equal(row.weeks['2027-01-04'].short.toFixed(2), '159.26', 'what is still short adds up to the balance');
 });
+
+test('fabric rows: SAP consumption sets each week\'s need and is shown next to the booking consumption', async () => {
+  const { order } = await so3525();
+  const style = order.styles.find((s) => s.fabrics.some((x) => x.material === '000000001500090040'));
+  style.sap_consumption = [{ style_name: style.sap_name, material: '1500090040', qty_per_dozen: 3, unit: 'KG' }];
+  const row = buildFabricRows(order).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(row.weeks['2026-12-28'].required, 285, '3 kg/dz x 1140 pcs / 12');
+  assert.equal(row.sapCons, 3);
+  assert.equal(row.bookingCons.toFixed(3), (row.required / row.orderQty * 12).toFixed(3));
+  assert.equal(row.consDiffPct, Math.round(((row.bookingCons - 3) / 3) * 1000) / 10);
+  const plain = buildFabricRows((await so3525()).order).rows.find((r) => r.material === '000000001500090040');
+  assert.equal(plain.sapCons, null);
+});

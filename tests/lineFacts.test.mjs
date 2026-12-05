@@ -9,7 +9,7 @@ test('one fabric of one line: quantities, received and cut as of a day', () => {
   const facts = lineFabricFacts(miniOrder({ cutDay: cut(900) }), '2026-11-25').get('P1|00010');
   assert.equal(facts.length, 1);
   assert.deepEqual({ ...facts[0], expected: undefined, expectedFrom: undefined }, { fabricId: 'F1', material: 'M1', description: 'SD PIQUE (001 BLACK)', unit: 'KG', isTrim: false, color: '001',
-    colorQty: 1000, fabricQty: 1000, received: 995, cutQty: 900, expected: undefined, expectedFrom: undefined, itemType: 'Polo' });
+    colorQty: 1000, fabricQty: 1000, received: 995, cutQty: 900, expected: undefined, expectedFrom: undefined, itemType: 'Polo', sapCons: null, bookingCons: 12 });
 });
 
 test('as of a day before any receipt or cutting day: received 0, cut 0', () => {
@@ -46,4 +46,15 @@ test('line cut facts: order qty, cut qty and cutting allowance per PO item', () 
 
 test('isTrim: Pc and Pcs are trims, Kg is not', () => {
   assert.deepEqual(['Pcs', 'PC', 'piece', 'Kg', '', null].map(isTrim), [true, true, true, false, false, false]);
+});
+
+test('SAP consumption, when there is one, sets the fabric of each shipment line (consumption x qty / 12)', () => {
+  const o = miniOrder();
+  o.styles[0].sap_consumption = [{ style_name: 'PADDY PRO', material: 'M1', qty_per_dozen: 9.6, unit: 'KG' }];   // booking says 12 kg/dz
+  const [f] = lineFabricFacts(o, null).get('P1|00010');
+  assert.equal(f.fabricQty, 800, '9.6 kg x 1000 pcs / 12');
+  assert.equal(f.sapCons, 9.6);
+  const [plain] = lineFabricFacts(miniOrder(), null).get('P1|00010');
+  assert.equal(plain.fabricQty, 1000, 'without SAP consumption: the booking share');
+  assert.equal(plain.sapCons, null);
 });

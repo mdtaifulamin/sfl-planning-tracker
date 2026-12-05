@@ -26,6 +26,7 @@ function emptyData() {
 }
 
 /** @param {{admin?:boolean, persist?:boolean}} [opts] */
+const styleKey = (n) => String(n ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
 export function createDemoDb({ admin = true, persist = false } = {}) {
   let data = emptyData();
   if (persist) {
@@ -102,6 +103,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
           sap_lines: applyLineEdits(data.sap_lines.filter((l) => l.style_id === s.id), (data.line_edits ?? []).filter((e) => e.style_id === s.id)),
           fabrics: data.fabrics.filter((f) => f.style_id === s.id && !isCommonItem(f.description)).map((f) => ({ ...f, fabric_receipts: (data.fabric_receipts ?? []).filter((r) => r.fabric_id === f.id) })),
           daily_progress: (data.daily_progress ?? []).filter((p) => p.style_id === s.id),
+          sap_consumption: (data.sap_consumption ?? []).filter((c) => styleKey(c.style_name) === styleKey(s.sap_name)),
           color_links: data.color_links.filter((c) => c.style_id === s.id),
           pos: data.pos.filter((p) => p.style_id === s.id).map((p) => ({
             ...p,
@@ -223,6 +225,18 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       need();
       const ids = new Set(styleIds);
       return JSON.parse(JSON.stringify((data.daily_progress ?? []).filter((p) => ids.has(p.style_id))));
+    },
+    async listConsumption() {
+      need();
+      return JSON.parse(JSON.stringify(data.sap_consumption ?? []));
+    },
+    async saveConsumption(rows) {
+      need();
+      const styles = new Set(rows.map((r) => r.styleName));
+      data.sap_consumption = (data.sap_consumption ?? []).filter((r) => !styles.has(r.style_name));
+      for (const r of rows) data.sap_consumption.push(stamp({ style_name: r.styleName, material: r.material, description: r.description, unit: r.unit, qty_per_dozen: r.qtyPerDozen }));
+      save();
+      return { styles: styles.size, lines: rows.length };
     },
     async listReceipts(from, to) {
       need();

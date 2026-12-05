@@ -257,3 +257,25 @@ def check_fabric_excess_and_leftover_cells_take_notes(page, base, fx):
     page.click('.note-pop .note-remove'); page.wait_for_timeout(200)
     assert page.locator('#fabric button.cell-note.has').count() == 1
     assert page.locator('#fabric button.cell-note.has').first.get_attribute('title') == 'counted by store'
+
+def _bom_file():
+    import os, tempfile
+    from openpyxl import Workbook
+    wb = Workbook(); ws = wb.active
+    ws.append(['Material', 'Material Description', 'Plnt', 'BOM', 'Created', 'Created by', 'UoM', 'Base quantity', 'UoM', 'BOMcat', 'UoM', 'Quantity', 'UoM', 'Component', 'Material description', 'Item', 'Valid From', 'Chngd On', 'Changed By', 'Chngd On', 'Changed By', 'AltBOM'])
+    ws.append(['2110012558', 'PADDY PRO-9102', '8120', '1', None, 'X', 'PC', 12, 'PC', 'M', 'PC', 3, 'KG', '1500090040', 'SD L/P/PIQUE 180 (002 BLACK)', '0010', None, None, '', None, '', '1'])
+    path = os.path.join(tempfile.mkdtemp(), 'EXPORT_bom.xlsx'); wb.save(path)
+    return path
+
+def check_sap_bom_upload_sets_week_fabric_and_shows_consumption(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/upload'); page.wait_for_selector('#any-files', state='attached')
+    page.set_input_files('#any-files', _bom_file())
+    page.wait_for_selector('#upload-table')
+    t = page.inner_text('#upload-table')
+    assert 'SAP BOM (consumption)' in t and 'Saved: consumption of 1 fabrics and trims for 1 style' in t, t
+    page.goto(base + '#/so/30003525/fabric')
+    row = page.locator('tr[data-material="000000001500090040"]'); row.wait_for()
+    cons = row.locator('td.cons')
+    assert 'SAP 3' in cons.inner_text() and 'cons-off' in (cons.get_attribute('class') or ''), cons.inner_text()   # booking 3.207/dz vs SAP 3 = +6.9%
+    assert '285.00' in row.inner_text() or '285' in row.inner_text(), row.inner_text()                      # week of 1,140 pcs: 3 x 1140 / 12

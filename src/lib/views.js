@@ -3,6 +3,7 @@
 //   fabric required, from the PDF-first ship lines (shipLines.js; SAP dates, marked, only for POs without a PDF).
 // Shipment: one row per shipment line + color with country, IHOD, price, qty, priority and production split in fill order.
 // Depends on: fabricCalc, orderData. Used by: fabricView.js, shipmentView.js.
+import { sapConsFor } from './sapBom.js';
 import { totalRequired, requiredForShipment, weekStart } from './fabricCalc.js';
 import { shipLinesForColor } from './shipLines.js';
 import { fillOrder, allocate } from './allocate.js';
@@ -46,7 +47,11 @@ export function buildFabricRows(order) {
         // a week needs its share of (required + excess); leftover already in stock and received fabric cover the earliest week first,
         // so what the weeks are still short adds up to the balance (owner, 5 Dec 2026)
         const grossReq = (Number(f.required) + Number(f.excess)) * share, stock = Number(f.leftover) * share;
-        for (const w of Object.values(weeks)) w.required = requiredForShipment(w.qty, orderQty, grossReq);
+        // with SAP consumption (BOM) a week needs consumption x its qty / 12; otherwise its share of the booking (owner, 5 Dec 2026)
+        const sapCons = sapConsFor(s, f.material);
+        for (const w of Object.values(weeks)) w.required = sapCons != null ? (sapCons * w.qty) / 12 : requiredForShipment(w.qty, orderQty, grossReq);
+        const bookingCons = orderQty ? ((Number(f.required) * share) / orderQty) * 12 : null;
+        const consDiffPct = sapCons && bookingCons != null ? Math.round(((bookingCons - sapCons) / sapCons) * 1000) / 10 : null;
         let left = Math.max(0, received + stock);
         for (const w of Object.keys(weeks).sort()) {
           const c = Math.min(weeks[w].required, left);
@@ -58,7 +63,7 @@ export function buildFabricRows(order) {
           alsoColors: group === 'other' ? [] : codes.filter((c) => c !== group), share,
           received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
           linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required) * share, excess: Number(f.excess),
-          leftover: Number(f.leftover), totalReq, weeks });
+          leftover: Number(f.leftover), totalReq, weeks, sapCons, bookingCons, consDiffPct });
       };
       if (!codes.length) slice('other', [], 1);
       for (const g of codes) slice(g, [g], wholeQty > 0 ? qtyOf(g) / wholeQty : 1 / codes.length);

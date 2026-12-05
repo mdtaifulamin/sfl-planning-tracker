@@ -11,6 +11,7 @@ import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabri
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(/row-level security/i.test(error.message) ? 'Read-only access: ask an admin to give you read/write access.' : error.message); return data; };
+const styleKey = (n) => String(n ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
 const chunks = (rows, n = 500) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
 
 export function createSupabaseDb(url, key) {
@@ -64,6 +65,13 @@ export function createSupabaseDb(url, key) {
       for (const st of order?.styles ?? []) {
         st.sap_lines = applyLineEdits(st.sap_lines ?? [], st.line_edits ?? []);
         st.fabrics = (st.fabrics ?? []).filter((f) => !isCommonItem(f.description));   // common items (hangtag loop) are not tracked
+      }
+      // SAP consumption (BOM) of these styles; none while the SAP consumption SQL update is not run
+      const names = [...new Set((order?.styles ?? []).flatMap((st) => [st.sap_name, st.sap_name.toUpperCase()]))];
+      if (names.length) {
+        const res = await sb.from('sap_consumption').select('style_name, material, unit, qty_per_dozen').in('style_name', names);
+        const cons = res.error ? [] : res.data;
+        for (const st of order.styles) st.sap_consumption = cons.filter((c) => styleKey(c.style_name) === styleKey(st.sap_name));
       }
       return order;
     },
@@ -158,6 +166,21 @@ export function createSupabaseDb(url, key) {
       const out = [];
       for (const part of chunks(styleIds, 100)) out.push(...ok(await sb.from('daily_progress').select('*').in('style_id', part)));
       return out;
+    },
+    /** SAP consumption (BOM): every saved row; [] when the table is not in the database yet */
+    async listConsumption() {
+      const res = await sb.from('sap_consumption').select('*');
+      if (res.error && /sap_consumption/.test(res.error.message ?? '')) return [];
+      return ok(res);
+    },
+    /** replaces the SAP consumption of the styles in `rows` */
+    async saveConsumption(rows) {
+      const styles = [...new Set(rows.map((r) => r.styleName))];
+      const missing = (e) => { if (/sap_consumption/.test(e.message)) throw new Error('The SAP consumption table is not in the database yet: run supabase/updates/2026-12-13-sap-consumption.sql in the Supabase SQL Editor.'); throw e; };
+      try { for (const part of chunks(styles, 100)) ok(await sb.from('sap_consumption').delete().in('style_name', part)); } catch (e) { missing(e); }
+      const out = rows.map((r) => ({ style_name: r.styleName, material: r.material, description: r.description, unit: r.unit, qty_per_dozen: r.qtyPerDozen }));
+      for (const part of chunks(out)) ok(await sb.from('sap_consumption').insert(part));
+      return { styles: styles.length, lines: out.length };
     },
     /** Every fabric receipt with posting date between from and to (inclusive), with its SO, style and fabric. */
     async listReceipts(from, to) {

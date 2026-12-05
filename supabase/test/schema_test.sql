@@ -247,6 +247,8 @@ do $$ begin
   exception when insufficient_privilege then null; end;
   begin delete from buyers where name = 'HUGO BOSS'; raise exception 'a read-only user could delete';
   exception when insufficient_privilege then null; end;
+  begin insert into sap_consumption (style_name, material, qty_per_dozen) values ('RO', '1', 1); raise exception 'a read-only user could add SAP consumption';
+  exception when insufficient_privilege then null; end;
   begin update profiles set read_only = false where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a read-only user lifted their own limit';
   exception when insufficient_privilege then null; end;
   if (select read_only from profiles where user_id = '00000000-0000-0000-0000-00000000000b') is not true then raise exception 'the limit was lifted'; end if;
@@ -257,6 +259,14 @@ do $$ begin insert into buyers (name) values ('ADMIN CAN WRITE'); delete from bu
 reset role; update profiles set read_only = false where user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b');
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 do $$ begin insert into buyers (name) values ('PLANNER CAN WRITE'); delete from buyers where name = 'PLANNER CAN WRITE'; end $$;
+do $$ begin
+  insert into sap_consumption (style_name, material, unit, qty_per_dozen) values ('DERESO222', '1500082725', 'KG', 3.243);
+  begin insert into sap_consumption (style_name, material, qty_per_dozen) values ('DERESO222', '1500082725', 1); raise exception 'the same style + material twice';
+  exception when unique_violation then null; end;
+  begin insert into sap_consumption (style_name, material, qty_per_dozen) values ('X', '2', -1); raise exception 'negative consumption accepted';
+  exception when check_violation then null; end;
+  delete from sap_consumption where style_name = 'DERESO222';
+end $$;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);   -- back to the admin for the checks below
 do $$ begin
   begin perform restore_fabric(current_setting('app.rid')::uuid); raise exception 'restored after 15 days';

@@ -7,6 +7,7 @@ import { readWorkbook, readWorkbookGrid } from '../files.js';
 import { loadAllOrders } from '../allOrders.js';
 import { stash } from '../handoff.js';
 import { classifySheets, poFromFileName } from '../../lib/classifyFile.js';
+import { parseSapBom } from '../../lib/sapBom.js';
 
 const SCREEN = { import: ['Import SO', '#/import'], daily: ['Daily uploads', '#/daily'], shipments: ['Shipments file', '#/shipments'], shipped: ['Daily shipped', '#/shipped'] };
 
@@ -15,7 +16,7 @@ export async function render(el) {
   const out = h('div', { id: 'upload-out' });
   const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls,.csv,.pdf', id: 'any-files' });
   el.append(h('h1', 'Upload'),
-    h('div.card', dropZone('Drop any files here', 'SAP ship-date / price / fabric booking, PO PDFs, daily reports, buyer plan, shipped-quantity file — any mix', input, (fs) => sort(fs)), err), out);
+    h('div.card', dropZone('Drop any files here', 'SAP ship-date / price / fabric booking, SAP BOM (consumption), PO PDFs, daily reports, buyer plan, shipped-quantity file — any mix', input, (fs) => sort(fs)), err), out);
 
   async function sort(files) {
     showError(err, null); clear(out);
@@ -32,7 +33,15 @@ export async function render(el) {
           if (so) { dest = `po:${so.so_no}`; href = `#/so/${encodeURIComponent(so.so_no)}/po`; screen = `PO PDFs of SO ${so.so_no}`; }
           else { label = po ? `PO PDF ${po}` : 'PDF'; screen = po ? 'PO is not in any saved SO: import the SO first' : 'No PO number in the file name: open the SO and drop it on its PO PDFs screen'; }
         } else {
-          const found = classifySheets({ rows: await readWorkbook(f), grids: await readWorkbookGrid(f) });
+          const grids = await readWorkbookGrid(f);
+          const found = classifySheets({ rows: await readWorkbook(f), grids });
+          if (found?.dest === 'consumption') {
+            // the SAP BOM is saved right here: it has no screen of its own (it shows on the Fabric screen and the Shipments file sheet)
+            const { rows: bom, styles } = parseSapBom(Object.values(grids).find((g) => g.length > 1) ?? []);
+            const saved = await db.saveConsumption(bom);
+            rows.push({ name: f.name, label: found.label, screen: `Saved: consumption of ${saved.lines} fabrics and trims for ${saved.styles} style${saved.styles === 1 ? '' : 's'} (${styles.join(', ')}). It shows on the Fabric screen and the Shipments file sheet.`, ok: true, kind: found.kind });
+            continue;
+          }
           if (found) { ({ kind, label, dest } = found); [screen, href] = SCREEN[dest]; } else { label = 'Not recognised'; screen = 'Open the matching screen yourself'; }
         }
         rows.push({ name: f.name, label, screen, ok: !!dest, kind });

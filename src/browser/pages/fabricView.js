@@ -63,6 +63,15 @@ export async function render(el, { soNo }) {
           } }, 'Undo'))))))));
   }
 
+  // consumption per dozen: booking, and SAP's (from the BOM upload) with the difference; over 5% apart is flagged
+  const consCell = (r) => {
+    const c = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
+    if (r.sapCons == null) return h('td.num.cons', { title: 'Booking consumption (no SAP BOM uploaded for this style)' }, c(r.bookingCons));
+    const off = Math.abs(r.consDiffPct ?? 0) > 5;
+    return h(`td.num.cons${off ? '.cons-off' : ''}`, { title: `Booking ${c(r.bookingCons)} / dz, SAP ${c(r.sapCons)} / dz (${r.consDiffPct > 0 ? '+' : ''}${r.consDiffPct}%). Week fabric uses SAP.` },
+      h('div', c(r.bookingCons)), h('small.sap-cons', `SAP ${c(r.sapCons)}${off ? ` · ${r.consDiffPct > 0 ? '+' : ''}${r.consDiffPct}%` : ''}`));
+  };
+
   // Excel-like cells: the table is redrawn after each save, so remember which cell the planner is in (and what is typed in it) and put the cursor back.
   let want = null;   // {id, field}: the cell a keyboard move is heading for
   const draw = () => {
@@ -72,13 +81,13 @@ export async function render(el, { soNo }) {
     const weeks = showWeeks ? all.weeks : [];
     const rows = all.rows.filter((r) => filter.matches(r.styleName));
     filter.shown(new Set(rows.map((r) => r.styleName)).size);
-    const BASE = 10;                                   // columns before the week columns
+    const BASE = 11;                                   // columns before the week columns
     const span = BASE + weeks.length * 2;
     const wkLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `Mon ${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`; };
     // Two header rows only (group band with the week labels, then column names), fixed heights so they never overlap.
-    const head0 = h('tr.band', h('th.b-fabric', { colSpan: 3 }, 'Fabric'), h('th.b-qty', { colSpan: 4 }, 'Quantity'), h('th.b-recv', { colSpan: 3 }, 'Receiving'),
+    const head0 = h('tr.band', h('th.b-fabric', { colSpan: 3 }, 'Fabric'), h('th.b-qty', { colSpan: 5 }, 'Quantity'), h('th.b-recv', { colSpan: 3 }, 'Receiving'),
       weeks.map((w) => h('th.b-week.wk-name', { colSpan: 2 }, wkLabel(w))));
-    const head2 = h('tr.cols', ['Description', 'Unit', 'Order', 'Required', 'Excess', 'Leftover', 'Total', 'Received', 'Balance', 'Delivery'].map((t, i) => h(`th${i >= 2 && i <= 8 ? '.num' : ''}`, t)),
+    const head2 = h('tr.cols', ['Description', 'Unit', 'Order', 'Required', 'Cons./dz', 'Excess', 'Leftover', 'Total', 'Received', 'Balance', 'Delivery'].map((t, i) => h(`th${i >= 2 && i <= 9 ? '.num' : ''}`, { title: t === 'Cons./dz' ? 'Consumption per dozen: booking (required ÷ order × 12) and, when the SAP BOM is uploaded, SAP\'s. With SAP consumption, each week\'s fabric = SAP consumption × week qty ÷ 12.' : '' }, t)),
       weeks.flatMap(() => [h('th.num.wk-start', 'Order'), h('th.num', 'Fabric')]));
     let lastStyle = null, lastGroup = null, lastRole = null;
     const body = rows.flatMap((r) => {
@@ -145,7 +154,7 @@ export async function render(el, { soNo }) {
           h('div', r.description, fabricPart(r.description) ? h('span.part', ` ${fabricPart(r.description)}`) : '',
           r.role === 'body' ? h('span.part.role-body', 'Body') : r.role === 'trimFabric' ? h('span.part.role-trim', { title: 'Less fabric per piece than the body fabric of this color' }, 'Trim fabric') : ''),
           h('div.small.muted', r.material.replace(/^0+/, ''), colourNote ? ' · ' : '', h('span.colors', colourNote))),
-        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', num(r.required)), h('td.num.typed', ...manual('excess')),
+        h('td', r.unit), h('td.num', fmt.qty(r.orderQty)), h('td.num', num(r.required)), consCell(r), h('td.num.typed', ...manual('excess')),
         h('td.num.typed', ...manual('leftover')), h('td.num', h('strong', num(r.totalReq))),
         h('td.num.received', fmt.dec(r.received), h('span.bar', h('i', { style: { width: `${covered}%` } }))),
         h('td.num.balance', r.balance ? h('span.bad-num', num(r.balance)) : h('span.ok-num', '0')),

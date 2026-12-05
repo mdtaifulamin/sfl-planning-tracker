@@ -474,3 +474,8 @@ header#top button.install { background: linear-gradient(var(--brand-hi), #1f4e79
 /* Shipments file: the week sheet uses the whole screen width and most of its height */
 main:has(#sheet) { max-width: none; }
 #sheet .table-wrap { max-height: calc(100vh - 150px); }
+
+/* consumption per dozen (Fabric screen, Shipments file): SAP's figure under the booking one; flagged when over 5% apart */
+td.cons small.sap-cons { display: block; color: #1f6f8b; font-size: 10.5px; white-space: nowrap; }
+td.cons.cons-off { background: #fff4d6; }
+td.cons.cons-off small.sap-cons { color: #9a5b00; font-weight: 600; }

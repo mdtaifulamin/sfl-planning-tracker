@@ -9,6 +9,7 @@ import { buildFabricRows, buildShipmentRows } from './views.js';
 import { shipLinesForColor } from './shipLines.js';
 import { fillOrder } from './allocate.js';
 import { requiredForShipment } from './fabricCalc.js';
+import { sapConsFor } from './sapBom.js';
 
 /** @param {string|null} unit @returns {boolean} true for trims counted in pieces (Pc, Pcs, piece) */
 export { isTrim } from './units.js';
@@ -42,15 +43,16 @@ export function lineFabricFacts(order, asOf) {
     const style = o.styles.find((s) => s.sap_name === r.styleName);
     const fabric = style.fabrics.find((f) => f.id === r.id);
     let left = Math.max(0, r.received);
+    const sapCons = sapConsFor(style, r.material);   // SAP consumption (BOM) per dozen, when uploaded
     for (const l of fillOrder(shipLinesForColor(style, r.group), lastCountry)) {
-      const fabricQty = requiredForShipment(l.qty, r.orderQty, r.totalReq);
+      const fabricQty = sapCons != null ? (sapCons * l.qty) / 12 : requiredForShipment(l.qty, r.orderQty, r.totalReq);
       const covered = Math.min(fabricQty, left);
       left -= covered;
       const k = `${l.poNo}|${l.itemNo ?? ''}`;
       if (!out.has(k)) out.set(k, []);
       out.get(k).push({ fabricId: r.id, material: r.material, description: r.description, unit: r.unit ?? '', isTrim: isTrim(r.unit), color: r.group,
         colorQty: l.qty, fabricQty, received: covered, cutQty: cutOf.get(`${style.id}|${l.poNo}|${l.itemNo ?? ''}|${r.group}`) ?? 0,
-        expected: fabric.expected_delivery ?? null, expectedFrom: fabric.expected_from ?? null, itemType: style.item_type ?? 'Polo' });
+        expected: fabric.expected_delivery ?? null, expectedFrom: fabric.expected_from ?? null, itemType: style.item_type ?? 'Polo', sapCons, bookingCons: r.bookingCons ?? null });
     }
   }
   return out;

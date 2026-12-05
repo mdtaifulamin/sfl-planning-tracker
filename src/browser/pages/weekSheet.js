@@ -45,6 +45,13 @@ export function filterBlock(block, filters) {
 
 export const blockKey = (b) => `${b.soNo}|${b.styleId ?? b.styleName}`;
 const num = (col, v, extra = {}) => h('td.num', { 'data-col': col, ...extra }, v === null || v === undefined ? '' : fmt.dec(v));
+/** Fabric consumption (kg per dozen); "SAP" under it when the fabric QTY comes from the SAP BOM, with the booking figure when over 5% apart */
+const consCell = (row) => {
+  if (row.sapCons == null || row.consumption == null) return num('consumption', row.consumption);
+  const b = row.bookingCons, off = b != null && row.sapCons ? Math.abs((b - row.sapCons) / row.sapCons) > 0.05 : false;
+  return h(`td.num.cons${off ? '.cons-off' : ''}`, { 'data-col': 'consumption', title: `From the SAP BOM (${fmt.dec(row.sapCons)} / dz); the booking works out to ${b == null ? '—' : fmt.dec(b)} / dz` },
+    fmt.dec(row.consumption), h('small.sap-cons', off ? `SAP · booking ${fmt.dec(b)}` : 'SAP'));
+};
 const blanks = (n) => Array.from({ length: n }, () => h('td'));
 const numberOrNull = (s) => (s.trim() === '' ? null : Number(s));
 const typed = (cls, value, onchange, type = 'text') => h(`input.${cls}`, { type, value: value ?? '', step: type === 'number' ? 'any' : undefined, onchange });
@@ -105,7 +112,7 @@ function fabricCells(row, handlers, getTr) {
     return num(field, v, c ? { class: 'num corrected', title: `Corrected from ${fmt.dec(c.appValue)}: ${c.reason}` } : {});
   };
   return [h('td', { 'data-col': 'unit' }, row.unit), h('td', { 'data-col': 'color' }, row.description || row.material, fabricPart(row.description) ? h('span.part', ` ${fabricPart(row.description)}`) : ''),
-    num('consumption', row.consumption), mark('fabricQty', row.fabricQty), mark('received', row.received), num('deliBal', row.deliBal), num('colorQty', row.colorQty),
+    consCell(row), mark('fabricQty', row.fabricQty), mark('received', row.received), num('deliBal', row.deliBal), num('colorQty', row.colorQty),
     cutCell(row, handlers), num('cutBal', row.cutBal),
     h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(row, { cuttingStatus: e.target.value }))),
     expectedCell(row, handlers), h('td', { 'data-col': 'itemType' }, row.itemType),
