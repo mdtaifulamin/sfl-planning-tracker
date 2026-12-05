@@ -4,7 +4,7 @@
 // as they stood on a past day. Lines of SOs or POs that are not in the app are shown greyed. Typed values (scan qty, TR,
 // cutting status, corrections, merchandiser) are saved as they are typed; a correction changes the balances, totals and risk.
 // Depends on: db.js, ui.js, files, weekSheet, lib/weekSheetGrid, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
-import { getOrders } from '../allOrders.js';
+import { readOrders } from '../allOrders.js';
 import { db } from '../db.js';
 import { h, fmt, showError, clear } from '../ui.js';
 import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
@@ -66,10 +66,12 @@ export async function render(el) {
       .catch(() => { notesMissing = true; return { lines: [], fabrics: [] }; });
     state.plan = await db.getShipmentPlan();
     const sos = [...new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))];
-    const [changes, notes, orders] = await Promise.all([
-      state.plan.upload ? db.getShipmentChanges(state.plan.upload.id) : [], notesP, getOrders(db, sos)]);
+    const [changes, notes, read] = await Promise.all([
+      state.plan.upload ? db.getShipmentChanges(state.plan.upload.id) : [], notesP, readOrders(db, sos)]);
     state.changes = changes; state.notes = notes;
-    state.orders = new Map(orders.map((o) => [o.so_no, o]));
+    state.orders = new Map(read.orders.map((o) => [o.so_no, o]));
+    // an SO that still could not be read is named, so its lines are not mistaken for "not in the app"
+    state.unread = read.failed.map((f) => f.soNo);
   }
 
   async function onFile(file) {
@@ -287,7 +289,8 @@ export async function render(el) {
   function draw() {
     const key = `${state.period}|${state.mode}|${state.basis}`;
     if (key !== lastKey) { sheetCols.clear(); lastKey = key; }   // a filter made for one week would hide everything in the next
-    notice.textContent = notesMissing ? 'The typed values (scan qty, TR, cutting status, corrections, merchandiser) cannot be loaded or saved yet: run the shipment sheet SQL update (2026-12-03-shipment-sheet.sql) in Supabase.' : '';
+    notice.textContent = [notesMissing ? 'The typed values (scan qty, TR, cutting status, corrections, merchandiser) cannot be loaded or saved yet: run the shipment sheet SQL update (2026-12-03-shipment-sheet.sql) in Supabase.' : '',
+      state.unread?.length ? `The database was too busy to send SO ${state.unread.join(', ')}, so its lines show as "not in app" for now. Refresh the page in a moment.` : ''].filter(Boolean).join(' ');
     fillPeriods();
     drawMoved();
     drawSheetBox();
