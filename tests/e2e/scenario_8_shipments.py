@@ -53,7 +53,7 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
     assert page.locator('#risk-dialog table.risk tbody tr:visible').count() == 1
     page.click('#risk-dialog button.risk-close'); assert not page.is_visible('#risk-dialog')
     assert page.locator('#sheet tr.not-in-app').is_visible()
-    page.click('#sheet th >> nth=2 >> button.filter-btn')                           # PO column: keep only 4901977291
+    page.click('#sheet tr.heads th >> nth=2 >> button.filter-btn')                           # PO column: keep only 4901977291
     page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="4901977291"]'); page.click('.f-menu .f-apply')
     assert not page.locator('#sheet tr.not-in-app').is_visible()
     assert 'Filtered:' in page.inner_text('#sheet-filter-bar'), page.inner_text('#sheet-filter-bar')
@@ -95,10 +95,10 @@ def check_sheet_filters_work_on_every_column_and_each_side_alone(page, base, fx)
     _open_week(page, base, fx)
     fabric_rows = page.locator('#sheet tr.fabric-row').count()
     assert fabric_rows >= 2, fabric_rows
-    heads = page.locator('#sheet th')
-    assert heads.count() == page.locator('#sheet th button.filter-btn').count(), 'every column has a filter'
+    heads = page.locator('#sheet tr.heads th')
+    assert heads.count() == page.locator('#sheet tr.heads th button.filter-btn').count(), 'every column has a filter'
     # a filter on a LINE column (PO) removes the other PO's line and leaves every fabric row
-    page.click('#sheet th >> nth=2 >> button.filter-btn')
+    page.click('#sheet tr.heads th >> nth=2 >> button.filter-btn')
     page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="4901977291"]'); page.click('.f-menu .f-apply')
     assert page.locator('#sheet tr.not-in-app').count() == 0
     assert page.locator('#sheet tr.fabric-row').count() == fabric_rows, 'fabric rows are not hidden by a line filter'
@@ -107,21 +107,21 @@ def check_sheet_filters_work_on_every_column_and_each_side_alone(page, base, fx)
     assert page.locator('#sheet tr.not-in-app').count() == 1 and page.locator('#sheet-filter-bar').is_hidden()
     # a filter on a FABRIC column (Unit) narrows the fabric rows only: the lines stay
     lines = page.locator('#sheet tr.line-row:not(.not-in-app)').count()      # the lines of styles that are in the app
-    page.click('#sheet th >> nth=11 >> button.filter-btn')
+    page.click('#sheet tr.heads th >> nth=11 >> button.filter-btn')
     keys = page.locator('.f-menu .f-list input[data-key]').evaluate_all('els => els.map((e) => e.dataset.key)')
     assert len(keys) >= 1
     page.click('.f-menu .f-all input'); page.click(f'.f-menu input[data-key="{keys[0]}"]'); page.click('.f-menu .f-apply')
     assert page.locator('#sheet tr.line-row:not(.not-in-app)').count() == lines, 'lines are not hidden by a fabric filter'
     assert 0 < page.locator('#sheet tr.fabric-row').count() <= fabric_rows
-    assert page.locator('#sheet th >> nth=11 >> button.filter-btn.on').count() == 1
+    assert page.locator('#sheet tr.heads th >> nth=11 >> button.filter-btn.on').count() == 1
     # a filter nobody matches shows a message instead of an empty page, and Clear brings everything back
-    page.click('#sheet th >> nth=2 >> button.filter-btn')
+    page.click('#sheet tr.heads th >> nth=2 >> button.filter-btn')
     page.click('.f-menu .f-all input'); page.click('.f-menu .f-apply')
     assert 'No rows match' in page.inner_text('#sheet')
     page.click('#sheet-filter-clear')
     assert page.locator('#sheet tr.fabric-row').count() == fabric_rows and page.locator('#sheet tr.line-row:not(.not-in-app)').count() == lines
     # a filter does not carry over to another week
-    page.click('#sheet th >> nth=2 >> button.filter-btn')
+    page.click('#sheet tr.heads th >> nth=2 >> button.filter-btn')
     page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="4901977291"]'); page.click('.f-menu .f-apply')
     page.select_option('#view-mode', 'month'); page.select_option('#view-mode', 'week')
     assert page.locator('#sheet-filter-bar').is_hidden()

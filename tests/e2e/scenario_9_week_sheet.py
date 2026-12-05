@@ -158,3 +158,50 @@ def check_week_sheet_balance_adjustment(page, base, fx):
     row.locator('input.adjust').fill(''); row.locator('input.adjust').dispatch_event('change')
     page.wait_for_function("!document.querySelector('#sheet tr.fabric-row td[data-col=\"deliBal\"]').classList.contains('adjusted')")
     assert abs(num(page.locator('#sheet tr.fabric-row').first.locator('td[data-col="deliBal"]').inner_text()) - before) < 0.011, 'clearing it brings the balance back'
+
+def check_week_sheet_frozen_columns_groups_and_balance_colours(page, base, fx):
+    save_so(page, base, fx)
+    upload_pdfs(page, fx, ['po-91.pdf'])
+    page.click('button:has-text("Confirm")')
+    page.wait_for_selector('#saved-pos:has-text("4901977291")')
+    page.goto(base + '#/so/30003525/colors'); page.wait_for_selector('.style-links .link-status')
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    page.set_viewport_size({'width': 1300, 'height': 850})
+    _open_week(page, base, '2026-12-28')
+    bal = page.locator('#sheet tr.fabric-row td[data-col="deliBal"]').first
+    assert 'bal-open' in bal.get_attribute('class'), 'an open balance is red'
+    # SO and Style stay put when the sheet scrolls sideways
+    wrap = page.locator('#sheet .table-wrap')
+    so = page.locator('#sheet tr.fabric-row').first.locator('td').nth(1)
+    x0 = so.bounding_box()['x']
+    wrap.evaluate('w => w.scrollLeft = 600'); page.wait_for_timeout(150)
+    assert abs(so.bounding_box()['x'] - x0) < 2, 'Style column is frozen'
+    wrap.evaluate('w => w.scrollLeft = 0')
+    # fold the Cutting group away and back; the choice is remembered
+    cut_head = page.locator('#sheet thead tr.heads th', has_text='Cut Qty')
+    w_before = cut_head.bounding_box()['width']
+    page.click('#col-groups button[data-group="cut"]')
+    page.wait_for_timeout(150)
+    assert (cut_head.bounding_box() or {'width': 0})['width'] < 2, 'Cutting columns are hidden'
+    page.screenshot(path='/tmp/sheet_groups.png')
+    page.reload(); _open_week(page, base, '2026-12-28')
+    assert 'folded' in page.locator('#col-groups button[data-group="cut"]').get_attribute('class'), 'remembered after reload'
+    page.click('#col-groups button.show-all'); page.wait_for_timeout(150)
+    assert page.locator('#sheet thead tr.heads th', has_text='Cut Qty').bounding_box()['width'] > w_before - 2
+
+def check_week_sheet_zoom(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    _open_week(page, base, '2026-12-28')
+    th = page.locator('#sheet tr.heads th').nth(5)
+    w = th.bounding_box()['width']
+    page.click('#sheet-zoom-out'); page.click('#sheet-zoom-out')
+    assert page.inner_text('#sheet-zoom-val') == '80%'
+    assert th.bounding_box()['width'] < w * 0.9, 'the sheet got smaller'
+    page.reload(); _open_week(page, base, '2026-12-28')
+    assert page.inner_text('#sheet-zoom-val') == '80%', 'zoom is remembered'
+    page.click('#sheet .zoom-reset'); assert page.inner_text('#sheet-zoom-val') == '100%'

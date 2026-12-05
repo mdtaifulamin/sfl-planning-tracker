@@ -13,6 +13,19 @@ export const HEAD = ['SO', 'Style', 'PO', 'Destination', 'Style Number', 'Order 
   'Fabric consumption', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Colorwise qty', 'Cut Qty', 'Cut Bal', 'Remarks (cutting)', 'Fab. Del. Date', 'Item', 'Fix'];
 export const LEFT_COLS = 11;      // SO … Remarks belong to the shipment lines (left); Unit … Fix to the fabric rows (right)
 const FIELD_LABEL = { fabricQty: 'Fabric QTY', received: 'Received', cutQty: 'Cut Qty' };
+/** Column groups that can be folded away like Excel's column grouping (indexes into HEAD); SO, Style, PO, Order qty, Unit, Fabric color and Deli. Bal always stay. */
+export const GROUPS = [
+  { id: 'line', label: 'Line details', cols: [3, 4] },
+  { id: 'typed', label: 'Scan · Short · TR · Remarks', cols: [6, 7, 8, 9, 10] },
+  { id: 'fabric', label: 'Fabric figures', cols: [13, 14, 15, 16] },
+  { id: 'cut', label: 'Cutting', cols: [18, 19, 20, 21] },
+  { id: 'deliv', label: 'Delivery · item', cols: [22, 23, 24] },
+];
+const HIDDEN_KEY = 'sheet-hidden-groups';
+const loadHidden = () => { try { return new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')); } catch { return new Set(); } };
+const OPEN_LIMIT = 0.5;
+/** Deli. Bal look: red while fabric is still to come, green when done */
+const balClass = (v) => (typeof v === 'number' && v > OPEN_LIMIT ? 'num bal-open' : 'num bal-done');
 const TOTAL_COLS = ['orderQty', 'scanQty', 'shortQty', 'fabricQty', 'received', 'adjust', 'deliBal', 'colorQty', 'cutQty', 'cutBal'];
 
 const dec = (v) => (v === null || v === undefined ? '' : fmt.dec(v));
@@ -116,7 +129,7 @@ function fabricCells(row, handlers, getTr) {
     h('td.adj', { 'data-col': 'adjust' }, h('input.adjust', { type: 'number', step: 'any', value: row.adjust ? String(row.adjust) : '', placeholder: '0',
       title: 'Balance adjustment: the part of the balance you will not need (e.g. 49). A minus number adds to the balance. Deli. Bal = Fabric QTY − Received − this.',
       onchange: (e) => handlers.adjust(row, numberOrNull(e.target.value)) })),
-    num('deliBal', row.deliBal, row.adjust ? { class: 'num adjusted', title: `Adjusted by ${fmt.dec(row.adjust)} (before: ${fmt.dec(row.deliBal + row.adjust)})` } : {}), num('colorQty', row.colorQty),
+    num('deliBal', row.deliBal, row.adjust ? { class: `${balClass(row.deliBal)} adjusted`, title: `Adjusted by ${fmt.dec(row.adjust)} (before: ${fmt.dec(row.deliBal + row.adjust)})` } : { class: balClass(row.deliBal) }), num('colorQty', row.colorQty),
     cutCell(row, handlers), num('cutBal', row.cutBal),
     h('td', typed('cutting', row.cuttingStatus, (e) => handlers.fabric(row, { cuttingStatus: e.target.value }))),
     expectedCell(row, handlers), h('td', { 'data-col': 'itemType' }, row.itemType),
@@ -151,11 +164,13 @@ function sheetRow(block, i, handlers) {
   return tr;
 }
 
+const totalCell = (c, v) => num(c, v, c === 'deliBal' ? { class: balClass(v) } : {});
+
 /** One style block: a <tbody> of rows (line on the left, fabric on the right) and the Total row. */
 export function drawBlock(block, handlers) {
   const total = h('tr.style-total', h('td'), h('td', `${block.styleName} Total`), h('td'),
     h('td', block.styleId ? typed('merchandiser', block.merchandiser, (e) => handlers.merchandiser(block, e.target.value.trim())) : ''),
-    h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, block.total[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => num(c, block.total[c])), ...blanks(4));
+    h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, block.total[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => totalCell(c, block.total[c])), ...blanks(4));
   return h('tbody', { 'data-style': blockKey(block) }, Array.from({ length: Math.max(block.lines.length, block.fabrics.length) }, (_, i) => sheetRow(block, i, handlers)), total);
 }
 
@@ -164,10 +179,44 @@ export function drawSheet(box, sheet, handlers, emptyText, f = {}) {
   clear(box);
   if (!sheet.blocks.length) { box.append(h('p.muted', emptyText)); return; }
   const shownBlocks = sheet.blocks.map((b) => filterBlock(b, f.filters)).filter(Boolean);
+  const hidden = loadHidden();
+  const groupOf = new Map(GROUPS.flatMap((g) => g.cols.map((c) => [c, g])));
+  // Excel-like column groups: a band row over the headings, and [−]/[+] buttons that fold a group away (remembered in this browser)
+  const cols = HEAD.map((_, i) => h('col', { className: `c${i}${groupOf.has(i) ? ` g-${groupOf.get(i).id}` : ''}`, style: groupOf.has(i) && hidden.has(groupOf.get(i).id) ? 'visibility:collapse' : '' }));
+  const band = [];
+  for (let i = 0; i < HEAD.length; i++) {
+    const g = groupOf.get(i);
+    if (!g) { band.push(h('th.band-blank')); continue; }
+    if (g.cols[0] !== i) continue;
+    band.push(h('th.band-group', { colSpan: g.cols.length, 'data-group': g.id }, g.label));
+  }
+  const toggles = h('div.col-groups', { id: 'col-groups' }, h('span.small.muted', 'Columns: '), GROUPS.map((g) => h('button.col-group', { type: 'button', 'data-group': g.id, className: `col-group${hidden.has(g.id) ? ' folded' : ''}`,
+    title: hidden.has(g.id) ? `Show ${g.label}` : `Hide ${g.label}`, onclick: () => {
+      hidden.has(g.id) ? hidden.delete(g.id) : hidden.add(g.id);
+      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch { /* not remembered */ }
+      for (const c of g.cols) cols[c].style.visibility = hidden.has(g.id) ? 'collapse' : '';
+      const b = toggles.querySelector(`[data-group="${g.id}"]`);
+      b.classList.toggle('folded', hidden.has(g.id)); b.firstChild.textContent = hidden.has(g.id) ? '+' : '−'; b.title = hidden.has(g.id) ? `Show ${g.label}` : `Hide ${g.label}`;
+    } }, h('b', hidden.has(g.id) ? '+' : '−'), ` ${g.label}`)),
+    h('button.col-group.show-all', { type: 'button', onclick: () => { hidden.clear(); try { localStorage.removeItem(HIDDEN_KEY); } catch { /* ignore */ } cols.forEach((c) => { c.style.visibility = ''; }); toggles.querySelectorAll('.col-group[data-group]').forEach((b) => { b.classList.remove('folded'); b.firstChild.textContent = '−'; }); } }, 'Show all'));
+  // zoom: the planner shrinks the sheet to see more columns and rows at once (60–150 %, remembered in this browser)
+  let zoom = 100;
+  try { zoom = Math.min(150, Math.max(60, Number(localStorage.getItem('sheet-zoom')) || 100)); } catch { /* 100 % */ }
+  const zoomOut = h('span.zoom-val', { id: 'sheet-zoom-val' }, `${zoom}%`);
+  const setZoom = (z) => {
+    zoom = Math.min(150, Math.max(60, z));
+    table.style.zoom = String(zoom / 100); zoomOut.textContent = `${zoom}%`;
+    try { localStorage.setItem('sheet-zoom', String(zoom)); } catch { /* not remembered */ }
+  };
+  toggles.append(h('span.zoom', h('span.small.muted', 'Zoom '),
+    h('button.zoom-btn', { type: 'button', id: 'sheet-zoom-out', title: 'Zoom out (see more)', onclick: () => setZoom(zoom - 10) }, '−'), zoomOut,
+    h('button.zoom-btn', { type: 'button', id: 'sheet-zoom-in', title: 'Zoom in', onclick: () => setZoom(zoom + 10) }, '+'),
+    h('button.zoom-btn.zoom-reset', { type: 'button', title: 'Back to 100 %', onclick: () => setZoom(100) }, '100%')));
   const heads = HEAD.map((t, col) => h('th', t, ' ', h('button.filter-btn', { type: 'button', 'data-col': col, title: 'Filter this column', className: `filter-btn${f.filters?.has(col) ? ' on' : ''}`,
     onclick: (e) => { e.stopPropagation(); f.onFilter?.(col, e.currentTarget); } }, '▾')));
-  const foot = h('tr.sheet-total', h('td'), h('td', 'Total'), h('td'), h('td'), h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, sheet.totals[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => num(c, sheet.totals[c])), ...blanks(4));
-  box.append(h('div.table-wrap', h('table.sheet.navgrid', h('thead', h('tr', heads)), ...shownBlocks.map((b) => drawBlock(b, handlers)), h('tfoot', foot))),
+  const foot = h('tr.sheet-total', h('td'), h('td', 'Total'), h('td'), h('td'), h('td'), ...TOTAL_COLS.slice(0, 3).map((c) => num(c, sheet.totals[c])), ...blanks(6), ...TOTAL_COLS.slice(3).map((c) => totalCell(c, sheet.totals[c])), ...blanks(4));
+  const table = h('table.sheet.navgrid', { style: zoom !== 100 ? `zoom:${zoom / 100}` : '' }, h('colgroup', cols), h('thead', h('tr.band', band), h('tr.heads', heads)), ...shownBlocks.map((b) => drawBlock(b, handlers)), h('tfoot', foot));
+  box.append(toggles, h('div.table-wrap', table),
     shownBlocks.length ? '' : h('p.muted', 'No rows match the filters.'));
 }
 
@@ -180,7 +229,7 @@ export function replaceBlock(box, block, handlers, filters) {
 
 /** Updates only the totals cells in place (typing in a box keeps its focus). */
 export function patchTotals(box, sheet) {
-  const put = (tr, totals) => { for (const c of TOTAL_COLS) { const td = tr?.querySelector(`td[data-col="${c}"]`); if (td) td.textContent = fmt.dec(totals[c]); } };
+  const put = (tr, totals) => { for (const c of TOTAL_COLS) { const td = tr?.querySelector(`td[data-col="${c}"]`); if (td) { td.textContent = fmt.dec(totals[c]); if (c === 'deliBal') td.className = balClass(totals[c]); } } };
   for (const b of sheet.blocks) put([...box.querySelectorAll('tbody[data-style]')].find((t) => t.dataset.style === blockKey(b))?.querySelector('tr.style-total'), b.total);
   put(box.querySelector('tfoot tr.sheet-total'), sheet.totals);
 }
