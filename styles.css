@@ -470,3 +470,7 @@ header#top button.install { background: linear-gradient(var(--brand-hi), #1f4e79
 .wfs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) { .week-top { grid-template-columns: 1fr; } }
 .wfs-list li b { white-space: nowrap; }
+
+/* Shipments file: the week sheet uses the whole screen width and most of its height */
+main:has(#sheet) { max-width: none; }
+#sheet .table-wrap { max-height: calc(100vh - 150px); }
