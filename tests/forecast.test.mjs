@@ -146,3 +146,13 @@ test('week mode with another opening day, and exact-date mode by default', () =>
   assert.equal(out.plot, 'date');
   assert.equal(out.rows[0].byDay['2027-01-02'].qty, 600);
 });
+
+test('the Shipments file\'s balance adjustment and corrections count in the forecast\'s fabric', () => {
+  const key = (o) => ({ poNo: 'P2', itemNo: '00010', seq: 1, fabricId: 'F1', cuttingStatus: '', overrideField: null, overrideValue: null, reason: '', balanceAdjust: null, ...o });
+  const adj = run({ notes: { lines: [], fabrics: [key({ balanceAdjust: 100 })] } }).rows[0].byMonth['2027-01'];
+  assert.deepEqual([adj.fabReq, adj.fabRec, adj.fabBal], [600, 0, 500], 'the 100 typed off the balance is not needed');
+  const fix = run({ notes: { lines: [], fabrics: [key({ overrideField: 'received', overrideValue: 250 })] } }).rows[0].byMonth['2027-01'];
+  assert.deepEqual([fix.fabReq, fix.fabRec, fix.fabBal], [600, 250, 350], 'a corrected Received counts');
+  const plain = run().rows[0].byMonth['2027-01'];
+  assert.equal(plain.fabBal, 600);
+});

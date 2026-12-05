@@ -42,7 +42,10 @@ export async function render(el) {
   const rangeMsg = h('span.error', { id: 'range-msg' });
 
   async function load() {
+    // the Shipments file's typed values (balance adjustments, Fabric QTY / Received corrections) count in the fabric figures
+    const notesP = db.getShipmentNotes().catch(() => ({ lines: [], fabrics: [] }));
     state.orders = await loadAllOrders(db);
+    state.notes = await notesP;
     try { state.plan = (await db.getShipmentPlan()).lines; } catch { state.plan = []; }
     try { state.stored = await db.getShippedRows(); state.meta = await db.getShippedMeta(); state.tablesMissing = false; } catch { state.stored = []; state.tablesMissing = true; }
     await loadColumns();
@@ -68,7 +71,7 @@ export async function render(el) {
   let sortMode = 'so';   // SO wise unless someone picked By style
   try { sortMode = localStorage.getItem('forecast-sort') === 'style' ? 'style' : 'so'; } catch { /* keep the default */ }
   function compute() {
-    state.model = buildForecast({ orders: state.orders, plan: state.plan, shipped: state.stored, aliases: state.meta.aliases, corrections: state.meta.corrections, today: today(), from: state.from, to: state.to, weekStart: plotMode === 'date' ? null : Number(plotMode.slice(5)) });
+    state.model = buildForecast({ orders: state.orders, plan: state.plan, shipped: state.stored, aliases: state.meta.aliases, corrections: state.meta.corrections, today: today(), from: state.from, to: state.to, notes: state.notes, weekStart: plotMode === 'date' ? null : Number(plotMode.slice(5)) });
     state.expanded = new Set([...state.expanded].filter((m) => state.model.months.includes(m)));
     state.model.rows = sortForecastRows(state.model.rows, sortMode);
     buildTable();

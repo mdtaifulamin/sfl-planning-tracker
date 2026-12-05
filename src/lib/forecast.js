@@ -68,9 +68,9 @@ const byDate = (a, b) => String(a.date ?? '9999').localeCompare(String(b.date ??
 
 /**
  * @param {{orders: object[], plan: object[], shipped: object[], aliases: Record<string,string>, corrections: Record<string,{shippedQty:number|null,excessQty:number|null,shortQty:number|null,reason:string}>,
- *   today: string, from: string, to: string, weekStart?: number|null}} a  orders from db.getOrder; plan = buyer plan lines; shipped = rows from parseShippedRows (stored); from/to 'YYYY-MM'
+ *   today: string, from: string, to: string, weekStart?: number|null, notes?: {lines: object[], fabrics: object[]}|null}} a  orders from db.getOrder; plan = buyer plan lines; shipped = rows from parseShippedRows (stored); from/to 'YYYY-MM'
  */
-export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, corrections = {}, today, from, to, weekStart = null }) {
+export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, corrections = {}, today, from, to, weekStart = null, notes = null }) {
   const ws = Number.isInteger(weekStart) && weekStart >= 0 && weekStart <= 6 ? weekStart : null;   // null = plot on the exact date
   const months = monthRange(from, to);
   const inRange = new Set(months);
@@ -150,8 +150,19 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
       const fabs = fabricRows.filter((r) => r.styleName === style.sap_name && !isTrim(r.unit));
       const unit = (() => { const c = new Map(); for (const r of fabs) c.set(r.unit ?? '', (c.get(r.unit ?? '') ?? 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; })();
       const group = new Map();
-      for (const l of lines) { const g = group.get(l.fabKey) ?? { qty: 0, req: 0, rec: 0 }; g.qty += l.qty; group.set(l.fabKey, g); }
-      for (const [k, g] of group) for (const f of (facts.get(k) ?? []).filter((x) => !x.isTrim)) { g.req += f.fabricQty; g.rec += f.received; }
+      for (const l of lines) { const g = group.get(l.fabKey) ?? { qty: 0, req: 0, rec: 0, adj: 0 }; g.qty += l.qty; group.set(l.fabKey, g); }
+      // what is typed on the Shipments file counts too (owner, 5 Dec 2026): a corrected Fabric QTY / Received, and the balance adjustment
+      for (const [k, g] of group) {
+        const [po, item] = k.split('|');
+        const typed = (notes?.fabrics ?? []).filter((n) => n.poNo === po && n.itemNo === item);
+        for (const f of (facts.get(k) ?? []).filter((x) => !x.isTrim)) {
+          const mine = typed.filter((n) => n.fabricId === f.fabricId);
+          const fix = mine.find((n) => n.overrideField && n.overrideValue !== null && n.overrideValue !== undefined);
+          g.req += fix?.overrideField === 'fabricQty' ? Number(fix.overrideValue) : f.fabricQty;
+          g.rec += fix?.overrideField === 'received' ? Number(fix.overrideValue) : f.received;
+          g.adj += mine.reduce((t, n) => t + (Number(n.balanceAdjust) || 0), 0);
+        }
+      }
 
       // ───────── buckets
       const row = { styleId: style.id, styleName: style.sap_name, soNo: order.so_no, unit, price,
@@ -177,7 +188,8 @@ export function buildForecast({ orders, plan = [], shipped = [], aliases = {}, c
         mm.qty += o; mm.value += value; dd.qty += o; dd.value += value;
         const g = group.get(l.fabKey), share = g.qty ? l.qty / g.qty : 0, f = l.qty ? o / l.qty : 0;
         const req = g.req * share, rec = g.rec * share, reqOpen = req * f, covered = Math.min(reqOpen, Math.max(0, rec - req * (1 - f)));
-        mm.fabReq += reqOpen; mm.fabRec += covered; mm.fabBal += reqOpen - covered;
+        const adjOpen = g.adj * share * f;   // the planner's balance adjustment for this open part
+        mm.fabReq += reqOpen; mm.fabRec += covered; mm.fabBal += Math.max(0, reqOpen - covered - adjOpen);
       }
       // shipped by day (the file's own dates and numbers, valued at the PO's price)
       for (const r of mine) {

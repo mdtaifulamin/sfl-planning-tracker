@@ -93,3 +93,6 @@ Same RLS as the shipment tables (planners read/write, admin deletes). Update scr
 5. 14 days is the threshold for the "date passed, balance still open" flag (changeable later in Settings).
 6. Re-upload replaces by date, never adds.
 7. Added columns are shared by everyone (owner's choice); formulas work by column name, not cell address.
+
+
+**Typed values from the Shipments file (owner, 5 Dec 2026):** the forecast's monthly fabric figures use the Shipments file's corrections (Fabric QTY / Received fixed with the Fix button) and its balance adjustment (Bal. adj.): fabric still to get for an open line = required − covered − its share of the adjustment (never below 0).
