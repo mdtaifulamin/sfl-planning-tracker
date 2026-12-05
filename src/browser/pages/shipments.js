@@ -271,7 +271,17 @@ export async function render(el) {
   }
 
   // ───────── fabric balance summary for the period shown (main fabric, collar + cuff + neck, other trims) ─────────
+  // the fabric balance summary is hidden until someone asks for it (the choice is remembered in this browser)
+  let summaryOpen = false;
+  try { summaryOpen = localStorage.getItem('shipments-summary') === 'open'; } catch { /* hidden */ }
+  const summaryBtn = h('button', { id: 'summary-toggle', type: 'button', onclick: () => {
+    summaryOpen = !summaryOpen;
+    try { localStorage.setItem('shipments-summary', summaryOpen ? 'open' : 'closed'); } catch { /* not remembered */ }
+    drawSummary();
+  } }, summaryOpen ? 'Hide summary' : 'Show summary');
   function drawSummary() {
+    summaryBtn.textContent = summaryOpen ? 'Hide summary' : 'Show summary';
+    if (!summaryOpen) { clear(summaryBox); return; }
     const sum = weekFabricSummary(state.sheet ?? { blocks: [] });
     clear(summaryBox);
     if (!sum.groups.length) return;
@@ -314,7 +324,7 @@ export async function render(el) {
   enableGridNav(el);
   el.append(h('h1', 'Shipments file'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), riskBtn,
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), summaryBtn, downloadBtn, h('button', { id: 'cut-use-all', type: 'button', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), riskBtn,
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),

@@ -123,6 +123,8 @@ def check_week_sheet_fabric_balance_summary(page, base, fx):
     page.set_input_files('#plan-file', _plan_file())
     page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
     _open_week(page, base, '2026-12-28')
+    assert page.inner_text('#summary-toggle') == 'Show summary' and page.locator('#week-fabric-summary .dash-card').count() == 0, 'hidden by default'
+    page.click('#summary-toggle')
     page.wait_for_selector('#week-fabric-summary .dash-card')
     box = page.inner_text('#week-fabric-summary')
     assert 'Fabric balance this week' in box and 'MAIN FABRIC' in box.upper(), box
@@ -130,8 +132,9 @@ def check_week_sheet_fabric_balance_summary(page, base, fx):
     main = page.locator('#week-fabric-summary .dash-card[data-group="Main fabric"]')
     assert 'still to get' in main.inner_text()
     page.select_option('#view-mode', 'month'); page.wait_for_selector('#week-fabric-summary h2:has-text("this month")')
-    page.set_viewport_size({'width': 1400, 'height': 900}); page.wait_for_timeout(300)
-    page.screenshot(path='/tmp/week_summary.png')
+    page.reload(); _open_week(page, base, '2026-12-28')
+    assert page.locator('#week-fabric-summary .dash-card').count() > 0, 'stays open after a refresh'
+    page.click('#summary-toggle'); assert page.locator('#week-fabric-summary .dash-card').count() == 0
 
 def check_week_sheet_balance_adjustment(page, base, fx):
     save_so(page, base, fx)
