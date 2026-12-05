@@ -510,3 +510,8 @@ table.sheet tbody:nth-of-type(even) tr:not(.style-total) > :nth-child(-n+2) { ba
 table.sheet thead { position: sticky; top: 0; z-index: 6; }
 table.sheet thead th, table.sheet thead tr.band th, table.sheet thead tr.heads th { top: auto; }
 table.sheet thead th:not(:nth-child(-n+2)) { position: static; }
+/* Production: fold a style in the sewing section like in the table above */
+div.sew-block h3.sew-head { cursor: pointer; user-select: none; }
+div.sew-block h3.sew-head .chev { color: #1f4e79; font-size: 12px; }
+div.sew-block.folded > .sew-wrap { display: none; }
+div.sew-block.folded button { display: none; }

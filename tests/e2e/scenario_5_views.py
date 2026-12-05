@@ -279,3 +279,27 @@ def check_sap_bom_upload_sets_week_fabric_and_shows_consumption(page, base, fx):
     cons = row.locator('td.cons')
     assert 'SAP 3' in cons.inner_text() and 'cons-off' in (cons.get_attribute('class') or ''), cons.inner_text()   # booking 3.207/dz vs SAP 3 = +6.9%
     assert '285.00' in row.inner_text() or '285' in row.inner_text(), row.inner_text()                      # week of 1,140 pcs: 3 x 1140 / 12
+
+def check_production_style_order_and_folding(page, base, fx):
+    _with_po91(page, base, fx)
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table#shipment')
+    names = lambda: page.locator('#shipment tbody[data-style]').evaluate_all('ts => ts.map(t => t.dataset.style)')
+    a_z = names()
+    assert a_z == sorted(a_z, key=str.lower), a_z
+    sew = lambda: page.locator('div.sew-block').evaluate_all('bs => bs.map(b => b.dataset.style)')
+    assert sew() == a_z, 'sewing section in the same order'
+    page.select_option('#prod-style-sort', 'balance'); page.wait_for_timeout(200)
+    assert sorted(names()) == sorted(a_z) and sew() == names()
+    page.click('#prod-collapse-all')
+    assert page.locator('#shipment tbody.folded').count() == len(a_z)
+    assert page.locator('div.sew-block.folded').count() == len(a_z)
+    page.reload(); page.wait_for_selector('table#shipment')
+    assert page.input_value('#prod-style-sort') == 'balance', 'style order remembered'
+    assert page.locator('#shipment tbody.folded').count() == len(a_z), 'folds remembered'
+    first = page.locator('div.sew-block').first
+    first.locator('h3.sew-head').click()
+    assert 'folded' not in first.get_attribute('class')
+    assert page.locator('#shipment tbody.folded').count() == len(a_z) - 1, 'unfolding in the sewing section unfolds the table too'
+    page.click('#prod-expand-all')
+    assert page.locator('#shipment tbody.folded').count() == 0 and page.locator('div.sew-block.folded').count() == 0
+    page.select_option('#prod-style-sort', 'name')

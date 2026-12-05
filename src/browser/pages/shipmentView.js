@@ -31,7 +31,22 @@ export async function render(el, { soNo }) {
   // how the lines of a style are ordered: by shipment date (default), or colour by colour (each colour's lines together, then by date)
   let sortMode = 'date';
   try { sortMode = localStorage.getItem('prod-sort') === 'color' ? 'color' : 'date'; } catch { /* keep the default */ }
-  const folded = new Set();                       // styles the planner folded; kept when the table is redrawn after a save
+  // styles the planner folded (main table and sewing section alike); remembered per SO in this browser and kept when the page redraws after a save
+  const foldKey = `prod-folded-${soNo}`;
+  let folded = new Set();
+  try { folded = new Set(JSON.parse(localStorage.getItem(foldKey) ?? '[]')); } catch { /* none folded */ }
+  const saveFolded = () => { try { localStorage.setItem(foldKey, JSON.stringify([...folded])); } catch { /* not remembered */ } };
+  // order of the styles: A–Z (default), earliest shipment first, or biggest sewing balance first
+  let styleOrder = 'name';
+  try { const v = localStorage.getItem('prod-style-order'); if (['name', 'ship', 'balance'].includes(v)) styleOrder = v; } catch { /* A–Z */ }
+  const orderedStyles = () => {
+    const names = [...new Set(rows.map((r) => r.styleName))];
+    const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+    const of = (name) => rows.filter((r) => r.styleName === name);
+    if (styleOrder === 'ship') { const first = (n) => of(n).map((r) => r.ihod).filter(Boolean).sort()[0] ?? '9999'; return names.sort((a, b) => first(a).localeCompare(first(b)) || byName(a, b)); }
+    if (styleOrder === 'balance') { const bal = (n) => of(n).reduce((t, r) => t + (Number(r.sewBalance) || 0), 0); return names.sort((a, b) => bal(b) - bal(a) || byName(a, b)); }
+    return names.sort(byName);
+  };
   // remarks and the weekly ok / not-ok marks live in their own small table (SQL update 2026-12-07); without it the page still works but cannot save them
   let notes = null;
   try { notes = await db.getSewingNotes(); } catch { notes = null; }
@@ -87,12 +102,12 @@ export async function render(el, { soNo }) {
       h('td.num.sew', sewIn), h('td.num', fmt.qty(Math.round(r.sewBalance))), h('td.mark-cell', markBtn), h('td', remark('remarks1', 'Remarks 1')), h('td', remark('remarks2', 'Remarks 2')), h('td', h(`span.${statusCls}`, r.status)));
   };
   const buildTable = () => {
-  const styleNames = [...new Set(rows.map((r) => r.styleName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  const styleNames = orderedStyles();
   const bodies = styleNames.map((name) => {
     const list = rows.filter((r) => r.styleName === name);
     if (sortMode === 'color') list.sort((a, b) => String(a.colorCode).localeCompare(String(b.colorCode)) || `${a.ihod ?? '9999'}|${a.poNo}|${a.itemNo ?? ''}`.localeCompare(`${b.ihod ?? '9999'}|${b.poNo}|${b.itemNo ?? ''}`));
     const season = list.find((r) => r.season)?.season, styleNo = list.find((r) => r.styleNo)?.styleNo;
-    const head = h('tr.style-head', { onclick: (e) => { const tb = e.currentTarget.parentElement; tb.classList.toggle('folded'); const f = tb.classList.contains('folded'); f ? folded.add(name) : folded.delete(name); e.currentTarget.querySelector('.chev').textContent = f ? '▶' : '▼'; } },
+    const head = h('tr.style-head', { onclick: (e) => { const tb = e.currentTarget.parentElement; tb.classList.toggle('folded'); const f = tb.classList.contains('folded'); f ? folded.add(name) : folded.delete(name); saveFolded(); e.currentTarget.querySelector('.chev').textContent = f ? '▶' : '▼'; syncSewFold(); } },
       h('td', { colSpan: cols.length }, h('span.chev', folded.has(name) ? '▶' : '▼'), ' ', h('strong', name), h('span.muted.small', `  ${[styleNo, season].filter(Boolean).join(' · ')}  ${list.length} lines · ${fmt.qty(sum(list, 'qty'))} pcs`)));
     return h(`tbody${folded.has(name) ? '.folded' : ''}`, { 'data-style': name }, head, ...list.map(lineRow), totalsRow('style-sub', `${name} subtotal`, list));
   });
@@ -121,13 +136,17 @@ export async function render(el, { soNo }) {
   // After any save: fresh order + per-line notes, table redrawn in place, and the sewing section below follows (its totals, balances and week marks come from the lines).
   const sewingHost = h('div');
   const drawSewing = () => { sewingHost.replaceChildren(sewingPanel(order, () => rows, notes, ctx)); applyStyleFilter(); };
+  // the sewing section follows the same folds as the table above
+  const syncSewFold = () => sewingHost.querySelectorAll('div.sew-block[data-style]').forEach((b) => { const f = folded.has(b.dataset.style); b.classList.toggle('folded', f); const c = b.querySelector('.chev'); if (c) c.textContent = f ? '▶' : '▼'; });
+  const setAllFolded = (fold) => { folded = fold ? new Set(rows.map((r) => r.styleName)) : new Set(); saveFolded(); redrawTable(); syncSewFold(); };
   const reloadData = async ({ sewing = true } = {}) => {
     order = await db.getOrder(soNo);
     if (lineNotes !== null) { try { lineNotes = await db.getSewingLines(); } catch { /* keep the old list */ } }
     rows = withNotes(order); redrawTable(); if (sewing) drawSewing(); return order;
   };
   // the section's own typing ("Sewing input" total, "Use", "Fill all") goes back to the automatic split of the lines
-  const ctx = { reloadData: () => reloadData({ sewing: false }), hasLines: lineNotes !== null,
+  const ctx = { reloadData: () => reloadData({ sewing: false }), hasLines: lineNotes !== null, orderedStyles: () => orderedStyles(), folded: () => folded,
+    toggleFold: (name) => { folded.has(name) ? folded.delete(name) : folded.add(name); saveFolded(); redrawTable(); syncSewFold(); },
     clearLines: async (styleId, code) => { if (lineNotes !== null) await db.clearSewingLineInputs(styleId, code); },
     // a week mark tapped in the section sets that mark on every line of the colour in that week
     markWeek: async (styleId, code, week, mark) => { const list = rows.filter((x) => x.styleId === styleId && x.colorCode === code && weekOf(x.ihod) === week).map((x) => ({ poNo: x.poNo, itemNo: itemKey(x) }));
@@ -139,7 +158,12 @@ export async function render(el, { soNo }) {
   const sortSel = h('select', { id: 'prod-sort', title: 'Order of the lines inside each style',
     onchange: () => { sortMode = sortSel.value; try { localStorage.setItem('prod-sort', sortMode); } catch { /* not saved */ } redrawTable(); } },
     h('option', { value: 'date', selected: sortMode === 'date' }, 'By shipment date'), h('option', { value: 'color', selected: sortMode === 'color' }, 'Colorwise (colour under style)'));
-  el.append(soNav(soNo, 'shipment'), h('h1', 'Production'), filter.el, h('div.row', h('label', 'Sort lines ', sortSel)),
+  const styleSel = h('select', { id: 'prod-style-sort', title: 'Order of the styles (table and sewing section)',
+    onchange: () => { styleOrder = styleSel.value; try { localStorage.setItem('prod-style-order', styleOrder); } catch { /* not saved */ } redrawTable(); drawSewing(); syncSewFold(); } },
+    h('option', { value: 'name', selected: styleOrder === 'name' }, 'Style A–Z'), h('option', { value: 'ship', selected: styleOrder === 'ship' }, 'Earliest shipment first'),
+    h('option', { value: 'balance', selected: styleOrder === 'balance' }, 'Biggest sewing balance first'));
+  el.append(soNav(soNo, 'shipment'), h('h1', 'Production'), filter.el, h('div.row', h('label', 'Sort styles ', styleSel), h('label', 'Sort lines ', sortSel),
+    h('button', { type: 'button', id: 'prod-expand-all', onclick: () => setAllFolded(false) }, 'Expand all'), h('button', { type: 'button', id: 'prod-collapse-all', onclick: () => setAllFolded(true) }, 'Collapse all')),
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
     lineNotes === null ? h('p.error', 'Line sewing input, remarks and marks cannot be saved yet: run the sewing lines SQL update (2026-12-09-sewing-lines.sql) in Supabase.') : '',
@@ -235,7 +259,9 @@ function sewingPanel(order, getRows, notes, ctx) {
       const fresh = (await reloadData()).styles.find((x) => x.id === s.id);
       blockEl.replaceWith(drawBlock(fresh));
     } }, 'Fill all from cutting report');
-    blockEl = h('div', { 'data-style': s.sap_name }, h('div.row', h('h3', s.sap_name), fillAll), h('div.table-wrap.sew-wrap', table));
+    const isFolded = ctx.folded?.().has(s.sap_name);
+    blockEl = h(`div.sew-block${isFolded ? '.folded' : ''}`, { 'data-style': s.sap_name },
+      h('div.row', h('h3.sew-head', { title: 'Fold / unfold this style', onclick: () => ctx.toggleFold?.(s.sap_name) }, h('span.chev', isFolded ? '▶' : '▼'), ' ', s.sap_name), fillAll), h('div.table-wrap.sew-wrap', table));
     return blockEl;
   };
   // update the typed-in row (balance, source, totals) without redrawing, so the cursor and scroll stay where they are
@@ -254,7 +280,9 @@ function sewingPanel(order, getRows, notes, ctx) {
     blockEl.querySelector('[data-t="in"]').textContent = fmt.qty(totIn);
     blockEl.querySelector('[data-t="bal"]').textContent = fmt.qty(Math.round(totBal));
   };
-  for (const s of order.styles) box.append(drawBlock(s));
+  const byName = new Map(order.styles.map((s) => [s.sap_name, s]));
+  const names = ctx.orderedStyles?.() ?? order.styles.map((s) => s.sap_name);
+  for (const s of [...names.map((n) => byName.get(n)).filter(Boolean), ...order.styles.filter((s) => !names.includes(s.sap_name))]) box.append(drawBlock(s));
   return box;
 }
 
