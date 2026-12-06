@@ -36,7 +36,7 @@ test('leadDaysFor: 15 for Jacket, Trouser (and Blazer), 10 for everything else',
   assert.equal(leadDaysFor('Jacket'), 15);
   assert.equal(leadDaysFor('Trouser'), 15);
   for (const t of ['Polo', 'Tee', 'Cap', 'Short Pant', 'Other', undefined, null]) assert.equal(leadDaysFor(t), 10);
-  assert.deepEqual(ITEM_TYPES, ['Polo', 'Tee', 'Cap', 'Jacket', 'Trouser', 'Short Pant', 'Dress', 'Blazer', 'Other']);
+  assert.deepEqual(ITEM_TYPES, ['Polo', 'Tee', 'Cap', 'Jacket', 'Trouser', 'Short Pant', 'Dress', 'Blazer', 'Sweat Shirt', 'Other']);
 });
 
 test('weekOf with a chosen opening day: the week is named by its opening day', () => {
