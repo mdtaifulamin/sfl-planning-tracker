@@ -322,6 +322,15 @@ export function createSupabaseDb(url, key) {
         return { upload: upload ?? null, lines: fixed.lines, soFixes: fixed.fixes };
       } catch { return { upload: upload ?? null, lines, soFixes: [] }; }
     },
+    /** new lines and Proposed IHOD moves of every upload since `since` (ISO, null = all), with the upload's date and file name */
+    async listShipmentChanges(since) {
+      const rows = await selectAll(() => {
+        let qy = sb.from('shipment_changes').select('*, shipment_uploads!inner(uploaded_at, file_name)').in('field', ['added', 'proposedIhod']);
+        if (since) qy = qy.gte('shipment_uploads.uploaded_at', since);
+        return qy.order('id');
+      });
+      return rows.map((r) => ({ ...rowToChange(r), uploadedAt: r.shipment_uploads.uploaded_at, fileName: r.shipment_uploads.file_name }));
+    },
     async getShipmentChanges(uploadId) {
       return (await selectAll(() => sb.from('shipment_changes').select('*').eq('upload_id', uploadId).order('id'))).map(rowToChange);
     },

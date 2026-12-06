@@ -380,6 +380,12 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       const { lines, fixes } = fixSoNumbers(all, known, poToSo);
       return JSON.parse(JSON.stringify({ upload: uploads.at(-1) ?? null, lines, soFixes: fixes }));
     },
+    async listShipmentChanges(since) {
+      need();
+      const up = new Map((data.shipment_uploads ?? []).map((u) => [u.id, u]));
+      return (data.shipment_changes ?? []).filter((c) => ['added', 'proposedIhod'].includes(c.field) && up.has(c.upload_id) && (!since || up.get(c.upload_id).uploaded_at >= since))
+        .map((c) => ({ ...rowToChange(c), uploadedAt: up.get(c.upload_id).uploaded_at, fileName: up.get(c.upload_id).file_name }));
+    },
     async getShipmentChanges(uploadId) {
       need();
       return (data.shipment_changes ?? []).filter((c) => c.upload_id === uploadId).map(rowToChange);
