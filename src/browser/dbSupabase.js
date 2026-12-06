@@ -335,8 +335,9 @@ export function createSupabaseDb(url, key) {
     },
     // ── pre-production (supabase/updates/2026-12-19-preproduction.sql): every style from the app + what the planner fills after the PP meeting ──
     async listPreproduction() {
-      const [list, pp] = await Promise.all([selectAll(() => sb.from('pp_style_list').select('*').order('so_no')), selectAll(() => sb.from('preproduction').select('*'))]);
-      return { list, pp };
+      const [list, pp, pos] = await Promise.all([selectAll(() => sb.from('pp_style_list').select('*').order('so_no')), selectAll(() => sb.from('preproduction').select('*')),
+        selectAll(() => sb.from('pos').select('style_id, style_no, season').order('id'))]);   // style no and season from the PO PDFs
+      return { list, pp, pos };
     },
     /** many styles at once (import): full rows, 200 a call */
     async savePreproductionMany(rows) {

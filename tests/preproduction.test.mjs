@@ -16,6 +16,17 @@ test('every style of the app is a row (pre-production filled or not), by SO then
   assert.equal(b.qty, 26857);
 });
 
+test('style no and season come from the PO PDFs when the style has none: season written short (W27FA → FA27, S27SU → SU27)', () => {
+  const list = [style({ style_id: 'a', boss_style_no: null, season: null }), style({ style_id: 'b', boss_style_no: '', season: '' }), style({ style_id: 'c', boss_style_no: '111', season: 'SP27' })];
+  const pos = [{ style_id: 'a', style_no: '50469102', season: 'W27FA Bulk' }, { style_id: 'a', style_no: '50469102', season: 'S27SU NOS Fullprice' },
+    { style_id: 'b', style_no: '50560023', season: 'EOSS SU27 push' }, { style_id: 'c', style_no: '999', season: 'W27FA' }];
+  const rows = ppRows(list, [], pos);
+  const by = Object.fromEntries(rows.map((r) => [r.styleId, r]));
+  assert.deepEqual([by.a.styleNo, by.a.season], ['50469102', 'FA27, SU27']);
+  assert.deepEqual([by.b.styleNo, by.b.season], ['50560023', 'SU27']);
+  assert.deepEqual([by.c.styleNo, by.c.season], ['111', 'SP27'], 'what the style already has wins');
+});
+
 test('flags: PP meeting not done, sample not approved, pilot not started — each only before the style ships', () => {
   const today = '2026-12-06';
   assert.deepEqual(ppFlags({ firstShip: '2027-02-02', pp: { sample_approval: 'Wait for App', pp_date: null, pilot_start: null } }, today), ['pp', 'sample', 'pilot']);

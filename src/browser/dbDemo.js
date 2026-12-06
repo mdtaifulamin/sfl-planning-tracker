@@ -398,7 +398,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
           boss_style_no: s.boss_style_no ?? null, season: s.season ?? null, item_type: s.item_type ?? 'Polo', order_qty: lines.reduce((t, l) => t + Number(l.qty || 0), 0),
           first_ship: dates[0] ?? null, last_ship: dates.at(-1) ?? null };
       }).filter((r) => r.so_no);
-      return JSON.parse(JSON.stringify({ list, pp: data.preproduction ?? [] }));
+      return JSON.parse(JSON.stringify({ list, pp: data.preproduction ?? [], pos: data.pos.map((p) => ({ style_id: p.style_id, style_no: p.style_no ?? null, season: p.season ?? null })) }));
     },
     async savePreproductionMany(rows) { for (const r of rows) await this.savePreproduction(r.styleId, r.values); },
     async savePreproduction(styleId, values) {

@@ -27,8 +27,8 @@ export async function render(el, _params, me) {
   box.append(wait);
 
   try {
-    const { list, pp } = await db.listPreproduction();
-    rows = ppRows(list, pp);
+    const { list, pp, pos } = await db.listPreproduction();
+    rows = ppRows(list, pp, pos);
   } catch (ex) {
     clear(box);
     msg.replaceChildren(h('div.notice.error', /preproduction|pp_style_list/.test(ex.message) ? 'The database update for Pre-production has not been run yet (supabase/updates/2026-12-19-preproduction.sql). Ask the admin.' : ex.message));

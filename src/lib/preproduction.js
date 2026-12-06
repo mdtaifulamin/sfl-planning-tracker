@@ -26,11 +26,29 @@ export function cleanPp(values) {
   return out;
 }
 
-/** @param {object[]} list pp_style_list rows @param {object[]} pp preproduction rows */
-export function ppRows(list, pp) {
+/** a PO's season written short: "W27FA Bulk" → FA27, "S27SU NOS Fullprice" → SU27, "EOSS SU27 push" → SU27 */
+export function shortSeason(s) {
+  const t = String(s ?? '').toUpperCase();
+  const a = /\b[SWFH](\d{2})(SU|FA|SP|HO|WI)\b/.exec(t);
+  if (a) return `${a[2]}${a[1]}`;
+  const b = /\b(SU|FA|SP|HO|WI)(\d{2})\b/.exec(t);
+  return b ? `${b[1]}${b[2]}` : '';
+}
+
+/** @param {object[]} list pp_style_list rows @param {object[]} pp preproduction rows @param {object[]} [pos] {style_id, style_no, season} from the PO PDFs */
+export function ppRows(list, pp, pos = []) {
   const by = new Map(pp.map((p) => [p.style_id, p]));
+  const fromPo = new Map();
+  for (const p of pos) {
+    const x = fromPo.get(p.style_id) ?? { nos: new Set(), seasons: new Set() };
+    if (p.style_no) x.nos.add(String(p.style_no).trim());
+    const ss = shortSeason(p.season); if (ss) x.seasons.add(ss);
+    fromPo.set(p.style_id, x);
+  }
+  const po = (id) => fromPo.get(id) ?? { nos: new Set(), seasons: new Set() };
   return list.map((s) => ({
-    styleId: s.style_id, soNo: s.so_no, buyer: s.buyer ?? '', styleName: s.sap_name, styleNo: s.boss_style_no ?? '', season: s.season ?? '',
+    styleId: s.style_id, soNo: s.so_no, buyer: s.buyer ?? '', styleName: s.sap_name,
+    styleNo: s.boss_style_no || [...po(s.style_id).nos].sort().join(', '), season: s.season || [...po(s.style_id).seasons].sort().join(', '),
     item: s.item_type ?? '', qty: Number(s.order_qty) || 0, firstShip: s.first_ship ?? null, lastShip: s.last_ship ?? null,
     pp: { ...EMPTY, ...Object.fromEntries(Object.entries(by.get(s.style_id) ?? {}).filter(([k]) => KEYS.has(k))) },
   })).sort((a, b) => a.soNo.localeCompare(b.soNo) || (a.firstShip ?? '9999').localeCompare(b.firstShip ?? '9999') || a.styleName.localeCompare(b.styleName));
