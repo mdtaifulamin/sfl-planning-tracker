@@ -32,11 +32,11 @@ test('weekBasisDate: proposed falls back to actual, both empty gives null', () =
   assert.equal(weekBasisDate({ proposedIhod: '2026-12-07', exfactoryDate: null }, 'exfactory'), '2026-12-07');
 });
 
-test('leadDaysFor: 15 for Jacket and Trouser, 10 for everything else', () => {
+test('leadDaysFor: 15 for Jacket, Trouser (and Blazer), 10 for everything else', () => {
   assert.equal(leadDaysFor('Jacket'), 15);
   assert.equal(leadDaysFor('Trouser'), 15);
   for (const t of ['Polo', 'Tee', 'Cap', 'Short Pant', 'Other', undefined, null]) assert.equal(leadDaysFor(t), 10);
-  assert.deepEqual(ITEM_TYPES, ['Polo', 'Tee', 'Cap', 'Jacket', 'Trouser', 'Short Pant', 'Other']);
+  assert.deepEqual(ITEM_TYPES, ['Polo', 'Tee', 'Cap', 'Jacket', 'Trouser', 'Short Pant', 'Dress', 'Blazer', 'Other']);
 });
 
 test('weekOf with a chosen opening day: the week is named by its opening day', () => {

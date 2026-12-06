@@ -33,7 +33,7 @@ export async function render(el, { soNo }) {
     help,
     msg, tableBox, legendBox, removedBox, flagsPanel(order));
 
-  // Item type per style (Jacket/Trouser need fabric 15 days before shipment, others 10) and expected fabric delivery per fabric.
+  // Item type per style (Jacket/Trouser/Blazer need fabric 15 days before shipment, others 10) and expected fabric delivery per fabric.
   const styleOf = (name) => order.styles.find((s) => s.sap_name === name);
   const fabricOf = (id) => order.styles.flatMap((s) => s.fabrics).find((f) => f.id === id);
   const itemTypeSelect = (name) => h('select.item-type', { title: 'Item type', 'data-style': name, onclick: (e) => e.stopPropagation(),
