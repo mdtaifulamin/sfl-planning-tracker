@@ -659,3 +659,9 @@ dialog.new-dialog section.new-week h3 { display: flex; flex-wrap: wrap; gap: 8px
 .new-table td.new-fab div { white-space: nowrap; font-size: 12.5px; line-height: 1.7; }
 .new-table .tag.t-new { background: #e3f4e6; color: #1b6e2a; } .new-table .tag.t-moved { background: #fff1d6; color: #8a5200; }
 .new-table .soon { color: #b42318; font-weight: 700; } .new-table .ok-text { color: #1b6e2a; }
+
+/* pop-up windows (Risks, Missing POs, New in buyer file): the body scrolls inside the window, header stays; one scroll, not one per table */
+dialog.risk-dialog[open] { display: flex; flex-direction: column; }
+dialog.risk-dialog .risk-head { flex: none; }
+dialog.risk-dialog .risk-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+dialog.new-dialog .table-wrap, dialog.missing-dialog .table-wrap { max-height: none; overflow-x: auto; overflow-y: visible; }
