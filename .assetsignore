@@ -1,0 +1,18 @@
+# .assetsignore — Cloudflare deploys from GitHub on every push; only the website files may go live
+# (index.html, styles.css, manifest.json, sw.js, icons/, src/, vendor/). Same format as .gitignore.
+.git
+.github
+.gitignore
+.assetsignore
+.superpowers/
+node_modules/
+dist/
+docs/
+supabase/
+tests/
+tools/
+package.json
+package-lock.json
+*.md
+vendor/update.sh
+__pycache__/
