@@ -3,7 +3,7 @@
 // pilot line, pilot start/end, remarks 2), and what is still open before the style ships.
 // Depends on: nothing. Used by: pages/preproduction.js, dbSupabase / dbDemo.
 
-export const SAMPLE_STATUS = ['', 'Approved', 'Wait for App', 'Rejected', 'Resubmitted'];
+export const SAMPLE_STATUS = ['', 'Approved', 'Wait for App', 'Carry Over', 'Rejected', 'Resubmitted'];
 export const PP_FIELDS = [
   { key: 'brand', label: 'Brand', kind: 'text', w: 90 }, { key: 'mm', label: 'M&M', kind: 'text', w: 80 },
   { key: 'sample_approval', label: 'Sample Approval', kind: 'sample', w: 120 }, { key: 'pp_date', label: 'PP Date', kind: 'date', w: 128 },

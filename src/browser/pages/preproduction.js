@@ -7,6 +7,8 @@ import { h, clear, fmt, helpNote, loadingView } from '../ui.js';
 import { loadExcelJS } from '../styledExcel.js';
 import { downloadBlob } from '../files.js';
 import { ppRows, ppFlags, PP_FIELDS, SAMPLE_STATUS } from '../../lib/preproduction.js';
+import { parsePpWorkbook, matchPpRecords } from '../../lib/ppImport.js';
+import { readWorkbookGrid } from '../files.js';
 
 const q = (n) => Number(n).toLocaleString('en-US');
 const todayIso = () => new Date().toLocaleDateString('en-CA');
@@ -45,7 +47,9 @@ export async function render(el, _params, me) {
       h('select', { id: 'pp-so', onchange: (e) => { so = e.target.value; drawTools(); draw(); } }, h('option', { value: 'all' }, `All SOs (${sos.length})`), sos.map((s) => h('option', { value: s, selected: s === so }, `SO ${s}`))),
       search, h('span.tool-sep'),
       h('div.chips', chip('all', 'All styles'), chip('pp', FLAG.pp), chip('sample', FLAG.sample), chip('pilot', FLAG.pilot)),
-      h('button', { id: 'pp-excel', type: 'button', 'data-icon': 'download', onclick: () => excel(shown()) }, 'Download Excel'));
+      h('button', { id: 'pp-excel', type: 'button', 'data-icon': 'download', onclick: () => excel(shown()) }, 'Download Excel'),
+      readOnly ? '' : h('label.btn', { 'data-icon': 'upload', title: 'Bring in pre-production already done in your old Excel (one sheet per SO)' }, 'Import old Excel',
+        h('input', { id: 'pp-import', type: 'file', accept: '.xlsx,.xls,.xlsm', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); } })));
   }
 
   async function save(row, key, value, input) {
@@ -62,7 +66,7 @@ export async function render(el, _params, me) {
     let input;
     if (f.kind === 'sample') {
       input = h('select', { disabled: readOnly, 'data-key': f.key, onchange: (e) => save(row, f.key, e.target.value, input) },
-        SAMPLE_STATUS.map((s) => h('option', { value: s, selected: s === (v ?? '') }, s || '—')));
+        [...SAMPLE_STATUS, ...(v && !SAMPLE_STATUS.includes(v) ? [v] : [])].map((s) => h('option', { value: s, selected: s === (v ?? '') }, s || '—')));
     } else {
       input = h('input', { type: f.kind === 'date' ? 'date' : 'text', value: v ?? '', disabled: readOnly, 'data-key': f.key,
         onchange: (e) => save(row, f.key, f.kind === 'date' ? (e.target.value || null) : e.target.value, input) });
@@ -100,6 +104,54 @@ export async function render(el, _params, me) {
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead', h('tr', head.map((t, i) => h(i >= 6 ? 'th.pp-edit' : 'th', t)))), h('tbody', body))));
     list.forEach(markFlags);
+  }
+
+  // ── import an old pre-production workbook: preview what matches, then fill (empty boxes only, or replace) ──
+  const importDialog = h('dialog.risk-dialog.missing-dialog', { id: 'pp-import-dialog' });
+  el.append(importDialog);
+  async function importFile(file) {
+    let m;
+    try {
+      const recs = parsePpWorkbook(await readWorkbookGrid(file));
+      if (!recs.length) throw new Error('No pre-production rows found: the sheets need a header row with "Style Name".');
+      m = matchPpRecords(recs, rows.map((r) => ({ style_id: r.styleId, so_no: r.soNo, sap_name: r.styleName })));
+    } catch (ex) { msg.replaceChildren(h('div.notice.error', ex.message)); return; }
+    const withData = m.matched.filter((x) => Object.keys(x.values).length);
+    let mode = 'empty';
+    const note = h('div');
+    const plan = () => withData.map((x) => {
+      const row = rows.find((r) => r.styleId === x.styleId);
+      const vals = mode === 'replace' ? x.values : Object.fromEntries(Object.entries(x.values).filter(([k]) => row.pp[k] == null || row.pp[k] === ''));
+      return { row, vals };
+    }).filter((p) => Object.keys(p.vals).length);
+    const sos = (list) => [...new Set(list.map((x) => x.soNo))];
+    const summary = h('div');
+    const drawSummary = () => {
+      const p = plan();
+      clear(summary).append(h('p', h('b', `${p.length} style(s)`), ` will get ${p.reduce((t, x) => t + Object.keys(x.vals).length, 0)} value(s) from ${file.name}.`));
+    };
+    const modeSel = h('select', { id: 'pp-import-mode', onchange: (e) => { mode = e.target.value; drawSummary(); } },
+      h('option', { value: 'empty' }, 'Fill only empty boxes (keep what is already in the app)'), h('option', { value: 'replace' }, 'Replace with the Excel values where the Excel has one'));
+    const go = h('button.primary', { id: 'pp-import-go', type: 'button', onclick: async () => {
+      const p = plan();
+      go.disabled = true; note.replaceChildren(h('p.muted', `Saving ${p.length} style(s)…`));
+      try {
+        await db.savePreproductionMany(p.map(({ row, vals }) => ({ styleId: row.styleId, values: { ...row.pp, ...vals } })));
+        for (const { row, vals } of p) Object.assign(row.pp, vals);
+        importDialog.close(); msg.replaceChildren(h('div.notice.ok', `Imported: ${p.length} style(s) updated from ${file.name}.`)); drawTools(); draw();
+      } catch (ex) { go.disabled = false; note.replaceChildren(h('div.notice.error', ex.message)); }
+    } }, 'Import');
+    const listOf = (title, items, fmtItem) => (items.length ? h('details', h('summary', `${title} (${items.length})`), h('p.small.muted', items.slice(0, 300).map(fmtItem).join(' · '))) : '');
+    drawSummary();
+    clear(importDialog).append(
+      h('div.risk-head', h('h2', 'Import old pre-production Excel'), h('button.risk-close', { type: 'button', onclick: () => importDialog.close() }, 'Close')),
+      h('div.risk-body',
+        h('p', `${m.matched.length} style(s) match the app in ${sos(m.matched).length} SO(s); ${withData.length} of them have pre-production filled in the Excel.`),
+        listOf('SOs not in the app (skipped)', sos(m.noSo), (s) => `SO ${s}`),
+        listOf('Styles not found in their SO (skipped — fill them by hand)', m.noStyle, (x) => `${x.styleName} (SO ${x.soNo})`),
+        h('label', 'How: ', modeSel), summary, note,
+        h('div.row.compact', h('span', { style: { flex: '1' } }), h('button', { type: 'button', onclick: () => importDialog.close() }, 'Cancel'), go)));
+    importDialog.showModal();
   }
 
   async function excel(list) {

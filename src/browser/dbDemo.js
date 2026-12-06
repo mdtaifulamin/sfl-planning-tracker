@@ -400,6 +400,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       }).filter((r) => r.so_no);
       return JSON.parse(JSON.stringify({ list, pp: data.preproduction ?? [] }));
     },
+    async savePreproductionMany(rows) { for (const r of rows) await this.savePreproduction(r.styleId, r.values); },
     async savePreproduction(styleId, values) {
       need();
       data.preproduction ??= [];

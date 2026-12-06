@@ -36,3 +36,33 @@ def check_preproduction_lists_styles_saves_and_downloads(page, base, fx):
     assert head[:5] == ['SO', 'Buyer', 'Style Name', 'Style- No', 'Season'] and head[-1] == 'Remarks2', head
     vals = [c.value for c in ws[2]]
     assert vals[0] == 'SO-3525' and vals[2] == style and vals[12] == 'Emb & Print', vals
+
+def check_preproduction_import_old_excel(page, base, fx):
+    from openpyxl import Workbook
+    import datetime
+    save_so(page, base, fx)
+    page.goto(base + '#/preproduction'); page.wait_for_selector('#pp-table')
+    first = page.locator('#pp-table tbody tr[data-style]').first
+    style = first.locator('td.pp-style').inner_text()
+    first.locator('input[data-key="operations"]').fill('Kept'); first.locator('input[data-key="operations"]').press('Tab')
+    page.wait_for_timeout(300)
+    wb = Workbook(); ws = wb.active; ws.title = 'SO-3525'
+    ws.append(['Hugo Boss'])
+    ws.append(['SO', 'Buyer', 'Style Name', 'Item', 'Order qty', 'Ship date', 'PP Date', 'Season', 'O/P', 'Pilot ', 'Pilot Line', 'Pilot Start date', 'Pilot End date', 'Remarks'])
+    ws.append([3525, 'Hugo Boss', style.lower(), None, 10, None, datetime.datetime(2026, 11, 24), 'FA27', 'From Excel', 'Yes', 'L-7', datetime.datetime(2026, 12, 1), None, 'old'])
+    ws.append([3525, 'Hugo Boss', 'NOT A STYLE', None, 1, None, None, None, 'X', None, None, None, None, None])
+    ws2 = wb.create_sheet('SO-2983'); ws2.append(['Hugo Boss']); ws2.append(['SO', 'Buyer', 'Style Name', 'PP Date']); ws2.append([2983, 'Hugo Boss', 'OLD', datetime.datetime(2025, 1, 1)])
+    p = os.path.join(tempfile.mkdtemp(), 'PPM - List SO Wise.xlsx'); wb.save(p)
+    page.set_input_files('#pp-import', p)
+    page.wait_for_selector('#pp-import-dialog[open]')
+    txt = page.inner_text('#pp-import-dialog')
+    assert '1 style(s) match' in txt and 'SOs not in the app (skipped) (1)' in txt and 'Styles not found' in txt, txt
+    page.click('#pp-import-go')
+    page.wait_for_selector('.notice.ok:has-text("Imported")')
+    row = page.locator('#pp-table tbody tr[data-style]').filter(has_text=style).first
+    assert row.locator('input[data-key="operations"]').input_value() == 'Kept', 'empty-only: what was typed in the app stays'
+    assert row.locator('input[data-key="pilot_line"]').input_value() == 'L-7'
+    assert row.locator('input[data-key="pp_date"]').input_value() == '2026-11-24'
+    page.reload(); page.wait_for_selector('#pp-table')
+    row = page.locator('#pp-table tbody tr[data-style]').filter(has_text=style).first
+    assert row.locator('input[data-key="pilot"]').input_value() == 'Yes', 'saved'

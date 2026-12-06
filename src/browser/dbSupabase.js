@@ -338,6 +338,12 @@ export function createSupabaseDb(url, key) {
       const [list, pp] = await Promise.all([selectAll(() => sb.from('pp_style_list').select('*').order('so_no')), selectAll(() => sb.from('preproduction').select('*'))]);
       return { list, pp };
     },
+    /** many styles at once (import): full rows, 200 a call */
+    async savePreproductionMany(rows) {
+      for (let i = 0; i < rows.length; i += 200) {
+        ok(await sb.from('preproduction').upsert(rows.slice(i, i + 200).map((r) => ({ style_id: r.styleId, ...cleanPp(r.values), updated_at: new Date().toISOString() })), { onConflict: 'style_id' }));
+      }
+    },
     async savePreproduction(styleId, values) {
       ok(await sb.from('preproduction').upsert({ style_id: styleId, ...cleanPp(values), updated_at: new Date().toISOString() }, { onConflict: 'style_id' }));
     },
