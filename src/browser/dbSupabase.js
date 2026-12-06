@@ -7,6 +7,7 @@ import { isCommonItem } from '../lib/commonItems.js';
 import { flagKey } from '../lib/checks.js';
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
+import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -152,6 +153,13 @@ export function createSupabaseDb(url, key) {
     async getSettings() {
       return { buyers: ok(await sb.from('buyers').select('*').order('name')), profiles: ok(await sb.from('profiles').select('*').order('name')) };
     },
+    /** the day a shipment week opens on (0 = Sunday … 6 = Saturday), one setting for everyone; Monday when not set or the table is not there yet */
+    async getWeekStart() {
+      const res = await sb.from('app_settings').select('value').eq('key', 'ship_week_start').maybeSingle();
+      if (res.error) { if (/app_settings/.test(res.error.message ?? '')) return 1; ok(res); }
+      return cleanWeekStart(res.data?.value);
+    },
+    async saveWeekStart(n) { ok(await sb.from('app_settings').upsert({ key: 'ship_week_start', value: cleanWeekStart(n) }, { onConflict: 'key' })); },
     async saveBuyer(b) { ok(await sb.from('buyers').update({ last_country: b.last_country, address_map: b.address_map }).eq('id', b.id)); },
     async saveStyleAllowances(styleId, cut, sew) { ok(await sb.from('styles').update({ cut_pct: cut, sew_pct: sew }).eq('id', styleId)); },
 

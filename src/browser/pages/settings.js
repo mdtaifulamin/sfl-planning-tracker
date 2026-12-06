@@ -3,6 +3,7 @@
 // Depends on: db, ui, lib/countries. Used by: app.js route #/settings.
 import { db } from '../db.js';
 import { newSoLayout, setNewSoLayout } from '../layout.js';
+import { WEEKDAYS } from '../../lib/shipmentWeeks.js';
 import { h } from '../ui.js';
 import { DEFAULT_ADDRESS_MAP } from '../../lib/countries.js';
 import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../../lib/userRoles.js';
@@ -10,7 +11,7 @@ import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../
 export async function render(el, _params, me) {
   const { buyers, profiles } = await db.getSettings();
   const countries = [...new Set([...Object.values(DEFAULT_ADDRESS_MAP), ...buyers.flatMap((b) => Object.values(b.address_map ?? {}))])].sort();
-  el.append(h('h1', 'Settings'), layoutCard());
+  el.append(h('h1', 'Settings'), layoutCard(), await weekCard(me));
   await db.trimLog();   // the change log keeps the last 90 days only
   const size = await db.getDatabaseSize();
   const pct = Math.min(100, (size.bytes / size.limitBytes) * 100);
@@ -112,4 +113,20 @@ function layoutCard() {
   return h('div.card', { id: 'layout-card' }, h('h2', 'Layout'),
     h('label.switch-row', box, h('span', h('b', 'New SO layout'), h('span.muted.small', ' — SO Overview page, Orders › SO › page trail, tabs Overview · Fabric · Production · Setup ▾, and style names on the Shipments file and Today screens open the style in its SO.'))),
     h('p.muted.small', 'Only this browser changes; your data stays the same. Turn it off any time to get the usual layout back.'), note);
+}
+
+// Shipment week: the day a week opens on, for the Shipments file and the Today screen. One setting for everyone; only an admin changes it.
+async function weekCard(me) {
+  const isAdmin = !!me?.is_admin;
+  const now = await db.getWeekStart().catch(() => 1);
+  const note = h('div');
+  const pick = h('select', { id: 'week-start', disabled: !isAdmin, onchange: async () => {
+    try { await db.saveWeekStart(Number(pick.value)); note.replaceChildren(h('div.notice.ok', `Saved. Shipment weeks now open on ${WEEKDAYS[Number(pick.value)]} for everyone.`)); }
+    catch (ex) { note.replaceChildren(h('div.notice.error', /app_settings/.test(ex.message) ? 'The database update for this setting has not been run yet (supabase/updates/2026-12-17-app-settings.sql).' : ex.message)); pick.value = String(now); }
+  } }, WEEKDAYS.map((d, i) => h('option', { value: String(i), selected: i === now }, d)));
+  const end = (i) => WEEKDAYS[(i + 6) % 7];
+  return h('div.card', { id: 'week-card' }, h('h2', 'Shipment week'),
+    h('label', 'A shipment week opens on ', pick),
+    h('p.muted.small', `Used by the Shipments file and the Today screen. Now: ${WEEKDAYS[now]} to ${end(now)}, named by its ${WEEKDAYS[now]}; a week counts in the month it opens in. `,
+      isAdmin ? 'This changes the weeks for everyone.' : 'Only an admin can change it.'), note);
 }

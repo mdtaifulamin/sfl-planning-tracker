@@ -37,6 +37,7 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-14-balance-adjust.sql" >/dev/null && echo "BALANCE ADJUST UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-14-balance-adjust.sql" >/dev/null
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-15-indexes.sql" >/dev/null && echo "INDEXES UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-15-indexes.sql" >/dev/null
 "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-16-style-ok.sql" >/dev/null && echo "STYLE OK UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-16-style-ok.sql" >/dev/null
+"${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-17-app-settings.sql" >/dev/null && echo "APP SETTINGS UPDATE SCRIPT OK (run twice)" && "${PSQL[@]}" -d t -f "$HERE/../updates/2026-12-17-app-settings.sql" >/dev/null
 # and on a database created from the original Phase 1 schema (what is live)
 "${PSQL[@]}" -c "create database old" >/dev/null
 sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null   # roles are cluster-wide, already created
@@ -85,3 +86,6 @@ sed '/^create role/d' "$HERE/stub_supabase.sql" | "${PSQL[@]}" -d old >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-14-balance-adjust.sql" >/dev/null
 "${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-14-balance-adjust.sql" >/dev/null
 "${PSQL[@]}" -d old -At -c "select 'OLD DB BALANCE ADJUST: ' || count(*) from information_schema.columns where table_name = 'shipment_fabric_notes' and column_name = 'balance_adjust'"
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-17-app-settings.sql" >/dev/null
+"${PSQL[@]}" -d old -f "$HERE/../updates/2026-12-17-app-settings.sql" >/dev/null
+"${PSQL[@]}" -d old -At -c "select 'OLD DB APP SETTINGS: ' || count(*) from information_schema.tables where table_name = 'app_settings'"

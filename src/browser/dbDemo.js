@@ -10,6 +10,7 @@ import { flagKey } from '../lib/checks.js';
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
+import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -208,6 +209,8 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       save(); return { ok: true };
     },
     async getSettings() { need(); return JSON.parse(JSON.stringify({ buyers: data.buyers, profiles: data.profiles.map(({ password, ...p }) => p) })); },
+    async getWeekStart() { need(); return cleanWeekStart(data.app_settings?.ship_week_start); },
+    async saveWeekStart(n) { need(); data.app_settings = { ...(data.app_settings ?? {}), ship_week_start: cleanWeekStart(n) }; save(); },
     async saveBuyer(b) { need(); stamp(Object.assign(data.buyers.find((x) => x.id === b.id), { last_country: b.last_country, address_map: b.address_map })); save(); },
     async saveStyleAllowances(styleId, cut, sew) { need(); stamp(Object.assign(data.styles.find((s) => s.id === styleId), { cut_pct: cut, sew_pct: sew })); save(); },
 

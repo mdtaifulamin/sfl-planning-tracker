@@ -1,6 +1,6 @@
 // shipments.js — the Shipments screen: upload the buyer's ex-factory plan file, pick ONE shipment week (or month) and see it
 // as the owner's "24-Nov" sheet (pages/weekSheet.js), with what is at risk and what the buyer moved for that week.
-// Weeks are named by their Monday (Mon–Thu in that week, Fri–Sun in the Monday before). "As of" shows fabric and cutting
+// Weeks are named by their opening day (Settings › Shipment week; Monday unless an admin changes it). "As of" shows fabric and cutting
 // as they stood on a past day. Lines of SOs or POs that are not in the app are shown greyed. Typed values (scan qty, TR,
 // cutting status, corrections, merchandiser) are saved as they are typed; a correction changes the balances, totals and risk.
 // Depends on: db.js, ui.js, files, weekSheet, lib/weekSheetGrid, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
@@ -13,7 +13,7 @@ import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
 import { buildWeekSheet, periodsOf, correctionWrites, adjustWrites } from '../../lib/shipmentSheet.js';
 import { weekFabricSummary, RIB_PARTS } from '../../lib/weekFabricSummary.js';
-import { weekOf, monthOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
+import { weekOf, monthOf, weekBasisDate, WEEKDAYS } from '../../lib/shipmentWeeks.js';
 import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
 import { weekSheetLayout, pendingLayout } from '../../lib/sheetLayout.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
@@ -27,7 +27,7 @@ const showValue = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fmt.date(v) : v === ''
 const monthName = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export async function render(el) {
-  const state = { plan: { upload: null, lines: [] }, changes: [], orders: new Map(), notes: { lines: [], fabrics: [] }, asOf: '', basis: 'proposed', mode: 'week', period: '', sheet: null };
+  const state = { plan: { upload: null, lines: [] }, changes: [], orders: new Map(), notes: { lines: [], fabrics: [] }, asOf: '', weekStart: 1, basis: 'proposed', mode: 'week', period: '', sheet: null };
   const err = h('div.error');
   const result = h('p.muted', { id: 'plan-result' });
   // The risks open in a window (button next to Download); the week sheet and the risk table both have Excel-style column filters.
@@ -61,6 +61,7 @@ export async function render(el) {
 
   async function load() {
     // the plan, the typed values and the orders are read side by side (not one after the other): much faster with many SOs
+    const weekStartP = db.getWeekStart().catch(() => 1);   // Settings › Shipment week (one for everyone)
     const notesP = db.getShipmentNotes().then((n) => { notesMissing = false; return n; })
       // typed values live in tables from the shipment-sheet SQL update; without them the page still shows the plan (nothing typed can be saved)
       .catch(() => { notesMissing = true; return { lines: [], fabrics: [] }; });
@@ -70,7 +71,8 @@ export async function render(el) {
     const sos = [...new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))];
     const [changes, notes, read] = await Promise.all([
       state.plan.upload ? db.getShipmentChanges(state.plan.upload.id) : [], notesP, readOrders(db, sos, { onProgress: (n, of) => wait.say(`Loading orders… ${n} of ${of}`) })]);
-    state.changes = changes; state.notes = notes;
+    state.changes = changes; state.notes = notes; state.weekStart = await weekStartP;
+    periodSel.title = `Shipment weeks open on ${WEEKDAYS[state.weekStart]} (Settings › Shipment week)`;
     state.orders = new Map(read.orders.map((o) => [o.so_no, o]));
     // an SO that still could not be read is named, so its lines are not mistaken for "not in the app"
     state.unread = read.failed.map((f) => f.soNo);
@@ -94,11 +96,11 @@ export async function render(el) {
   }
 
   // ───────── period (week or month) ─────────
-  const periodOfLine = (l) => { const d = weekBasisDate(l, state.basis); return !d ? null : state.mode === 'month' ? monthOf(d) : weekOf(d); };
-  const periodOfDate = (iso) => (!iso ? null : state.mode === 'month' ? monthOf(iso) : weekOf(iso));
+  const periodOfLine = (l) => { const d = weekBasisDate(l, state.basis); return !d ? null : state.mode === 'month' ? monthOf(d, state.weekStart) : weekOf(d, state.weekStart); };
+  const periodOfDate = (iso) => (!iso ? null : state.mode === 'month' ? monthOf(iso, state.weekStart) : weekOf(iso, state.weekStart));
   const periodName = (k) => (state.mode === 'month' ? monthName(k) : `Shipment: ${fmt.date(k)}`);
   function fillPeriods() {
-    const periods = periodsOf(state.plan.lines, state.mode, state.basis);
+    const periods = periodsOf(state.plan.lines, state.mode, state.basis, state.weekStart);
     if (!periods.includes(state.period)) {
       // the week (or month) the planner looked at last, unless it is already past; otherwise the current one
       const now = periodOfDate(today());
@@ -112,7 +114,7 @@ export async function render(el) {
     return periods;
   }
   const step = (n) => {
-    const periods = periodsOf(state.plan.lines, state.mode, state.basis);
+    const periods = periodsOf(state.plan.lines, state.mode, state.basis, state.weekStart);
     const next = periods[periods.indexOf(state.period) + n];
     if (next) { state.period = next; draw(); }
   };
@@ -166,7 +168,7 @@ export async function render(el) {
   }
 
   // ───────── the sheet ─────────
-  const sheetNow = () => buildWeekSheet({ lines: state.plan.lines, orders: state.orders, notes: state.notes, period: state.period, mode: state.mode, basis: state.basis, asOf: state.asOf || null });
+  const sheetNow = () => buildWeekSheet({ lines: state.plan.lines, orders: state.orders, notes: state.notes, period: state.period, mode: state.mode, basis: state.basis, asOf: state.asOf || null, weekStart: state.weekStart });
   const guard = (fn) => async (...a) => { try { showError(err, null); await fn(...a); } catch (ex) { showError(err, ex); } };
   const mergeLineNote = (line, values) => {
     let n = state.notes.lines.find((x) => x.poNo === line.poNo && x.itemNo === line.itemNo && x.seq === line.seq);

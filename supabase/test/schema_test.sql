@@ -267,7 +267,19 @@ do $$ begin
   exception when check_violation then null; end;
   delete from sap_consumption where style_name = 'DERESO222';
 end $$;
+do $$ begin   -- a planner (not admin) reads the shared settings but cannot change the shipment week start
+  perform * from app_settings;
+  begin insert into app_settings (key, value) values ('ship_week_start', '6'); raise exception 'a planner changed the week start';
+  exception when insufficient_privilege then null; end;
+end $$;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);   -- back to the admin for the checks below
+do $$ begin   -- the admin sets it; only 0..6 accepted
+  insert into app_settings (key, value) values ('ship_week_start', '6') on conflict (key) do update set value = excluded.value;
+  if (select (value)::int from app_settings where key = 'ship_week_start') <> 6 then raise exception 'week start not saved'; end if;
+  begin update app_settings set value = '9' where key = 'ship_week_start'; raise exception 'week start 9 accepted';
+  exception when check_violation then null; end;
+  delete from app_settings where key = 'ship_week_start';
+end $$;
 do $$ begin
   begin perform restore_fabric(current_setting('app.rid')::uuid); raise exception 'restored after 15 days';
   exception when others then if sqlerrm = 'restored after 15 days' then raise; end if; end;

@@ -91,6 +91,14 @@ test('periodsOf: sorted, one per week or month, lines without a date left out', 
   assert.deepEqual(periodsOf(lines, 'month', 'proposed'), ['2026-12']);
 });
 
+test('periodsOf and buildWeekSheet follow the chosen week opening day', () => {
+  const lines = [line({ proposedIhod: '2026-12-05' }), line({ itemNo: '00020', proposedIhod: '2026-12-11' }), line({ itemNo: '00030', proposedIhod: '2026-12-12' })];
+  assert.deepEqual(periodsOf(lines, 'week', 'proposed', 6), ['2026-12-05', '2026-12-12']);          // Saturday weeks
+  assert.deepEqual(periodsOf(lines, 'week', 'proposed'), ['2026-11-30', '2026-12-07']);             // Monday weeks (default)
+  const sat = buildWeekSheet({ lines, orders: new Map(), notes: none, period: '2026-12-05', mode: 'week', basis: 'proposed', weekStart: 6 });
+  assert.equal(sat.blocks.flatMap((b) => b.lines).length, 2, 'Sat 05 and Fri 11 Dec are in the week opening Sat 05 Dec');
+});
+
 // ───────── cumulative fabric rows: one row per fabric + color for the whole style, not per country ─────────
 const twoCountries = () => {
   const o = miniOrder({ cutDay: [{ style_id: 's1', color_code: '001', day: '2026-11-20', cut_total: 1500 }] });

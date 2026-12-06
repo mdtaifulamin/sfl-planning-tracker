@@ -18,14 +18,14 @@ const rangeFrom = (from, to) => (from && to && from <= to ? from : null);
 const earlier = (a, b) => (a && b ? (a < b ? a : b) : a ?? b ?? null);
 const ZERO = () => ({ orderQty: 0, scanQty: 0, shortQty: 0, fabricQty: 0, received: 0, adjust: 0, deliBal: 0, colorQty: 0, cutQty: 0, cutBal: 0 });
 
-const periodOf = (line, mode, basis) => {
+const periodOf = (line, mode, basis, weekStart = 1) => {
   const d = weekBasisDate(line, basis);
-  return mode === 'month' ? monthOf(d) : weekOf(d);
+  return mode === 'month' ? monthOf(d, weekStart) : weekOf(d, weekStart);
 };
 
 /** @returns {string[]} sorted period keys (Mondays, or YYYY-MM in month mode) that have at least one dated line */
-export function periodsOf(lines, mode = 'week', basis = 'proposed') {
-  return [...new Set(lines.map((l) => periodOf(l, mode, basis)).filter(Boolean))].sort();
+export function periodsOf(lines, mode = 'week', basis = 'proposed', weekStart = 1) {
+  return [...new Set(lines.map((l) => periodOf(l, mode, basis, weekStart)).filter(Boolean))].sort();
 }
 
 const factCache = new WeakMap();   // order object -> Map(asOf -> {fabric, cut})
@@ -126,10 +126,10 @@ const addTo = (t, u) => { for (const k of Object.keys(t)) t[k] = r3(t[k] + u[k])
  * @param {{lines:object[], orders:Map<string,object>, notes:{lines:object[],fabrics:object[]}, period:string, mode:'week'|'month', basis:string, asOf:string|null}} p
  * @returns {{blocks: object[], totals: object}} see docs/superpowers/plans/2026-12-02-week-sheet-a.md
  */
-export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', basis = 'proposed', asOf = null }) {
+export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', basis = 'proposed', asOf = null, weekStart = 1 }) {
   const lineNotes = new Map((notes?.lines ?? []).map((n) => [`${n.poNo}|${n.itemNo}|${n.seq}`, n]));
   const blocks = new Map();
-  const mine = lines.filter((l) => periodOf(l, mode, basis) === period)
+  const mine = lines.filter((l) => periodOf(l, mode, basis, weekStart) === period)
     .sort((a, b) => (weekBasisDate(a, basis) ?? '').localeCompare(weekBasisDate(b, basis) ?? '') || `${a.poNo}|${a.itemNo}|${String(a.seq).padStart(4, '0')}`.localeCompare(`${b.poNo}|${b.itemNo}|${String(b.seq).padStart(4, '0')}`));
   for (const line of mine) {
     const order = orders.get(line.soNo) ?? null;
