@@ -497,3 +497,17 @@ test('routine: own tasks, team routine for admins, copy team routine, ticks per 
   await db.deleteRoutineTask(id);
   assert.equal((await db.listRoutine()).mine.length, 1);
 });
+
+test('pre-production: every style is listed with SO, buyer, qty and ship dates; planner values are saved and cleaned', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  let { list, pp } = await db.listPreproduction();
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].so_no, list[0].buyer, list[0].order_qty, list[0].first_ship], ['30003525', 'HUGO BOSS', 30, '2026-12-29']);
+  assert.deepEqual(pp, []);
+  await db.savePreproduction(list[0].style_id, { operations: ' Emb ', pp_date: '2026-11-24', bogus: 'x' });
+  await db.savePreproduction(list[0].style_id, { sample_approval: 'Approved' });
+  ({ pp } = await db.listPreproduction());
+  assert.deepEqual([pp[0].operations, pp[0].pp_date, pp[0].sample_approval, pp[0].bogus], ['Emb', '2026-11-24', 'Approved', undefined]);
+});

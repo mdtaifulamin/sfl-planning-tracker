@@ -249,6 +249,9 @@ do $$ begin
   exception when insufficient_privilege then null; end;
   begin insert into sap_consumption (style_name, material, qty_per_dozen) values ('RO', '1', 1); raise exception 'a read-only user could add SAP consumption';
   exception when insufficient_privilege then null; end;
+  if (select count(*) from pp_style_list) < 1 then raise exception 'a read-only user cannot read the pre-production list'; end if;
+  begin insert into preproduction (style_id, operations) select id, 'RO' from styles limit 1; raise exception 'a read-only user could write pre-production';
+  exception when insufficient_privilege then null; end;
   begin update profiles set read_only = false where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a read-only user lifted their own limit';
   exception when insufficient_privilege then null; end;
   if (select read_only from profiles where user_id = '00000000-0000-0000-0000-00000000000b') is not true then raise exception 'the limit was lifted'; end if;
@@ -259,6 +262,14 @@ do $$ begin insert into buyers (name) values ('ADMIN CAN WRITE'); delete from bu
 reset role; update profiles set read_only = false where user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b');
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 do $$ begin insert into buyers (name) values ('PLANNER CAN WRITE'); delete from buyers where name = 'PLANNER CAN WRITE'; end $$;
+do $$ declare sid uuid; begin   -- a planner fills pre-production after the PP meeting; the list shows every style with SO and buyer
+  select style_id into sid from pp_style_list where so_no = '30003525' and sap_name = 'PADDY PROX6736';
+  if sid is null then raise exception 'style missing from pp_style_list'; end if;
+  insert into preproduction (style_id, sample_approval, pp_date, operations) values (sid, 'Approved', '2026-11-24', 'Emb')
+    on conflict (style_id) do update set operations = excluded.operations;
+  if (select operations from preproduction where style_id = sid) <> 'Emb' then raise exception 'pre-production not saved'; end if;
+  if (select buyer from pp_style_list where style_id = sid) <> 'HUGO BOSS' then raise exception 'buyer missing in pp_style_list'; end if;
+end $$;
 do $$ begin
   insert into sap_consumption (style_name, material, unit, qty_per_dozen) values ('DERESO222', '1500082725', 'KG', 3.243);
   begin insert into sap_consumption (style_name, material, qty_per_dozen) values ('DERESO222', '1500082725', 1); raise exception 'the same style + material twice';

@@ -14,6 +14,7 @@ import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
 import { cleanTask } from '../lib/routine.js';
+import { cleanPp } from '../lib/preproduction.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -386,6 +387,25 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       const up = new Map((data.shipment_uploads ?? []).map((u) => [u.id, u]));
       return (data.shipment_changes ?? []).filter((c) => ['added', 'proposedIhod'].includes(c.field) && up.has(c.upload_id) && (!since || up.get(c.upload_id).uploaded_at >= since))
         .map((c) => ({ ...rowToChange(c), uploadedAt: up.get(c.upload_id).uploaded_at, fileName: up.get(c.upload_id).file_name }));
+    },
+    async listPreproduction() {
+      need();
+      const list = data.styles.map((s) => {
+        const so = data.sales_orders.find((o) => o.id === s.so_id);
+        const lines = data.sap_lines.filter((l) => l.style_id === s.id);
+        const dates = lines.map((l) => l.delivery_date).filter(Boolean).sort();
+        return { style_id: s.id, so_no: so?.so_no, so_status: so?.status, buyer: data.buyers.find((b) => b.id === so?.buyer_id)?.name ?? null, sap_name: s.sap_name,
+          boss_style_no: s.boss_style_no ?? null, season: s.season ?? null, item_type: s.item_type ?? 'Polo', order_qty: lines.reduce((t, l) => t + Number(l.qty || 0), 0),
+          first_ship: dates[0] ?? null, last_ship: dates.at(-1) ?? null };
+      }).filter((r) => r.so_no);
+      return JSON.parse(JSON.stringify({ list, pp: data.preproduction ?? [] }));
+    },
+    async savePreproduction(styleId, values) {
+      need();
+      data.preproduction ??= [];
+      const r = data.preproduction.find((p) => p.style_id === styleId);
+      if (r) Object.assign(r, cleanPp(values)); else data.preproduction.push({ style_id: styleId, ...cleanPp(values) });
+      save();
     },
     async listRoutine() {
       need();

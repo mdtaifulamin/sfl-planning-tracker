@@ -27,6 +27,7 @@ const routes = [
   ['#/today', () => import('./pages/today.js')],
   ['#/received', () => import('./pages/received.js')],
   ['#/routine', () => import('./pages/routine.js')],
+  ['#/preproduction', () => import('./pages/preproduction.js')],
   ['#/settings', () => import('./pages/settings.js')],
 ];
 
@@ -51,7 +52,7 @@ async function drawHeader(profile) {
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
   top.append(h('span.brand', h('span.logo', 'SF'), h('span.brand-text', h('b', 'Planning Tracker'), h('small', 'Square Fashions'))));
   if (profile) {
-    const nav = h('nav', link('#/today', 'Today'), link('#/routine', 'Routine'), link('#/orders', 'Orders'), link('#/upload', 'Upload'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/received', 'Fabric received'), link('#/shipments', 'Shipments file'), link('#/forecast', 'Forecast'), link('#/shipped', 'Daily shipped'), link('#/archived', 'Archived'), link('#/settings', 'Settings'));
+    const nav = h('nav', link('#/today', 'Today'), link('#/routine', 'Routine'), link('#/orders', 'Orders'), link('#/preproduction', 'Pre-production'), link('#/upload', 'Upload'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/received', 'Fabric received'), link('#/shipments', 'Shipments file'), link('#/forecast', 'Forecast'), link('#/shipped', 'Daily shipped'), link('#/archived', 'Archived'), link('#/settings', 'Settings'));
     top.append(nav);
     // keep the current tab in view when the tray has to scroll sideways (narrow screens)
     const centre = () => { const a = nav.querySelector('a.active'); if (!a || nav.scrollWidth <= nav.clientWidth) return; const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect(); nav.scrollLeft += (r.left + r.width / 2) - (n.left + n.width / 2); };

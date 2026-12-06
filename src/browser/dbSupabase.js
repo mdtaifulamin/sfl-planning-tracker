@@ -11,6 +11,7 @@ import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
 import { cleanTask } from '../lib/routine.js';
+import { cleanPp } from '../lib/preproduction.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -331,6 +332,14 @@ export function createSupabaseDb(url, key) {
         return qy.order('id');
       });
       return rows.map((r) => ({ ...rowToChange(r), uploadedAt: r.shipment_uploads.uploaded_at, fileName: r.shipment_uploads.file_name }));
+    },
+    // ── pre-production (supabase/updates/2026-12-19-preproduction.sql): every style from the app + what the planner fills after the PP meeting ──
+    async listPreproduction() {
+      const [list, pp] = await Promise.all([selectAll(() => sb.from('pp_style_list').select('*').order('so_no')), selectAll(() => sb.from('preproduction').select('*'))]);
+      return { list, pp };
+    },
+    async savePreproduction(styleId, values) {
+      ok(await sb.from('preproduction').upsert({ style_id: styleId, ...cleanPp(values), updated_at: new Date().toISOString() }, { onConflict: 'style_id' }));
     },
     // ── planner weekly routine (supabase/updates/2026-12-18-routine.sql): own tasks, the team routine (admin), ticks per week ──
     async listRoutine() {

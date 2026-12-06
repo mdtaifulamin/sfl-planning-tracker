@@ -696,3 +696,19 @@ dialog.routine-dialog { width: min(620px, 96vw); }
 @media (max-width: 1100px) { .routine-board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .routine-board { grid-template-columns: 1fr; } .routine-progress { margin-left: 0; width: 100%; } .routine-progress .bar { flex: 1; } .rt-two { grid-template-columns: 1fr; } }
 table.sewing th.wk-name { white-space: nowrap; padding: 5px 4px; font-size: 12px; }
+
+/* Pre-production tab */
+.pp-tools { flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; } .pp-tools #pp-search { min-width: 240px; }
+.pp-tools .chips { display: flex; gap: 6px; flex-wrap: wrap; } .pp-tools .chip { border: 1px solid var(--line); border-radius: 14px; padding: 4px 11px; background: #fff; cursor: pointer; font-size: 12.5px; }
+.pp-tools .chip.on { background: #1f4e79; color: #fff; border-color: #1f4e79; }
+.pp-wrap { max-height: calc(100vh - 210px); }
+table.pp-table { table-layout: fixed; font-size: 12.5px; }
+table.pp-table thead th { position: sticky; top: 0; z-index: 3; background: #eef1f6; padding: 7px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.pp-table thead th.pp-edit { background: #ece6f5; color: #3f2c58; }
+table.pp-table td { vertical-align: middle; padding: 3px 6px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.pp-table td:first-child, table.pp-table th:first-child { position: sticky; left: 0; z-index: 2; background: #fff; } table.pp-table thead th:first-child { z-index: 4; background: #eef1f6; }
+table.pp-table tr.pp-so td { background: #1f4e79; color: #fff; padding: 7px 10px; position: static; } table.pp-table tr.pp-so td:first-child { position: sticky; left: 0; }
+table.pp-table td input, table.pp-table td select { width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 12.5px; border: 1px solid #dfe3ea; border-radius: 6px; background: #fff; }
+table.pp-table td.pp-open input, table.pp-table td.pp-open select { background: #fff7e6; border-color: #f0c36d; }
+table.pp-table input.saved, table.pp-table select.saved { border-color: #2e7d32; box-shadow: 0 0 0 2px rgba(46, 125, 50, .15); }
+table.pp-table input.failed, table.pp-table select.failed { border-color: #c62828; }
