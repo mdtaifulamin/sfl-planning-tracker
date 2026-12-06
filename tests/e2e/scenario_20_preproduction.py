@@ -66,3 +66,23 @@ def check_preproduction_import_old_excel(page, base, fx):
     page.reload(); page.wait_for_selector('#pp-table')
     row = page.locator('#pp-table tbody tr[data-style]').filter(has_text=style).first
     assert row.locator('input[data-key="pilot"]').input_value() == 'Yes', 'saved'
+
+def check_preproduction_moves_like_excel(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/preproduction'); page.wait_for_selector('#pp-table')
+    rows = page.locator('#pp-table tbody tr[data-style]')
+    active = lambda: page.evaluate("(() => { const a = document.activeElement; const tr = a.closest('tr[data-style]'); return [a.dataset.key, [...document.querySelectorAll('#pp-table tbody tr[data-style]')].indexOf(tr)]; })()")
+    rows.nth(0).locator('input[data-key="operations"]').click()
+    page.keyboard.press('ArrowDown'); assert active() == ['operations', 1], active()
+    page.keyboard.press('ArrowUp'); assert active() == ['operations', 0], active()
+    page.keyboard.press('ArrowRight'); assert active() == ['remarks', 0], active()         # whole text selected: moves
+    page.keyboard.press('ArrowLeft'); page.keyboard.press('ArrowLeft'); assert active() == ['pp_date', 0], active()
+    page.keyboard.press('ArrowLeft'); assert active() == ['sample_approval', 0], active()
+    before = rows.nth(0).locator('select[data-key="sample_approval"]').input_value()
+    page.keyboard.press('ArrowDown'); assert active() == ['sample_approval', 1], active()
+    assert rows.nth(0).locator('select[data-key="sample_approval"]').input_value() == before, 'arrows move, never change the drop-down'
+    page.keyboard.press('Enter'); assert active() == ['sample_approval', 2], active()
+    rows.nth(0).locator('input[data-key="brand"]').click(); page.keyboard.type('BOSS'); page.keyboard.press('Enter')
+    assert active() == ['brand', 1], active()
+    page.wait_for_timeout(300); page.reload(); page.wait_for_selector('#pp-table')
+    assert page.locator('#pp-table tbody tr[data-style]').nth(0).locator('input[data-key="brand"]').input_value() == 'BOSS', 'moving away saves the cell'

@@ -9,6 +9,7 @@ import { downloadBlob } from '../files.js';
 import { ppRows, ppFlags, PP_FIELDS, SAMPLE_STATUS } from '../../lib/preproduction.js';
 import { parsePpWorkbook, matchPpRecords } from '../../lib/ppImport.js';
 import { readWorkbookGrid } from '../files.js';
+import { enableGridNav } from '../gridNav.js';
 
 const q = (n) => Number(n).toLocaleString('en-US');
 const todayIso = () => new Date().toLocaleDateString('en-CA');
@@ -100,7 +101,7 @@ export async function render(el, _params, me) {
           ...PP_FIELDS.map((f) => field(r, f))));
       }
     }
-    clear(box).append(h('div.table-wrap.pp-wrap', h('table.pp-table', { id: 'pp-table', style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
+    clear(box).append(h('div.table-wrap.pp-wrap', h('table.pp-table.navgrid.navgrid-all', { id: 'pp-table', style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead', h('tr', head.map((t, i) => h(i >= 6 ? 'th.pp-edit' : 'th', t)))), h('tbody', body))));
     list.forEach(markFlags);
@@ -179,5 +180,6 @@ export async function render(el, _params, me) {
     downloadBlob(`Pre-production ${todayIso()}.xlsx`, blob);
   }
 
+  enableGridNav(box);
   drawTools(); draw();
 }
