@@ -6,6 +6,7 @@ import { h, clear, fmt } from '../ui.js';
 import { workbookBlob, downloadBlob } from '../files.js';
 import { newInPlan, weekSummary } from '../../lib/newInPlan.js';
 import { lineFabricFacts } from '../../lib/lineFacts.js';
+import { newReportBlob } from '../newReportExcel.js';
 
 const q = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const when = (iso) => (iso ? `${fmt.date(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : '');
@@ -43,7 +44,7 @@ export function newWindow(src) {
     changes = null;   // a new upload: read the history again next time
   }
 
-  function excel(rows) {
+  async function excel(rows) {
     const head = ['Added on', 'Upload file', 'Type', 'Ship week', 'Moved from week', 'SO', 'Style', 'PO', 'Item', 'Destination', 'Proposed IHOD', 'Order qty', 'Fabrication', 'Color', 'Unit', 'Cons./dz', 'Fabric needed', 'Covered (received + stock)', 'Balance'];
     const grid = [head];
     for (const r of rows) {
@@ -54,7 +55,13 @@ export function newWindow(src) {
     }
     const sum = [['Ship week', 'POs', 'Pcs', 'Not in app', 'Unit', 'Fabric needed', 'Balance']];
     for (const w of weekSummary(rows)) (w.units.length ? w.units : [{ unit: '', need: '', balance: '' }]).forEach((u, i) => sum.push([i ? '' : w.week, i ? '' : w.pos, i ? '' : w.pcs, i ? '' : w.notInApp, u.unit, u.need, u.balance]));
-    downloadBlob(`New in buyer file ${new Date().toLocaleDateString('en-CA')}.xlsx`, workbookBlob({ 'New POs': grid, 'By week': sum }));
+    const label = `${SINCE.find(([v]) => v === since)?.[1] ?? ''} · ${scope === 'all' ? 'all weeks' : src.periodLabel()}${type === 'all' ? '' : ` · ${TYPE[type]}s`}`;
+    note.textContent = 'Preparing the Excel…';
+    try {
+      const blob = await newReportBlob(rows, { title: `New in buyer file — ${label} — downloaded ${when(new Date().toISOString())}`, when, day: fmt.date, detail: grid, byWeek: sum });
+      downloadBlob(`New in buyer file ${new Date().toLocaleDateString('en-CA')}.xlsx`, blob);
+      note.textContent = '';
+    } catch { downloadBlob(`New in buyer file ${new Date().toLocaleDateString('en-CA')}.xlsx`, workbookBlob({ Detail: grid, 'By week': sum })); note.textContent = 'Formatted Excel could not load: plain version downloaded.'; }
   }
   function copy(rows) {
     const out = weekSummary(rows).map((w) => [`Ship week ${fmt.date(w.week)}: ${w.pos} PO(s), ${q(w.pcs)} pcs`,

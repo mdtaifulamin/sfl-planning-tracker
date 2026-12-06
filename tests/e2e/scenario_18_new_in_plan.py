@@ -40,7 +40,18 @@ def check_new_in_buyer_file_report(page, base, fx):
     path = os.path.join(tempfile.mkdtemp(), dl.value.suggested_filename); dl.value.save_as(path)
     assert path.endswith('.xlsx')
     wb = load_workbook(path)
-    assert wb.sheetnames == ['New POs', 'By week'], wb.sheetnames
-    rows = list(wb['New POs'].values)
-    assert rows[0][12] == 'Fabrication' and rows[0][16] == 'Fabric needed', rows[0]
-    assert any(r[7] == '4901977291' and r[12] for r in rows[1:]), rows
+    assert wb.sheetnames == ['New in buyer file', 'Detail', 'By week'], wb.sheetnames
+    rep = wb['New in buyer file']                                    # laid out like the window
+    vals = [[c.value for c in r] for r in rep.iter_rows()]
+    assert vals[0][0].startswith('New in buyer file'), vals[0]
+    weeks = [r[0] for r in vals if isinstance(r[0], str) and r[0].startswith('Ship week')]
+    assert len(weeks) == 1, weeks                                  # the 'New POs' filter is on: only the week of the new PO
+    heads = [r for r in vals if r[0] == 'Added on']
+    assert heads and heads[0][:9] == ['Added on', 'Type', 'SO', 'Style', 'PO · item', 'Pcs', 'Fabrication', 'Needed', 'Balance'], heads
+    assert rep['A1'].fill.fgColor.rgb.endswith('1F4E79'), 'navy title bar'
+    po_rows = [i for i, r in enumerate(vals) if r[4] and str(r[4]).startswith('4901977291')]
+    assert po_rows, vals
+    i = po_rows[0] + 1
+    assert isinstance(vals[i - 1][7], (int, float)) and '"KG"' in rep.cell(i, 8).number_format, rep.cell(i, 8).number_format
+    det = list(wb['Detail'].values)
+    assert det[0][12] == 'Fabrication' and det[0][16] == 'Fabric needed', det[0]
