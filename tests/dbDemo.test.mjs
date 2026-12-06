@@ -282,7 +282,7 @@ const planLine = (o = {}) => ({ seq: 1, soNo: '30003525', poNo: '4901977294', it
 test('buyer plan: first upload stores lines and reports no changes', async () => {
   const db = createDemoDb();
   await db.signIn('me@sfl', 'x');
-  assert.deepEqual(await db.getShipmentPlan(), { upload: null, lines: [] });
+  assert.deepEqual(await db.getShipmentPlan(), { upload: null, lines: [], soFixes: [] });
   const r = await db.saveBuyerPlan('plan1.xls', [planLine(), planLine({ itemNo: '00020' })]);
   assert.deepEqual(r.changes, []);
   const { upload, lines } = await db.getShipmentPlan();
@@ -290,6 +290,19 @@ test('buyer plan: first upload stores lines and reports no changes', async () =>
   assert.equal(upload.line_count, 2);
   assert.deepEqual(lines.map((l) => l.itemNo), ['00010', '00020']);
   assert.deepEqual(lines[0], planLine());
+});
+
+test('buyer plan: a line with a wrong SO number is matched by its PO to the SO that has it (fileSoNo keeps the file number)', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');
+  await db.saveImport(group(), 'HUGO BOSS');
+  const po = (await db.getOrder('30003525')).styles[0].sap_lines[0].po_no;
+  await db.saveBuyerPlan('plan1.xls', [planLine({ soNo: '30003255', poNo: po }), planLine({ soNo: '30009999', poNo: 'NOWHERE', itemNo: '00020' })]);
+  const { lines, soFixes } = await db.getShipmentPlan();
+  const fixed = lines.find((l) => l.poNo === po);
+  assert.deepEqual([fixed.soNo, fixed.fileSoNo], ['30003525', '30003255']);
+  assert.equal(lines.find((l) => l.poNo === 'NOWHERE').soNo, '30009999');
+  assert.deepEqual(soFixes, [{ fileSoNo: '30003255', soNo: '30003525', poNos: [po] }]);
 });
 
 test('buyer plan: second upload reports moves, additions and removals; removed lines leave the plan', async () => {

@@ -153,7 +153,8 @@ function fabricCells(row, handlers, getTr) {
 function lineCells(lb, block, handlers) {
   if (!lb) return [h('td', block.soNo), styleCell(block), ...blanks(9)];
   const l = lb.line, n = lb.note, grey = lb.inApp ? '' : '.not-in-app';
-  return [h('td', l.soNo), styleCell(block), h(`td${grey}`, l.poNo), h(`td${grey}`, l.destination), h(`td${grey}`, l.styleNo), num('orderQty', l.orderQty),
+  const soCell = l.fileSoNo ? h('td.so-fixed', { title: `The buyer file says SO ${l.fileSoNo}, but PO ${l.poNo} belongs to SO ${l.soNo} in the app. Ask the finishing team to correct the file.` }, l.soNo, h('small', `⚠ file: ${l.fileSoNo}`)) : h('td', l.soNo);
+  return [soCell, styleCell(block), h(`td${grey}`, l.poNo), h(`td${grey}`, l.destination), h(`td${grey}`, l.styleNo), num('orderQty', l.orderQty),
     h('td', typed('scan', n.scanQty, (e) => handlers.line(l, { scanQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('short', n.shortQty, (e) => handlers.line(l, { shortQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('tr', n.tr, (e) => handlers.line(l, { tr: e.target.value }))),

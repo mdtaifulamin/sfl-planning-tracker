@@ -12,6 +12,7 @@ import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
 import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
+import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -370,8 +371,14 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     async getShipmentPlan() {
       need();
       const uploads = [...(data.shipment_uploads ?? [])].sort((a, b) => a.uploaded_at.localeCompare(b.uploaded_at));
-      const lines = (data.shipment_plan_lines ?? []).filter((r) => !r.removed_at).map(rowToLine).sort(byKey);
-      return JSON.parse(JSON.stringify({ upload: uploads.at(-1) ?? null, lines }));
+      const all = (data.shipment_plan_lines ?? []).filter((r) => !r.removed_at).map(rowToLine).sort(byKey);
+      // a wrong SO number in the file: match the line by its PO to the SO that has it (lib/soFix), like the database version
+      const known = new Set(data.sales_orders.map((s) => s.so_no));
+      const soOfStyle = (id) => data.sales_orders.find((so) => so.id === data.styles.find((s) => s.id === id)?.so_id)?.so_no;
+      const ask = new Set(unknownSoPos(all, known));
+      const poToSo = new Map([...data.pos, ...data.sap_lines].filter((r) => ask.has(r.po_no) && soOfStyle(r.style_id)).map((r) => [r.po_no, soOfStyle(r.style_id)]));
+      const { lines, fixes } = fixSoNumbers(all, known, poToSo);
+      return JSON.parse(JSON.stringify({ upload: uploads.at(-1) ?? null, lines, soFixes: fixes }));
     },
     async getShipmentChanges(uploadId) {
       need();

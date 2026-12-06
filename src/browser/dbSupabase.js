@@ -9,6 +9,7 @@ import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
 import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
+import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -306,7 +307,20 @@ export function createSupabaseDb(url, key) {
     async getShipmentPlan() {
       const [upload] = ok(await sb.from('shipment_uploads').select('*').order('uploaded_at', { ascending: false }).limit(1));
       const rows = await selectAll(() => sb.from('shipment_plan_lines').select('*').is('removed_at', null).order('po_no').order('item_no').order('seq'));
-      return { upload: upload ?? null, lines: rows.map(rowToLine).sort(byKey) };
+      const lines = rows.map(rowToLine).sort(byKey);
+      // a wrong SO number in the file: match the line by its PO to the SO that has it (lib/soFix); never stops the plan from loading
+      try {
+        const known = new Set((await selectAll(() => sb.from('sales_orders').select('so_no'))).map((r) => r.so_no));
+        const ask = unknownSoPos(lines, known);
+        const poToSo = new Map();
+        for (const part of chunks(ask, 100)) {
+          for (const table of ['pos', 'sap_lines']) {
+            for (const r of ok(await sb.from(table).select('po_no, styles!inner(sales_orders!inner(so_no))').in('po_no', part))) poToSo.set(r.po_no, r.styles.sales_orders.so_no);
+          }
+        }
+        const fixed = fixSoNumbers(lines, known, poToSo);
+        return { upload: upload ?? null, lines: fixed.lines, soFixes: fixed.fixes };
+      } catch { return { upload: upload ?? null, lines, soFixes: [] }; }
     },
     async getShipmentChanges(uploadId) {
       return (await selectAll(() => sb.from('shipment_changes').select('*').eq('upload_id', uploadId).order('id'))).map(rowToChange);

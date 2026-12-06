@@ -649,3 +649,5 @@ dialog.missing-dialog #missing-search { min-width: 220px; }
 #missing-table td.soon { color: #b42318; font-weight: 700; }
 #missing-table .tag.r-so { background: #fde8e6; color: #a1281c; } #missing-table .tag.r-po { background: #fff1d6; color: #8a5200; } #missing-table .tag.r-pdf { background: #e8f0fb; color: #1f4e79; }
 a.missing-card { text-decoration: none; color: inherit; cursor: pointer; }
+#missing-table .tag.r-wrong { background: #f3e8ff; color: #6b21a8; }
+td.so-fixed { color: #6b21a8; font-weight: 700; } td.so-fixed small { display: block; font-weight: 500; font-size: 10.5px; }
