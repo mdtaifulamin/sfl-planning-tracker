@@ -10,6 +10,7 @@ import { weekFabricSummary } from '../../lib/weekFabricSummary.js';
 import { todaySummary } from '../../lib/todaySummary.js';
 import { weekOf, weekBasisDate } from '../../lib/shipmentWeeks.js';
 import { newSoLayout, styleHref } from '../layout.js';
+import { missingPos } from '../../lib/missingPos.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const q = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : 1 });
@@ -57,6 +58,7 @@ export async function render(el) {
     const t = todaySummary(sheet, risks);
     const fabric = weekFabricSummary(sheet);
     const main = fabric.groups.filter((g) => g.key === 'main');
+    const miss = missingPos(lines, orders, { today: today(), unread });   // this week's POs not in the app yet
     document.getElementById('today-sub').textContent = `${weekName(week)} · ${q(t.pcs)} pcs · ${t.styleCount} styles`;
 
     const kpi = (cls, label, big, sub) => h(`div.dash-card.${cls}`, h('div.dc-label', label), h('div.dc-big', big), h('div.dc-sub', sub));
@@ -64,7 +66,9 @@ export async function render(el) {
       kpi('c-blue', 'Shipping', q(t.pcs), `pcs in ${lines.length} line${lines.length === 1 ? "" : "s"}`),
       kpi(t.okCount === t.styleCount ? 'c-green' : 'c-teal', 'Styles All OK', `${t.okCount} / ${t.styleCount}`, t.okCount === t.styleCount ? 'every style is ready' : `${t.styleCount - t.okCount} still to check`),
       kpi(t.riskLines ? 'c-red' : 'c-green', 'At risk', String(t.riskLines), t.riskLines ? 'lines: fabric or cutting behind' : 'nothing at risk'),
-      ...main.map((g) => kpi(g.balance > 0 ? 'c-amber' : 'c-green', `Fabric to get (${g.unit})`, g.balance > 0 ? q(g.balance) : 'All in', g.balance > 0 ? `${g.openStyles} style${g.openStyles === 1 ? '' : 's'} short` : 'covered')));
+      ...main.map((g) => kpi(g.balance > 0 ? 'c-amber' : 'c-green', `Fabric to get (${g.unit})`, g.balance > 0 ? q(g.balance) : 'All in', g.balance > 0 ? `${g.openStyles} style${g.openStyles === 1 ? '' : 's'} short` : 'covered')),
+      miss.counts.pos ? h('a.dash-card.c-red.missing-card', { href: '#/shipments?missing=1', id: 'today-missing', title: 'Open the Missing POs list (all weeks)' },
+        h('div.dc-label', 'Missing POs'), h('div.dc-big', String(miss.counts.pos)), h('div.dc-sub', `${q(miss.counts.pcs)} pcs this week not in the app · open list →`)) : '');
 
     const open = () => { try { localStorage.setItem('shipments-period-week', week); } catch { /* ignore */ } location.hash = '#/shipments'; };
     const styleCard = (s) => h(`div.today-style${s.allOk ? '.ok' : s.riskLines ? '.risk' : ''}`, { 'data-style': s.styleName },

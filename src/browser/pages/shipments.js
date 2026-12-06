@@ -8,6 +8,7 @@ import { readOrders } from '../allOrders.js';
 import { db } from '../db.js';
 import { h, fmt, showError, clear, loadingView } from '../ui.js';
 import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
+import { missingWindow } from './missingDialog.js';
 import { take } from '../handoff.js';
 import { parseBuyerPlan } from '../../lib/parseBuyerPlan.js';
 import { shipmentRisk } from '../../lib/shipmentRisk.js';
@@ -35,6 +36,9 @@ export async function render(el) {
   const riskDialog = h('dialog.risk-dialog', { id: 'risk-dialog' });
   const riskBtn = h('button.risk-btn', { id: 'risk-open', type: 'button', 'data-icon': 'alert', onclick: () => { drawRisk(); riskDialog.showModal(); } }, 'Risks');
   let riskReason = 'all';
+  // POs in the buyer file not in the app yet (whole file by default) — button next to Risks
+  const missing = missingWindow({ lines: () => state.plan.lines, orders: () => state.orders, unread: () => state.unread ?? [],
+    inPeriod: (l) => periodOfLine(l) === state.period, periodLabel: () => (state.period ? periodName(state.period) : 'this week'), today: () => today() });
   const sheetFilterBar = h('div.filter-bar', { id: 'sheet-filter-bar', hidden: true });
   // The sheet's filters work on the data, not on the screen rows: the lines (left) and the fabric rows (right) of a style are two separate lists.
   const sheetCols = new Map();                          // column index → filter ({values,min,max})
@@ -151,6 +155,7 @@ export async function render(el) {
         h('button.risk-close', { type: 'button', onclick: () => riskDialog.close() }, 'Close')),
       h('div.risk-body', riskBox));
     if (shown.length) riskFilters.attach(table, 'tbody tr[data-frow]');
+    missing.refresh();
   }
 
   function drawMoved() {
@@ -329,12 +334,12 @@ export async function render(el) {
   enableGridNav(el);
   el.append(h('h1', 'Shipments file'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), h('span.tool-sep'), summaryBtn, riskBtn, h('span.tool-sep'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', 'data-icon': 'refresh', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), h('span.tool-sep'),
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), h('span.tool-sep'), summaryBtn, riskBtn, missing.button, h('span.tool-sep'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', 'data-icon': 'refresh', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), h('span.tool-sep'),
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
-    notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog);
-  try { await load(); } catch (ex) { showError(err, ex); }
+    notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog, missing.dialog);
+  try { await load(); if (location.hash.includes('missing=1')) missing.open(); } catch (ex) { showError(err, ex); }   // ?missing=1 (from Today) opens the Missing POs window
   draw();
   const waiting = take('shipments');
   if (waiting?.[0]) await onFile(waiting[0]);

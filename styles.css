@@ -640,3 +640,12 @@ a.style-link { font-weight: 600; text-decoration: underline; text-decoration-col
 label.switch-row { display: flex; gap: 10px; align-items: flex-start; } label.switch-row input { margin-top: 3px; width: 18px; height: 18px; }
 @media (max-width: 900px) { .so-grid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .so-tabs > a, details.so-setup > summary { padding: 6px 11px; font-size: 13.5px; } #so-styles a.prod-link { display: none; } .so-kpis { grid-template-columns: 1fr 1fr; } .so-kpis .dc-big { font-size: 22px; } .so-menu { width: min(290px, 86vw); } }
+
+/* Missing POs window (Shipments file) */
+dialog.missing-dialog .missing-tools { flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; }
+dialog.missing-dialog #missing-search { min-width: 220px; }
+#missing-table td.missing-pos div { white-space: nowrap; font-size: 12.5px; line-height: 1.6; }
+#missing-table tr.urgent td:first-child { box-shadow: inset 3px 0 0 #b42318; }
+#missing-table td.soon { color: #b42318; font-weight: 700; }
+#missing-table .tag.r-so { background: #fde8e6; color: #a1281c; } #missing-table .tag.r-po { background: #fff1d6; color: #8a5200; } #missing-table .tag.r-pdf { background: #e8f0fb; color: #1f4e79; }
+a.missing-card { text-decoration: none; color: inherit; cursor: pointer; }
