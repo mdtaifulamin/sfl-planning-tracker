@@ -278,7 +278,8 @@ def check_sap_bom_upload_sets_week_fabric_and_shows_consumption(page, base, fx):
     row = page.locator('tr[data-material="000000001500090040"]'); row.wait_for()
     cons = row.locator('td.cons')
     assert 'SAP 3' in cons.inner_text() and 'cons-off' in (cons.get_attribute('class') or ''), cons.inner_text()   # booking 3.207/dz vs SAP 3 = +6.9%
-    assert '285.00' in row.inner_text() or '285' in row.inner_text(), row.inner_text()                      # week of 1,140 pcs: 3 x 1140 / 12
+    # booking (3.207/dz) is bigger than SAP (3): the bigger need wins, so the booking is shown in bold as the one used (owner, 6 Dec 2026)
+    assert cons.locator('div > b').count() == 1 and cons.locator('small b').count() == 0, cons.inner_html()
 
 def check_production_style_order_and_folding(page, base, fx):
     _with_po91(page, base, fx)

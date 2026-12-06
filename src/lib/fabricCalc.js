@@ -21,6 +21,17 @@ export function requiredForShipment(itemColorQty, fabricOrderQty, totalReq) {
   return fabricOrderQty ? (itemColorQty / fabricOrderQty) * totalReq : 0;
 }
 
+/**
+ * Fabric a shipment needs: SAP consumption x qty / 12, or its share of the booking (required + excess); when both are there the
+ * bigger one wins (owner, 6 Dec 2026). @returns {{qty: number, used: 'sap'|'booking'}}
+ */
+export function fabricNeed(qty, sapCons, fabricOrderQty, grossReq) {
+  const booking = requiredForShipment(qty, fabricOrderQty, grossReq);
+  if (sapCons == null) return { qty: booking, used: 'booking' };
+  const sap = (sapCons * qty) / 12;
+  return sap >= booking ? { qty: sap, used: 'sap' } : { qty: booking, used: 'booking' };
+}
+
 /** @param {string} isoDate @returns {string} Monday of that week */
 export function weekStart(isoDate) {
   const d = new Date(`${isoDate}T00:00:00Z`);

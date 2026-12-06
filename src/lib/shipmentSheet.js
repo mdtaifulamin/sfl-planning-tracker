@@ -44,7 +44,7 @@ function sheetRow(f) {
     fabricQty: r3(f.fabricQty), received: r3(f.received), adjust: r3(f.balanceAdjust ?? 0), deliBal: r3(f.fabricQty - f.received - (f.balanceAdjust ?? 0)),
     colorQty: trim ? null : f.colorQty, cutQty: trim ? null : r3(f.cutQty), cutBal: trim ? null : r3(f.colorQty - f.cutQty),
     expected: f.expected, expectedFrom: rangeFrom(f.expectedFrom, f.expected), cuttingStatus: f.cuttingStatus, corrected: f.corrected,
-    sapCons: f.sapCons ?? null, bookingCons: f.bookingCons ?? null };
+    sapCons: f.sapCons ?? null, bookingCons: f.bookingCons ?? null, consUsed: f.consUsed ?? 'booking' };
 }
 
 /** One row per fabric + color for a whole style: the fabric rows of all its lines added up (a PO item split in parts counts once). */

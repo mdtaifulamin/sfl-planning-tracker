@@ -9,7 +9,7 @@ test('one fabric of one line: quantities, received and cut as of a day', () => {
   const facts = lineFabricFacts(miniOrder({ cutDay: cut(900) }), '2026-11-25').get('P1|00010');
   assert.equal(facts.length, 1);
   assert.deepEqual({ ...facts[0], expected: undefined, expectedFrom: undefined }, { fabricId: 'F1', material: 'M1', description: 'SD PIQUE (001 BLACK)', unit: 'KG', isTrim: false, color: '001',
-    colorQty: 1000, fabricQty: 1000, received: 995, cutQty: 900, expected: undefined, expectedFrom: undefined, itemType: 'Polo', sapCons: null, bookingCons: 12 });
+    colorQty: 1000, fabricQty: 1000, received: 995, cutQty: 900, expected: undefined, expectedFrom: undefined, itemType: 'Polo', sapCons: null, bookingCons: 12, consUsed: 'booking' });
 });
 
 test('as of a day before any receipt or cutting day: received 0, cut 0', () => {
@@ -48,15 +48,22 @@ test('isTrim: Pc and Pcs are trims, Kg is not', () => {
   assert.deepEqual(['Pcs', 'PC', 'piece', 'Kg', '', null].map(isTrim), [true, true, true, false, false, false]);
 });
 
-test('SAP consumption, when there is one, sets the fabric of each shipment line (consumption x qty / 12)', () => {
+test('SAP and booking both there: the bigger fabric need wins (owner, 6 Dec 2026)', () => {
   const o = miniOrder();
   o.styles[0].sap_consumption = [{ style_name: 'PADDY PRO', material: 'M1', qty_per_dozen: 9.6, unit: 'KG' }];   // booking says 12 kg/dz
   const [f] = lineFabricFacts(o, null).get('P1|00010');
-  assert.equal(f.fabricQty, 800, '9.6 kg x 1000 pcs / 12');
+  assert.equal(f.fabricQty, 1000, 'booking (12 kg/dz → 1000 kg) is bigger than SAP (9.6 → 800)');
   assert.equal(f.sapCons, 9.6);
+  assert.equal(f.consUsed, 'booking');
+  const hi = miniOrder();
+  hi.styles[0].sap_consumption = [{ style_name: 'PADDY PRO', material: 'M1', qty_per_dozen: 14.4, unit: 'KG' }];
+  const [g] = lineFabricFacts(hi, null).get('P1|00010');
+  assert.equal(g.fabricQty, 1200, 'SAP (14.4 kg/dz → 1200 kg) is bigger than the booking');
+  assert.equal(g.consUsed, 'sap');
   const [plain] = lineFabricFacts(miniOrder(), null).get('P1|00010');
   assert.equal(plain.fabricQty, 1000, 'without SAP consumption: the booking share');
   assert.equal(plain.sapCons, null);
+  assert.equal(plain.consUsed, 'booking');
 });
 
 test('leftover in stock covers shipment lines like received fabric, and does not shrink a line\'s fabric need (same rule as the Fabric screen)', () => {

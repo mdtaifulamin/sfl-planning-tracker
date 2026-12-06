@@ -70,8 +70,9 @@ export async function render(el, { soNo }) {
     const c = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
     if (r.sapCons == null) return h('td.num.cons', { title: 'Booking consumption (no SAP BOM uploaded for this style)' }, c(r.bookingCons));
     const off = Math.abs(r.consDiffPct ?? 0) > 5;
-    return h(`td.num.cons${off ? '.cons-off' : ''}`, { title: `Booking ${c(r.bookingCons)} / dz, SAP ${c(r.sapCons)} / dz (${r.consDiffPct > 0 ? '+' : ''}${r.consDiffPct}%). Week fabric uses SAP.` },
-      h('div', c(r.bookingCons)), h('small.sap-cons', `SAP ${c(r.sapCons)}${off ? ` · ${r.consDiffPct > 0 ? '+' : ''}${r.consDiffPct}%` : ''}`));
+    return h(`td.num.cons${off ? '.cons-off' : ''}`, { title: `Booking ${c(r.bookingCons)} / dz, SAP ${c(r.sapCons)} / dz (${r.consDiffPct > 0 ? '+' : ''}${r.consDiffPct}%). Week fabric uses the bigger need: ${r.consUsed === 'sap' ? 'SAP' : 'Booking'}.` },
+      h('div', r.consUsed === 'booking' ? h('b', c(r.bookingCons)) : c(r.bookingCons)),
+      h('small.sap-cons', r.consUsed === 'sap' ? h('b', `SAP ${c(r.sapCons)}`) : `SAP ${c(r.sapCons)}`, off ? ` · ${r.consDiffPct > 0 ? '+' : ''}${r.consDiffPct}%` : ''));
   };
 
   // Excel-like cells: the table is redrawn after each save, so remember which cell the planner is in (and what is typed in it) and put the cursor back.

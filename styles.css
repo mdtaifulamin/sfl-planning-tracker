@@ -478,7 +478,8 @@ main:has(#sheet) { max-width: none; }
 /* consumption per dozen (Fabric screen, Shipments file): SAP's figure under the booking one; flagged when over 5% apart */
 td.cons small.sap-cons { display: block; color: #1f6f8b; font-size: 10.5px; white-space: nowrap; }
 td.cons.cons-off { background: #fff4d6; }
-td.cons.cons-off small.sap-cons { color: #9a5b00; font-weight: 600; }
+td.cons.cons-off small.sap-cons { color: #9a5b00; font-weight: 400; }
+td.cons small.sap-cons b { font-weight: 800; }
 table.sheet input.adjust { width: 70px; text-align: right; }
 table.sheet td.adjusted { background: #eef6ff; box-shadow: inset 0 0 0 1px #9cc3e8; }
 

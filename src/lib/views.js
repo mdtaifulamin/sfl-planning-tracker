@@ -4,7 +4,7 @@
 // Shipment: one row per shipment line + color with country, IHOD, price, qty, priority and production split in fill order.
 // Depends on: fabricCalc, orderData. Used by: fabricView.js, shipmentView.js.
 import { sapConsFor } from './sapBom.js';
-import { totalRequired, requiredForShipment, weekStart } from './fabricCalc.js';
+import { totalRequired, requiredForShipment, fabricNeed, weekStart } from './fabricCalc.js';
 import { shipLinesForColor } from './shipLines.js';
 import { fillOrder, allocate } from './allocate.js';
 import { latestByColor } from './progress.js';
@@ -47,9 +47,11 @@ export function buildFabricRows(order) {
         // a week needs its share of (required + excess); leftover already in stock and received fabric cover the earliest week first,
         // so what the weeks are still short adds up to the balance (owner, 5 Dec 2026)
         const grossReq = (Number(f.required) + Number(f.excess)) * share, stock = Number(f.leftover) * share;
-        // with SAP consumption (BOM) a week needs consumption x its qty / 12; otherwise its share of the booking (owner, 5 Dec 2026)
+        // a week needs SAP consumption x its qty / 12 or its share of the booking; with both, the bigger (owner, 6 Dec 2026)
         const sapCons = sapConsFor(s, f.material);
-        for (const w of Object.values(weeks)) w.required = sapCons != null ? (sapCons * w.qty) / 12 : requiredForShipment(w.qty, orderQty, grossReq);
+        let consUsed = 'booking';
+        for (const w of Object.values(weeks)) { const n = fabricNeed(w.qty, sapCons, orderQty, grossReq); w.required = n.qty; w.consUsed = n.used; if (n.used === 'sap') consUsed = 'sap'; }
+        if (sapCons != null && !Object.keys(weeks).length) consUsed = fabricNeed(1, sapCons, orderQty || 1, grossReq).used;
         const bookingCons = orderQty ? ((Number(f.required) * share) / orderQty) * 12 : null;
         const consDiffPct = sapCons && bookingCons != null ? Math.round(((bookingCons - sapCons) / sapCons) * 1000) / 10 : null;
         let left = Math.max(0, received + stock);
@@ -63,7 +65,7 @@ export function buildFabricRows(order) {
           alsoColors: group === 'other' ? [] : codes.filter((c) => c !== group), share,
           received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
           linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required) * share, excess: Number(f.excess),
-          leftover: Number(f.leftover), totalReq, weeks, sapCons, bookingCons, consDiffPct });
+          leftover: Number(f.leftover), totalReq, weeks, sapCons, bookingCons, consDiffPct, consUsed });
       };
       if (!codes.length) slice('other', [], 1);
       for (const g of codes) slice(g, [g], wholeQty > 0 ? qtyOf(g) / wholeQty : 1 / codes.length);

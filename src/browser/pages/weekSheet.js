@@ -62,12 +62,15 @@ export function filterBlock(block, filters) {
 
 export const blockKey = (b) => `${b.soNo}|${b.styleId ?? b.styleName}`;
 const num = (col, v, extra = {}) => h('td.num', { 'data-col': col, ...extra }, v === null || v === undefined ? '' : fmt.dec(v));
-/** Fabric consumption (kg per dozen); "SAP" under it when the fabric QTY comes from the SAP BOM, with the booking figure when over 5% apart */
+/** Fabric consumption (kg per dozen) actually used; with a SAP BOM, under it "SAP x · Booking y" with the one used in bold —
+ *  the bigger fabric need wins (owner, 6 Dec 2026); orange when the two are over 5% apart */
 const consCell = (row) => {
   if (row.sapCons == null || row.consumption == null) return num('consumption', row.consumption);
   const b = row.bookingCons, off = b != null && row.sapCons ? Math.abs((b - row.sapCons) / row.sapCons) > 0.05 : false;
-  return h(`td.num.cons${off ? '.cons-off' : ''}`, { 'data-col': 'consumption', title: `From the SAP BOM (${fmt.dec(row.sapCons)} / dz); the booking works out to ${b == null ? '—' : fmt.dec(b)} / dz` },
-    fmt.dec(row.consumption), h('small.sap-cons', off ? `SAP · booking ${fmt.dec(b)}` : 'SAP'));
+  const sapUsed = row.consUsed === 'sap';
+  const part = (label, v, used) => (used ? h('b', `${label} ${v}`) : `${label} ${v}`);
+  return h(`td.num.cons${off ? '.cons-off' : ''}`, { 'data-col': 'consumption', title: `SAP BOM ${fmt.dec(row.sapCons)} / dz, booking ${b == null ? '—' : fmt.dec(b)} / dz. The bigger fabric need is used: ${sapUsed ? 'SAP' : 'Booking'}.` },
+    fmt.dec(row.consumption), h('small.sap-cons', part('SAP', fmt.dec(row.sapCons), sapUsed), ' · ', part('Booking', b == null ? '—' : fmt.dec(b), !sapUsed)));
 };
 const blanks = (n) => Array.from({ length: n }, () => h('td'));
 const numberOrNull = (s) => (s.trim() === '' ? null : Number(s));
