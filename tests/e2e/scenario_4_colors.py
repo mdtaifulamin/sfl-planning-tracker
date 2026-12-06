@@ -13,6 +13,9 @@ def check_auto_links_drag_link_unlink_and_reload(page, base, fx):
     st = _style(page, 'PAULE X(4210')
     st.wait_for()
     assert st.locator('.item.fabric.unlinked').count() == 3
+    import re
+    subs = st.locator('.item.fabric .muted').all_inner_texts()      # booked qty beside each fabric, e.g. "296.37 KG"
+    assert subs and all(re.match(r'^[\d,.]+ \w+$', t) for t in subs), subs
     status = st.locator('.link-status').inner_text()
     assert '⚠ 3 need you' in status, status
     # drag the first uncoded fabric to SAP color 100

@@ -19,7 +19,7 @@ function styleData(style) {
     c.qty += Number(l.qty);
   }
   sapColors.sort((a, b) => String(a.code).localeCompare(String(b.code)));
-  const fabrics = style.fabrics.filter((f) => !isCommonItem(f.description)).map((f) => ({ id: f.id, colorCode: f.color_code, label: withPart(f.description), unit: f.unit }))
+  const fabrics = style.fabrics.filter((f) => !isCommonItem(f.description)).map((f) => ({ id: f.id, colorCode: f.color_code, label: withPart(f.description), unit: f.unit, required: Number(f.required) || 0, excess: Number(f.excess) || 0 }))
     .sort((a, b) => String(a.colorCode ?? 'zzz').localeCompare(String(b.colorCode ?? 'zzz')));
   const poColors = [];
   for (const p of style.pos) for (const it of p.po_items) for (const q of it.po_item_qty) {
@@ -66,8 +66,10 @@ export async function render(el, { soNo }) {
     const svg = document.createElementNS(SVG, 'svg');
     svg.setAttribute('class', 'links');
     const item = (kind, attrs, label, sub) => h(`div.item.${kind}`, attrs, h('span.dot'), h('span.label', label), sub ? h('span.muted.small', sub) : null);
-    const colFab = h('div.col', h('h3', 'Fabric booking'), data.fabrics.map((f) => item('fabric', { 'data-id': f.id },
-      `${f.colorCode ?? '⚠ no code'} · ${f.label}`, f.unit)));
+    // booked quantity (Required from the booking file) beside each fabric, excess in the tooltip (owner, 6 Dec 2026)
+    const bq = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const colFab = h('div.col', h('h3', 'Fabric booking'), data.fabrics.map((f) => item('fabric', { 'data-id': f.id, title: `Booked ${bq(f.required)} ${f.unit ?? ''}${f.excess ? ` + excess ${bq(f.excess)}` : ''}` },
+      `${f.colorCode ?? '⚠ no code'} · ${f.label}`, `${bq(f.required)} ${f.unit ?? ''}`.trim())));
     const colSap = h('div.col', h('h3', 'Order colors (SAP)'), data.sapColors.map((c) => item('sap', { 'data-code': c.code }, c.label, `${fmt.qty(c.qty)} pcs`)));
     const colPo = h('div.col', h('h3', 'PO colors (PDF)'), data.poColors.length ? data.poColors.map((p) => item('po', { 'data-id': p.id }, p.label, `${fmt.qty(p.qty)} pcs`))
       : h('p.muted.small', 'No PO PDFs saved for this style yet.'));
