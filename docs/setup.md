@@ -98,6 +98,7 @@ their monthly credits.)
 - **User roles (Settings → Users):** `supabase/updates/2026-12-12-user-roles.sql`, then deploy the `admin-users` function (section above).
 - **Style "All OK" toggle (Shipments file sheet):** `supabase/updates/2026-12-16-style-ok.sql`.
 - **Shipment week opening day (Settings, one for everyone):** `supabase/updates/2026-12-17-app-settings.sql`.
+- **Planner weekly routine (Routine tab):** `supabase/updates/2026-12-18-routine.sql`.
 - **Speed (indexes):** `supabase/updates/2026-12-15-indexes.sql`.
 - **Balance adjustment (Shipments file sheet, Bal. adj. column):** `supabase/updates/2026-12-14-balance-adjust.sql`.
 - **SAP consumption (BOM upload):** `supabase/updates/2026-12-13-sap-consumption.sql`. Then drop the SAP BOM export on the Upload screen: its consumption per dozen shows on the Fabric screen (Cons./dz) and the Shipments file sheet, and each shipment's fabric = SAP consumption × qty ÷ 12 for those fabrics.

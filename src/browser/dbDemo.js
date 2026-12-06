@@ -13,6 +13,7 @@ import { diffPlans } from '../lib/shipmentDiff.js';
 import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
+import { cleanTask } from '../lib/routine.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -385,6 +386,52 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       const up = new Map((data.shipment_uploads ?? []).map((u) => [u.id, u]));
       return (data.shipment_changes ?? []).filter((c) => ['added', 'proposedIhod'].includes(c.field) && up.has(c.upload_id) && (!since || up.get(c.upload_id).uploaded_at >= since))
         .map((c) => ({ ...rowToChange(c), uploadedAt: up.get(c.upload_id).uploaded_at, fileName: up.get(c.upload_id).file_name }));
+    },
+    async listRoutine() {
+      need();
+      const rows = [...(data.routine_tasks ?? [])].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+      const t = (r) => ({ id: r.id, title: r.title, days: r.days, time: r.time, screen: r.screen, note: r.note, sort: r.sort ?? 0 });
+      return JSON.parse(JSON.stringify({ mine: rows.filter((r) => r.owner === user.user_id).map(t), team: rows.filter((r) => r.owner == null).map(t) }));
+    },
+    async saveRoutineTask(task, { team = false } = {}) {
+      need();
+      const c = cleanTask(task);
+      if (!c) throw new Error('A task needs a name and at least one working day.');
+      data.routine_tasks ??= [];
+      if (task.id) {
+        const r = data.routine_tasks.find((x) => x.id === task.id && (x.owner === user.user_id || (x.owner == null && user.is_admin)));
+        if (!r) throw new Error('Task not found.');
+        Object.assign(r, c); save(); return r.id;
+      }
+      if (team && !user.is_admin) throw new Error('Only an admin can change the team routine.');
+      const r = { id: uid(), owner: team ? null : user.user_id, ...c, sort: task.sort ?? 0 };
+      data.routine_tasks.push(r); save(); return r.id;
+    },
+    async deleteRoutineTask(id) {
+      need();
+      const r = (data.routine_tasks ?? []).find((x) => x.id === id);
+      if (r && (r.owner === user.user_id || (r.owner == null && user.is_admin))) {
+        data.routine_tasks = data.routine_tasks.filter((x) => x.id !== id);
+        data.routine_ticks = (data.routine_ticks ?? []).filter((k) => k.task_id !== id);
+        save();
+      }
+    },
+    async copyTeamRoutine() {
+      need();
+      const team = (data.routine_tasks ?? []).filter((r) => r.owner == null);
+      data.routine_tasks ??= [];
+      team.forEach((x, i) => data.routine_tasks.push({ ...x, id: uid(), owner: user.user_id, sort: i }));
+      save(); return team.length;
+    },
+    async listRoutineTicks(week) {
+      need();
+      return (data.routine_ticks ?? []).filter((k) => k.owner === user.user_id && k.week === week).map((k) => ({ taskId: k.task_id, day: k.day }));
+    },
+    async setRoutineTick(taskId, week, day, on) {
+      need();
+      data.routine_ticks = (data.routine_ticks ?? []).filter((k) => !(k.owner === user.user_id && k.task_id === taskId && k.week === week && k.day === day));
+      if (on) data.routine_ticks.push({ owner: user.user_id, task_id: taskId, week, day });
+      save();
     },
     async getShipmentChanges(uploadId) {
       need();

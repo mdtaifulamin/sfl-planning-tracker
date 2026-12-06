@@ -267,12 +267,26 @@ do $$ begin
   exception when check_violation then null; end;
   delete from sap_consumption where style_name = 'DERESO222';
 end $$;
+do $$ declare t uuid; begin   -- a planner keeps their own routine and ticks, reads the team routine, cannot change it
+  insert into routine_tasks (title, days) values ('Upload daily cutting', array[6,0,1]) returning id into t;
+  insert into routine_ticks (task_id, week, day) values (t, '2026-12-05', 6);
+  if (select count(*) from routine_ticks where task_id = t) <> 1 then raise exception 'tick not saved'; end if;
+  begin insert into routine_tasks (owner, title, days) values (null, 'Team task', array[0]); raise exception 'a planner wrote the team routine';
+  exception when insufficient_privilege then null; end;
+  begin insert into routine_tasks (title, days) values ('Bad', array[9]); raise exception 'day 9 accepted';
+  exception when check_violation then null; end;
+end $$;
 do $$ begin   -- a planner (not admin) reads the shared settings but cannot change the shipment week start
   perform * from app_settings;
   begin insert into app_settings (key, value) values ('ship_week_start', '6'); raise exception 'a planner changed the week start';
   exception when insufficient_privilege then null; end;
 end $$;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);   -- back to the admin for the checks below
+do $$ begin   -- the admin writes the team routine and does not see the planner's own tasks
+  insert into routine_tasks (owner, title, days) values (null, 'Team: check Today screen', array[6,0,1,2,3,4]);
+  if exists (select 1 from routine_tasks where title = 'Upload daily cutting') then raise exception 'admin sees a planner''s own routine'; end if;
+  if (select count(*) from routine_tasks where owner is null) <> 1 then raise exception 'team routine not saved'; end if;
+end $$;
 do $$ begin   -- the admin sets it; only 0..6 accepted
   insert into app_settings (key, value) values ('ship_week_start', '6') on conflict (key) do update set value = excluded.value;
   if (select (value)::int from app_settings where key = 'ship_week_start') <> 6 then raise exception 'week start not saved'; end if;

@@ -475,3 +475,25 @@ test('line edits: shown on read, survive a re-import, clearable, need a reason',
   assert.equal(l[0].net_price, 10.25); assert.equal(l[0].delivery_date, '2026-12-30');
   void key;
 });
+
+test('routine: own tasks, team routine for admins, copy team routine, ticks per week and day', async () => {
+  const db = createDemoDb();
+  await db.signIn('me@sfl', 'x');                       // the first user is admin
+  await db.saveRoutineTask({ title: 'Team: check Today', days: [6, 0, 1, 2, 3, 4], time: '09:00', screen: '#/today' }, { team: true });
+  const id = await db.saveRoutineTask({ title: ' Upload buyer file ', days: [0, 3, 5], time: '12:00', screen: '#/shipments' });
+  let r = await db.listRoutine();
+  assert.deepEqual(r.mine.map((t) => [t.title, t.days]), [['Upload buyer file', [0, 3]]]);
+  assert.deepEqual(r.team.map((t) => t.title), ['Team: check Today']);
+  await assert.rejects(db.saveRoutineTask({ title: '', days: [0] }), /name and at least one working day/);
+  assert.equal(await db.copyTeamRoutine(), 1);
+  r = await db.listRoutine();
+  assert.equal(r.mine.length, 2);
+  await db.setRoutineTick(id, '2026-12-05', 0, true);
+  await db.setRoutineTick(id, '2026-12-05', 0, true);   // twice: still one tick
+  assert.deepEqual(await db.listRoutineTicks('2026-12-05'), [{ taskId: id, day: 0 }]);
+  assert.deepEqual(await db.listRoutineTicks('2026-12-12'), [], 'a new week starts fresh');
+  await db.setRoutineTick(id, '2026-12-05', 0, false);
+  assert.deepEqual(await db.listRoutineTicks('2026-12-05'), []);
+  await db.deleteRoutineTask(id);
+  assert.equal((await db.listRoutine()).mine.length, 1);
+});

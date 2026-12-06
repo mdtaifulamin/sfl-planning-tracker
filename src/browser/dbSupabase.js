@@ -10,6 +10,7 @@ import { diffPlans } from '../lib/shipmentDiff.js';
 import { cleanWeekStart } from '../lib/shipmentWeeks.js';
 import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
+import { cleanTask } from '../lib/routine.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -330,6 +331,31 @@ export function createSupabaseDb(url, key) {
         return qy.order('id');
       });
       return rows.map((r) => ({ ...rowToChange(r), uploadedAt: r.shipment_uploads.uploaded_at, fileName: r.shipment_uploads.file_name }));
+    },
+    // ── planner weekly routine (supabase/updates/2026-12-18-routine.sql): own tasks, the team routine (admin), ticks per week ──
+    async listRoutine() {
+      const { data: { user } } = await sb.auth.getUser();
+      const rows = ok(await sb.from('routine_tasks').select('*').order('sort').order('created_at'));
+      const t = (r) => ({ id: r.id, title: r.title, days: r.days ?? [], time: r.time ?? '', screen: r.screen ?? '', note: r.note ?? '', sort: r.sort ?? 0 });
+      return { mine: rows.filter((r) => r.owner === user?.id).map(t), team: rows.filter((r) => r.owner == null).map(t) };
+    },
+    async saveRoutineTask(task, { team = false } = {}) {
+      const c = cleanTask(task);
+      if (!c) throw new Error('A task needs a name and at least one working day.');
+      if (task.id) return ok(await sb.from('routine_tasks').update(c).eq('id', task.id).select('id').single()).id;
+      const row = { ...c, sort: task.sort ?? 0, ...(team ? { owner: null } : {}) };
+      return ok(await sb.from('routine_tasks').insert(row).select('id').single()).id;
+    },
+    async deleteRoutineTask(id) { ok(await sb.from('routine_tasks').delete().eq('id', id)); },
+    async copyTeamRoutine() {
+      const team = ok(await sb.from('routine_tasks').select('*').is('owner', null).order('sort').order('created_at'));
+      if (team.length) ok(await sb.from('routine_tasks').insert(team.map((x, i) => ({ title: x.title, days: x.days, time: x.time, screen: x.screen, note: x.note, sort: i }))));
+      return team.length;
+    },
+    async listRoutineTicks(week) { return ok(await sb.from('routine_ticks').select('task_id, day').eq('week', week)).map((r) => ({ taskId: r.task_id, day: r.day })); },
+    async setRoutineTick(taskId, week, day, on) {
+      if (on) ok(await sb.from('routine_ticks').upsert({ task_id: taskId, week, day }, { onConflict: 'owner,task_id,week,day' }));
+      else ok(await sb.from('routine_ticks').delete().eq('task_id', taskId).eq('week', week).eq('day', day));
     },
     async getShipmentChanges(uploadId) {
       return (await selectAll(() => sb.from('shipment_changes').select('*').eq('upload_id', uploadId).order('id'))).map(rowToChange);

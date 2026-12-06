@@ -382,7 +382,7 @@ export async function render(el) {
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
     notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog, missing.dialog, fresh.dialog, changesDialog);
-  try { await load(); if (location.hash.includes('missing=1')) missing.open(); } catch (ex) { showError(err, ex); }   // ?missing=1 (from Today) opens the Missing POs window
+  try { await load(); if (location.hash.includes('missing=1')) missing.open(); else if (location.hash.includes('new=1')) fresh.open(); } catch (ex) { showError(err, ex); }   // ?missing=1 (from Today) opens the Missing POs window
   draw();
   const waiting = take('shipments');
   if (waiting?.[0]) await onFile(waiting[0]);

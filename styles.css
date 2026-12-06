@@ -259,7 +259,7 @@ table.sewing td.bal { font-weight: 700; } table.sewing td.bal.done { color: var(
 table.sewing input.remarks { width: 100%; box-sizing: border-box; }
 table.sewing tr.sew-total td { background: #e8eef6; font-weight: 700; color: #1f4e79; }
 table.sewing td.mark-cell { text-align: center; padding: 2px; } table.sewing .dash { color: #aab2bd; text-align: center; }
-button.mark { width: 40px; height: 30px; border: 1px solid #b9c2d0; border-radius: 6px; background: #fff; font-size: 16px; line-height: 1; cursor: pointer; color: #8a93a3; }
+button.mark { width: 36px; height: 28px; border: 1px solid #b9c2d0; border-radius: 6px; background: #fff; font-size: 16px; line-height: 1; cursor: pointer; color: #8a93a3; }
 button.mark.ok { background: #e3f3e6; border-color: #67b077; color: #1e6b32; font-weight: 700; }
 button.mark.not { background: #fdecea; border-color: #e5a29b; color: #9a2a1f; font-weight: 700; }
 button.mark:disabled { opacity: .5; cursor: not-allowed; }
@@ -668,3 +668,31 @@ dialog.new-dialog .table-wrap, dialog.missing-dialog .table-wrap { max-height: n
 .changes-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px; background: #fff; border: 1px solid var(--hair, #e3e6ec); border-radius: 12px; margin: 8px 0; }
 #changes-table .tag.k-removed { background: #fde8e6; color: #a1281c; } #changes-table .tag.k-date { background: #fff1d6; color: #8a5200; }
 #changes-table .tag.k-qty { background: #f3e8ff; color: #6b21a8; } #changes-table .tag.k-ex { background: #e8f0fb; color: #1f4e79; } #changes-table .tag.k-added { background: #e3f4e6; color: #1b6e2a; }
+
+/* Routine (planner weekly routine) */
+.routine-head { flex-wrap: wrap; gap: 10px; align-items: center; margin: -4px 0 12px; }
+.routine-progress { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.routine-progress .bar { width: 200px; height: 10px; border-radius: 999px; background: #dfe3ea; overflow: hidden; } .routine-progress .bar > div { height: 100%; background: #2e7d32; transition: width .3s; }
+.routine-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.routine-day { background: #fff; border: 1px solid var(--hair, #e3e6ec); border-radius: 16px; padding: 10px; }
+.routine-day.today { border: 2px solid #2c6aa3; box-shadow: 0 6px 18px rgba(44, 106, 163, .15); }
+.rd-head { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 4px 8px; } .rd-head b { font-size: 15px; }
+.rd-head span { font-size: 12px; font-weight: 600; } .rd-today { color: #1f4e79; } .rd-done { color: #1b6e2a; }
+.rd-list { display: flex; flex-direction: column; gap: 6px; }
+.routine-task { border: 1px solid #edf0f4; border-radius: 10px; background: #fff; }
+.routine-task.on { background: #f3faf4; }
+.rt-tick { display: flex; gap: 9px; align-items: flex-start; width: 100%; text-align: left; padding: 9px 10px 4px; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; box-shadow: none; }
+.rt-tick:disabled { cursor: default; }
+.rt-tick .box { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 5px; border: 2px solid #b9c2d0; background: #fff; color: #fff; font-size: 12px; line-height: 14px; text-align: center; font-weight: 800; }
+.routine-task.on .box { border-color: #2e7d32; background: #2e7d32; }
+.rt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rt-title { font-size: 13px; font-weight: 600; }
+.routine-task.on .rt-title { text-decoration: line-through; color: #5b6475; } .rt-meta, .rt-note { font-size: 11.5px; color: #5b6475; }
+.rt-actions { display: flex; gap: 10px; justify-content: flex-end; padding: 0 10px 6px; font-size: 12px; }
+.rt-actions .rt-edit { border: 0; background: none; padding: 0; color: #5b6475; font-size: 12px; cursor: pointer; box-shadow: none; text-decoration: underline; }
+dialog.routine-dialog { width: min(620px, 96vw); }
+.rt-form { display: flex; flex-direction: column; gap: 14px; } .rt-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13px; }
+.rt-label { font-weight: 600; font-size: 13px; } .rt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rt-days .chip { padding: 7px 13px; font-size: 13px; }
+@media (max-width: 1100px) { .routine-board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .routine-board { grid-template-columns: 1fr; } .routine-progress { margin-left: 0; width: 100%; } .routine-progress .bar { flex: 1; } .rt-two { grid-template-columns: 1fr; } }
+table.sewing th.wk-name { white-space: nowrap; padding: 5px 4px; font-size: 12px; }

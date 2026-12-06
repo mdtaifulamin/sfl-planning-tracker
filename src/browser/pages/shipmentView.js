@@ -255,7 +255,7 @@ function sewingPanel(order, getRows, notes, ctx) {
     });
     const total = h('tr.sew-total', h('td', 'Total'), h('td.num', fmt.qty(totOrder)), h('td.num', fmt.qty(totCut)), h('td'), h('td'), h('td.num', { 'data-t': 'in' }, fmt.qty(totIn)), h('td'),
       h('td.num', { 'data-t': 'bal' }, fmt.qty(Math.round(totBal))), h('td'), ...weeks.flatMap((i) => [h('td.num.wk-start', sw[i] && weekTot[sw[i]] ? fmt.qty(weekTot[sw[i]]) : ''), h('td')]));
-    const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [190, 54])];
+    const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [78, 48])];
     const table = h('table.sewing.navgrid', { 'data-style': s.sap_name, style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead',
