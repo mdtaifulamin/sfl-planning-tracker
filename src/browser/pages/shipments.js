@@ -162,19 +162,58 @@ export async function render(el) {
     missing.refresh(); fresh.refresh();
   }
 
-  function drawMoved() {
+  // Changes since the previous upload: one compact line with counts per kind and a button; the full list opens in a window
+  // (owner, 6 Dec 2026: the long list pushed the week sheet far down)
+  const KIND = { removed: 'Removed', date: 'Date moved', qty: 'Qty changed', ex: 'Ex-factory set', added: 'New line' };
+  const kindOf = (c) => (c.field === 'removed' ? 'removed' : c.field === 'added' ? 'added' : c.field === 'orderQty' ? 'qty'
+    : c.field === 'exfactoryDate' && !c.oldValue ? 'ex' : 'date');
+  let chKind = 'all', chText = '', chScope = 'period';
+  const changesDialog = h('dialog.risk-dialog.missing-dialog', { id: 'changes-dialog' });
+  function changesOf(scope) {
     const key = (c) => `${c.poNo}|${c.itemNo}|${c.seq}`;
     const lineOf = new Map(state.plan.lines.map((l) => [key(l), l]));
     const DATE_FIELDS = new Set(['proposedIhod', 'actualIhod', 'exfactoryDate']);
-    // a change belongs to this period when the line is in it now, or the moved date was in it before or after; removed lines are always listed
-    const mine = state.changes.filter((c) => c.field === 'removed' || periodOfLine(lineOf.get(key(c)) ?? {}) === state.period
+    // in this period: the line is in it now, or the moved date was in it before or after; removed lines are always listed
+    const list = scope === 'all' ? state.changes : state.changes.filter((c) => c.field === 'removed' || periodOfLine(lineOf.get(key(c)) ?? {}) === state.period
       || (DATE_FIELDS.has(c.field) && [c.oldValue, c.newValue].some((v) => periodOfDate(v) === state.period)));
-    const shown = mine.slice(0, 300);
-    clear(movedBox).append(h('h2', `Moved by buyer since the previous upload (${mine.length})`),
-      mine.length ? h('ul.small', shown.map((c) => h('li', `PO ${c.poNo} item ${c.itemNo}${c.seq > 1 ? ` (part ${c.seq})` : ''} ${lineOf.get(key(c))?.styleName ?? ''}: `,
-        c.field === 'added' || c.field === 'removed' ? FIELD_LABEL[c.field] : `${FIELD_LABEL[c.field]} ${showValue(c.oldValue)} → ${showValue(c.newValue)}`)),
-        mine.length > shown.length ? h('li', `… and ${mine.length - shown.length} more`) : '')
-        : h('p.muted', state.plan.upload ? 'No changes for this period (or this is the first upload, so there is nothing to compare).' : ''));
+    return list.map((c) => ({ ...c, kind: kindOf(c), line: lineOf.get(key(c)) ?? null }));
+  }
+  function drawChangesDialog() {
+    const all = changesOf(chScope);
+    const shown = all.filter((c) => (chKind === 'all' || c.kind === chKind)
+      && (!chText || [c.poNo, c.line?.styleName, c.line?.soNo].join(' ').toLowerCase().includes(chText.toLowerCase())));
+    const count = (k) => all.filter((c) => c.kind === k).length;
+    const chip = (k, t) => h('button.chip', { type: 'button', className: `chip${chKind === k ? ' on' : ''}`, 'data-kind': k, onclick: () => { chKind = k; drawChangesDialog(); } }, k === 'all' ? t : `${t} (${count(k)})`);
+    const search = h('input', { id: 'changes-search', type: 'search', placeholder: 'Search SO, PO or style', value: chText,
+      oninput: (e) => { chText = e.target.value; const pos = e.target.selectionStart; drawChangesDialog(); const x = document.getElementById('changes-search'); x?.focus(); x?.setSelectionRange(pos, pos); } });
+    const scope = h('select', { id: 'changes-scope', onchange: (e) => { chScope = e.target.value; drawChangesDialog(); } },
+      h('option', { value: 'period', selected: chScope === 'period' }, `Only ${state.period ? periodName(state.period) : 'this week'}`), h('option', { value: 'all', selected: chScope === 'all' }, 'All weeks'));
+    const fromTo = (c) => (c.kind === 'removed' || c.kind === 'added' ? ['', ''] : [showValue(c.oldValue), showValue(c.newValue)]);
+    const excel = () => downloadBlob(`Changes since previous upload ${today()}.xlsx`, workbookBlob({ Changes: [['Change', 'SO', 'Style', 'PO', 'Item', 'Part', 'Field', 'From', 'To'],
+      ...shown.map((c) => [KIND[c.kind], c.line?.soNo ?? '', c.line?.styleName ?? '', c.poNo, c.itemNo, c.seq, FIELD_LABEL[c.field] ?? c.field, ...fromTo(c)])] }));
+    const rows = shown.slice(0, 1500).map((c) => h('tr', { 'data-kind': c.kind },
+      h('td', h(`span.tag.k-${c.kind}`, KIND[c.kind])), h('td', c.line?.soNo ?? ''), h('td', h('b', c.line?.styleName ?? '')),
+      h('td', `${c.poNo} · ${c.itemNo}${c.seq > 1 ? ` (part ${c.seq})` : ''}`), h('td', FIELD_LABEL[c.field] ?? c.field), ...fromTo(c).map((v) => h('td', v))));
+    clear(changesDialog).append(
+      h('div.risk-head', h('h2', `Changes since the previous upload (${shown.length})`), h('button.risk-close', { type: 'button', onclick: () => changesDialog.close() }, 'Close')),
+      h('div.risk-body',
+        h('div.row.compact.missing-tools', scope, search, h('span.tool-sep'), h('button', { id: 'changes-excel', type: 'button', 'data-icon': 'download', disabled: !shown.length, onclick: excel }, 'Download Excel')),
+        h('div.chips', chip('all', 'All'), chip('date', KIND.date), chip('qty', KIND.qty), chip('ex', KIND.ex), chip('removed', KIND.removed), chip('added', KIND.added)),
+        shown.length ? h('div.table-wrap', h('table.risk', { id: 'changes-table' }, h('thead', h('tr', ['Change', 'SO', 'Style', 'PO · item', 'Field', 'From', 'To'].map((t) => h('th', t)))), h('tbody', rows)))
+          : h('p.muted', 'No changes for this choice.'),
+        shown.length > 1500 ? h('p.muted.small', `Showing the first 1,500 of ${shown.length}: download Excel for all.`) : ''));
+  }
+
+  function drawMoved() {
+    const mine = changesOf('period');
+    const n = (k) => mine.filter((c) => c.kind === k).length;
+    const parts = [['date', 'date moved'], ['qty', 'qty changed'], ['ex', 'ex-factory set'], ['removed', 'removed'], ['added', 'new']].filter(([k]) => n(k)).map(([k, t]) => `${n(k)} ${t}`);
+    clear(movedBox).append(
+      mine.length
+        ? h('div.changes-bar', h('b', `Changes since the previous upload (${mine.length})`), h('span.muted', parts.join(' · ')),
+          h('button', { id: 'changes-open', type: 'button', 'data-icon': 'eye', onclick: () => { drawChangesDialog(); changesDialog.showModal(); } }, 'Open list'))
+        : h('p.muted.small', state.plan.upload ? 'No changes since the previous upload for this period (or this is the first upload).' : ''));
+    if (changesDialog.open) drawChangesDialog();
   }
 
   // ───────── the sheet ─────────
@@ -342,7 +381,7 @@ export async function render(el) {
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
-    notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog, missing.dialog, fresh.dialog);
+    notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog, missing.dialog, fresh.dialog, changesDialog);
   try { await load(); if (location.hash.includes('missing=1')) missing.open(); } catch (ex) { showError(err, ex); }   // ?missing=1 (from Today) opens the Missing POs window
   draw();
   const waiting = take('shipments');

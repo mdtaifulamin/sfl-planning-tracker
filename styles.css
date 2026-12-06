@@ -665,3 +665,6 @@ dialog.risk-dialog[open] { display: flex; flex-direction: column; }
 dialog.risk-dialog .risk-head { flex: none; }
 dialog.risk-dialog .risk-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 dialog.new-dialog .table-wrap, dialog.missing-dialog .table-wrap { max-height: none; overflow-x: auto; overflow-y: visible; }
+.changes-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px; background: #fff; border: 1px solid var(--hair, #e3e6ec); border-radius: 12px; margin: 8px 0; }
+#changes-table .tag.k-removed { background: #fde8e6; color: #a1281c; } #changes-table .tag.k-date { background: #fff1d6; color: #8a5200; }
+#changes-table .tag.k-qty { background: #f3e8ff; color: #6b21a8; } #changes-table .tag.k-ex { background: #e8f0fb; color: #1f4e79; } #changes-table .tag.k-added { background: #e3f4e6; color: #1b6e2a; }

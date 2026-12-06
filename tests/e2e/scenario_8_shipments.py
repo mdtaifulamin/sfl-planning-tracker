@@ -63,8 +63,15 @@ def check_shipments_weeks_risk_moved_asof_and_modes(page, base, fx):
     page.set_input_files('#plan-file', _plan_file(datetime.datetime(2027, 1, 4)))
     page.wait_for_selector('#period option[value="2027-01-04"]', state='attached')     # moved to a later week
     page.select_option('#period', '2027-01-04')
-    moved = page.inner_text('#moved-list')
+    bar = page.inner_text('#moved-list')                                              # one compact line, not a long list
+    assert 'Changes since the previous upload' in bar and 'date' in bar.lower(), bar
+    assert page.locator('#moved-list li').count() == 0
+    page.click('#changes-open'); page.wait_for_selector('#changes-dialog[open] #changes-table')
+    moved = page.inner_text('#changes-table')
     assert '4901977291' in moved and 'Proposed IHOD' in moved, moved
+    page.click('#changes-dialog .chip[data-kind="removed"]')
+    assert page.locator('#changes-table tbody tr').count() == 0 or 'Removed' in page.inner_text('#changes-table')
+    page.click('#changes-dialog .risk-close')
 
     page.fill('#as-of', '2026-01-01'); page.dispatch_event('#as-of', 'change')          # before any data: no error
     assert page.inner_text('.error').strip() == ''
