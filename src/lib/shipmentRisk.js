@@ -50,15 +50,16 @@ function indexFor(order, asOf) {
  * @param {object} line PlanLine @param {object|null} order from db.getOrder (null when the SO is not in the app)
  * @param {string|null} asOf 'YYYY-MM-DD' or null = latest @param {string} today day the risk is judged on
  * @param {{fabrics?:object[]}} [notes] the planner's typed corrections (db.getShipmentNotes); they replace the app's fabric qty, received or cut qty
+ * @param {{name:string, leadDays:number}[]} [items] the item list with lead days (Settings › Item types; default list when not given)
  * @returns {{inApp:boolean, atRisk:boolean, flags:{fabricOpen:boolean,fabricLate:boolean,cutBehind:boolean}, deadline:string|null, details:string[]}}
  */
-export function shipmentRisk(line, order, asOf, today, notes) {
+export function shipmentRisk(line, order, asOf, today, notes, items) {
   const ihod = weekBasisDate(line, 'proposed');
   const flags = { fabricOpen: false, fabricLate: false, cutBehind: false };
   if (!order) return { inApp: false, atRisk: false, flags, deadline: ihod ? addDays(ihod, -10) : null, details: [] };
   const e = indexFor(order, asOf).get(`${line.poNo}|${line.itemNo}`) ?? indexFor(order, asOf).get(`${line.poNo}|`);
   if (!e) return { inApp: false, atRisk: false, flags, deadline: ihod ? addDays(ihod, -10) : null, details: [] };   // the SO is in the app but this PO is not
-  const deadline = ihod ? addDays(ihod, -leadDaysFor(e.itemType)) : null;
+  const deadline = ihod ? addDays(ihod, -leadDaysFor(e.itemType, items)) : null;
   const details = [];
   const facts = applyOverrides(e.fabrics, notes, line).map((f) => ({ ...f, balance: Math.max(0, f.fabricQty - f.received) }));
   const cut = e.cut + facts.reduce((t, f) => t + (f.corrected?.field === 'cutQty' ? f.cutQty - f.corrected.appValue : 0), 0);

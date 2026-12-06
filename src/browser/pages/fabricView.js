@@ -33,12 +33,14 @@ export async function render(el, { soNo }) {
     help,
     msg, tableBox, legendBox, removedBox, flagsPanel(order));
 
-  // Item type per style (Jacket/Trouser/Blazer need fabric 15 days before shipment, others 10) and expected fabric delivery per fabric.
+  // Item type per style (lead days per item in Settings › Item types) and expected fabric delivery per fabric.
+  const itemNames = ((await db.getItemTypes().catch(() => null)) ?? []).map((i) => i.name);
+  const typesFor = (cur) => { const list = itemNames.length ? itemNames : ITEM_TYPES; return list.includes(cur) ? list : [...list, cur]; };   // a removed item still shows on styles that use it
   const styleOf = (name) => order.styles.find((s) => s.sap_name === name);
   const fabricOf = (id) => order.styles.flatMap((s) => s.fabrics).find((f) => f.id === id);
   const itemTypeSelect = (name) => h('select.item-type', { title: 'Item type', 'data-style': name, onclick: (e) => e.stopPropagation(),
     onchange: async (e) => { await db.setStyleItemType(styleOf(name).id, e.target.value); styleOf(name).item_type = e.target.value; } },
-    ITEM_TYPES.map((t) => h('option', { value: t, selected: (styleOf(name).item_type ?? 'Polo') === t }, t)));
+    typesFor(styleOf(name).item_type ?? 'Polo').map((t) => h('option', { value: t, selected: (styleOf(name).item_type ?? 'Polo') === t }, t)));
   const expectedInput = (id) => h('input.cell.expected', { type: 'date', value: fabricOf(id).expected_delivery ?? '',
     onchange: async (e) => { await db.setFabricExpectedDelivery(id, e.target.value || null); fabricOf(id).expected_delivery = e.target.value || null; draw(); } });
 

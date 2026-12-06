@@ -23,12 +23,13 @@ export async function render(el) {
   const chips = h('div.today-chips');
   el.append(h('div.today-head', h('h1', 'Today'), h('div.today-sub', { id: 'today-sub' }, fmt.date(today()))), err, h('div.row.today-weeks', chips, weekSel), body);
 
-  let plan, notes, weekStart = 1, orders = new Map(), unread = [];
+  let plan, notes, items, weekStart = 1, orders = new Map(), unread = [];
   try {
     const notesP = db.getShipmentNotes().catch(() => ({ lines: [], fabrics: [] }));
     const weekStartP = db.getWeekStart().catch(() => 1);   // same weeks as the Shipments file
+    const itemsP = db.getItemTypes().catch(() => undefined);
     plan = await db.getShipmentPlan();
-    notes = await notesP; weekStart = await weekStartP;
+    notes = await notesP; weekStart = await weekStartP; items = await itemsP;
   } catch (ex) { clear(body); showError(err, ex); return; }
   const weeks = periodsOf(plan.lines, 'week', 'proposed', weekStart);
   if (!weeks.length) { clear(body).append(h('div.card', h('p', 'No buyer plan yet. Upload it on the Shipments file tab.'))); return; }
@@ -52,7 +53,7 @@ export async function render(el) {
       unread = read.failed.map((f) => f.soNo);
     }
     const sheet = buildWeekSheet({ lines: plan.lines, orders, notes, period: week, mode: 'week', basis: 'proposed', asOf: null, weekStart });
-    const risks = lines.map((l) => ({ l, risk: shipmentRisk(l, orders.get(l.soNo) ?? null, null, today(), notes) }));
+    const risks = lines.map((l) => ({ l, risk: shipmentRisk(l, orders.get(l.soNo) ?? null, null, today(), notes, items) }));
     const t = todaySummary(sheet, risks);
     const fabric = weekFabricSummary(sheet);
     const main = fabric.groups.filter((g) => g.key === 'main');

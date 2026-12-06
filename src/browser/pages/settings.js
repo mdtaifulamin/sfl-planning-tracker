@@ -4,6 +4,7 @@
 import { db } from '../db.js';
 import { newSoLayout, setNewSoLayout } from '../layout.js';
 import { WEEKDAYS } from '../../lib/shipmentWeeks.js';
+import { DEFAULT_ITEMS } from '../../lib/leadDays.js';
 import { h } from '../ui.js';
 import { DEFAULT_ADDRESS_MAP } from '../../lib/countries.js';
 import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../../lib/userRoles.js';
@@ -11,7 +12,7 @@ import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../
 export async function render(el, _params, me) {
   const { buyers, profiles } = await db.getSettings();
   const countries = [...new Set([...Object.values(DEFAULT_ADDRESS_MAP), ...buyers.flatMap((b) => Object.values(b.address_map ?? {}))])].sort();
-  el.append(h('h1', 'Settings'), layoutCard(), await weekCard(me));
+  el.append(h('h1', 'Settings'), layoutCard(), await weekCard(me), await itemsCard(me));
   await db.trimLog();   // the change log keeps the last 90 days only
   const size = await db.getDatabaseSize();
   const pct = Math.min(100, (size.bytes / size.limitBytes) * 100);
@@ -129,4 +130,38 @@ async function weekCard(me) {
     h('label', 'A shipment week opens on ', pick),
     h('p.muted.small', `Used by the Shipments file and the Today screen. Now: ${WEEKDAYS[now]} to ${end(now)}, named by its ${WEEKDAYS[now]}; a week counts in the month it opens in. `,
       isAdmin ? 'This changes the weeks for everyone.' : 'Only an admin can change it.'), note);
+}
+
+// Item types: the list in the Fabric screen's item drop-down, with how many days before shipment each item's fabric must be in house
+// (used by the Risks on the Shipments file and Today). One list for everyone; only an admin changes it.
+async function itemsCard(me) {
+  const isAdmin = !!me?.is_admin;
+  const copy = (list) => (list ?? DEFAULT_ITEMS).map((x) => ({ ...x }));   // edit a copy, never the default list itself
+  let items = copy(await db.getItemTypes().catch(() => null));
+  const note = h('div');
+  const body = h('tbody');
+  const draw = () => body.replaceChildren(...items.map((it, i) => h('tr', { 'data-item': it.name },
+    h('td', it.name === 'Other' ? h('b', 'Other') : h('input.item-name', { type: 'text', value: it.name, disabled: !isAdmin, oninput: (e) => { items[i] = { ...items[i], name: e.target.value }; } })),
+    h('td', h('input.item-days', { type: 'number', min: 1, max: 90, value: it.leadDays, disabled: !isAdmin, oninput: (e) => { items[i] = { ...items[i], leadDays: e.target.value }; } }), ' days'),
+    h('td', isAdmin && it.name !== 'Other' ? h('button.item-remove', { type: 'button', title: `Remove ${it.name}`, onclick: () => { items.splice(i, 1); draw(); } }, 'Remove') : ''))));
+  draw();
+  const newName = h('input', { id: 'new-item', type: 'text', placeholder: 'New item, e.g. Coat' });
+  const newDays = h('input', { id: 'new-item-days', type: 'number', min: 1, max: 90, value: 10 });
+  const add = () => {
+    const name = newName.value.trim();
+    if (!name) return;
+    if (items.some((x) => x.name.toLowerCase() === name.toLowerCase())) { note.replaceChildren(h('div.notice.error', `${name} is already in the list.`)); return; }
+    items.splice(items.length - 1, 0, { name, leadDays: Number(newDays.value) || 10 });   // before "Other"
+    newName.value = ''; newDays.value = 10; note.replaceChildren(); draw();
+  };
+  const saveBtn = h('button.primary', { id: 'save-items', type: 'button', onclick: async () => {
+    try { await db.saveItemTypes(items); items = copy(await db.getItemTypes()); draw(); note.replaceChildren(h('div.notice.ok', 'Saved. The item list is updated for everyone.')); }
+    catch (ex) { note.replaceChildren(h('div.notice.error', /app_settings/.test(ex.message) ? 'The database update for settings has not been run yet (supabase/updates/2026-12-17-app-settings.sql).' : ex.message)); }
+  } }, 'Save item list');
+  return h('div.card', { id: 'items-card' }, h('h2', 'Item types'),
+    h('p.muted.small', 'The items in the Fabric screen\'s item drop-down, and how many days before shipment each item\'s fabric must be in house (used by Risks). ',
+      isAdmin ? 'Changes apply to everyone after you press Save. A removed item stays on styles that already use it.' : 'Only an admin can change this list.'),
+    h('div.table-wrap', h('table', { id: 'item-types' }, h('thead', h('tr', h('th', 'Item'), h('th', 'Fabric in house before shipment'), h('th', ''))), body)),
+    isAdmin ? h('div.row.compact', newName, newDays, h('span.muted', 'days'), h('button', { id: 'add-item', type: 'button', 'data-icon': 'plus', onclick: add }, 'Add item'), saveBtn) : '',
+    note);
 }

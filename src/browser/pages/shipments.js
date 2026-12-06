@@ -61,7 +61,8 @@ export async function render(el) {
 
   async function load() {
     // the plan, the typed values and the orders are read side by side (not one after the other): much faster with many SOs
-    const weekStartP = db.getWeekStart().catch(() => 1);   // Settings › Shipment week (one for everyone)
+    const weekStartP = db.getWeekStart().catch(() => 1);
+    const itemsP = db.getItemTypes().catch(() => undefined);   // Settings › Item types (lead days for the risk check)   // Settings › Shipment week (one for everyone)
     const notesP = db.getShipmentNotes().then((n) => { notesMissing = false; return n; })
       // typed values live in tables from the shipment-sheet SQL update; without them the page still shows the plan (nothing typed can be saved)
       .catch(() => { notesMissing = true; return { lines: [], fabrics: [] }; });
@@ -71,7 +72,7 @@ export async function render(el) {
     const sos = [...new Set(state.plan.lines.map((l) => l.soNo).filter(Boolean))];
     const [changes, notes, read] = await Promise.all([
       state.plan.upload ? db.getShipmentChanges(state.plan.upload.id) : [], notesP, readOrders(db, sos, { onProgress: (n, of) => wait.say(`Loading orders… ${n} of ${of}`) })]);
-    state.changes = changes; state.notes = notes; state.weekStart = await weekStartP;
+    state.changes = changes; state.notes = notes; state.weekStart = await weekStartP; state.items = await itemsP;
     periodSel.title = `Shipment weeks open on ${WEEKDAYS[state.weekStart]} (Settings › Shipment week)`;
     state.orders = new Map(read.orders.map((o) => [o.so_no, o]));
     // an SO that still could not be read is named, so its lines are not mistaken for "not in the app"
@@ -122,7 +123,7 @@ export async function render(el) {
   // ───────── risk and moved lists (for the chosen period) ─────────
   const asOfDay = () => state.asOf || today();
   const rowsNow = () => state.plan.lines.filter((l) => periodOfLine(l) === state.period)
-    .map((l) => ({ l, date: weekBasisDate(l, state.basis), risk: shipmentRisk(l, state.orders.get(l.soNo) ?? null, state.asOf || null, asOfDay(), state.notes) }));
+    .map((l) => ({ l, date: weekBasisDate(l, state.basis), risk: shipmentRisk(l, state.orders.get(l.soNo) ?? null, state.asOf || null, asOfDay(), state.notes, state.items) }));
   const REASONS = [['all', 'All'], ['fabricOpen', 'Fabric open'], ['fabricLate', 'Fabric late'], ['cutBehind', 'Cutting behind']];
   const riskRow = (r) => {
     const l = r.l;

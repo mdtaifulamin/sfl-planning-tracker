@@ -11,6 +11,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toSt
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
 import { cleanWeekStart } from '../lib/shipmentWeeks.js';
+import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -210,6 +211,8 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     },
     async getSettings() { need(); return JSON.parse(JSON.stringify({ buyers: data.buyers, profiles: data.profiles.map(({ password, ...p }) => p) })); },
     async getWeekStart() { need(); return cleanWeekStart(data.app_settings?.ship_week_start); },
+    async getItemTypes() { need(); return cleanItems(data.app_settings?.item_types); },
+    async saveItemTypes(list) { need(); if (!user.is_admin) throw new Error('Only an admin can change the item types.'); data.app_settings = { ...(data.app_settings ?? {}), item_types: cleanItems(list) }; save(); },
     async saveWeekStart(n) { need(); data.app_settings = { ...(data.app_settings ?? {}), ship_week_start: cleanWeekStart(n) }; save(); },
     async saveBuyer(b) { need(); stamp(Object.assign(data.buyers.find((x) => x.id === b.id), { last_country: b.last_country, address_map: b.address_map })); save(); },
     async saveStyleAllowances(styleId, cut, sew) { need(); stamp(Object.assign(data.styles.find((s) => s.id === styleId), { cut_pct: cut, sew_pct: sew })); save(); },

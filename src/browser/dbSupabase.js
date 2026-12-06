@@ -8,6 +8,7 @@ import { flagKey } from '../lib/checks.js';
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
 import { cleanWeekStart } from '../lib/shipmentWeeks.js';
+import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -159,6 +160,13 @@ export function createSupabaseDb(url, key) {
       if (res.error) { if (/app_settings/.test(res.error.message ?? '')) return 1; ok(res); }
       return cleanWeekStart(res.data?.value);
     },
+    /** the item types with their fabric lead days (Settings › Item types); the default list when not set or the table is not there yet */
+    async getItemTypes() {
+      const res = await sb.from('app_settings').select('value').eq('key', 'item_types').maybeSingle();
+      if (res.error) { if (/app_settings/.test(res.error.message ?? '')) return DEFAULT_ITEMS; ok(res); }
+      return cleanItems(res.data?.value);
+    },
+    async saveItemTypes(list) { ok(await sb.from('app_settings').upsert({ key: 'item_types', value: cleanItems(list) }, { onConflict: 'key' })); },
     async saveWeekStart(n) { ok(await sb.from('app_settings').upsert({ key: 'ship_week_start', value: cleanWeekStart(n) }, { onConflict: 'key' })); },
     async saveBuyer(b) { ok(await sb.from('buyers').update({ last_country: b.last_country, address_map: b.address_map }).eq('id', b.id)); },
     async saveStyleAllowances(styleId, cut, sew) { ok(await sb.from('styles').update({ cut_pct: cut, sew_pct: sew }).eq('id', styleId)); },

@@ -34,6 +34,11 @@ test('fully received fabric: no fabric flags', () => {
   assert.deepEqual([r.flags.fabricOpen, r.flags.fabricLate], [false, false]);
 });
 
+test('the admin item list sets the lead days', () => {
+  const items = [{ name: 'Coat', leadDays: 20 }, { name: 'Other', leadDays: 10 }];
+  assert.equal(shipmentRisk(line(), order({ itemType: 'Coat' }), '2026-11-30', '2026-11-30', undefined, items).deadline, '2026-11-18');
+});
+
 test('Jacket and Trouser need fabric 15 days before', () => {
   assert.equal(shipmentRisk(line(), order({ itemType: 'Jacket' }), '2026-11-30', '2026-11-30').deadline, '2026-11-23');
   assert.equal(shipmentRisk(line(), order({ itemType: 'Trouser' }), '2026-11-30', '2026-11-30').deadline, '2026-11-23');
