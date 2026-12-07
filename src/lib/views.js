@@ -10,6 +10,7 @@ import { fillOrder, allocate } from './allocate.js';
 import { latestByColor } from './progress.js';
 import { isTrim } from './units.js';
 import { partRank } from './fabricPart.js';
+import { fabricLinksFor } from './fabricLinks.js';
 
 const ROLE_RANK = { '': 0, body: 0, trimFabric: 1, piece: 2 };
 
@@ -17,7 +18,7 @@ export function buildFabricRows(order) {
   const rows = [];
   const allWeeks = new Set();
   for (const s of order.styles) {
-    const links = s.color_links ?? [];
+    const links = fabricLinksFor(s);   // a booking that came after the colours were linked counts by exact code
     const linesFor = new Map();
     const shipLines = (code) => { if (!linesFor.has(code)) linesFor.set(code, shipLinesForColor(s, code)); return linesFor.get(code); };
     for (const f of s.fabrics) {

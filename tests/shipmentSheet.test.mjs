@@ -63,6 +63,7 @@ test('split shipment parts keep their own typed notes; fabric figures are not co
 test('a PO item with no linked fabric: header row only, no crash', () => {
   const o = miniOrder();
   o.styles[0].color_links = o.styles[0].color_links.filter((l) => l.target_kind !== 'fabric');
+  o.styles[0].fabrics = o.styles[0].fabrics.map((f) => ({ ...f, color_code: '999' }));   // no exact-code match either (fabricLinks rule)
   const b = sheet({ orders: new Map([['30003525', o]]) }).blocks[0];
   assert.deepEqual([b.lines[0].inApp, b.lines[0].fabrics.length], [true, 0]);
 });

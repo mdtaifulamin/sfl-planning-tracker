@@ -6,6 +6,7 @@ import { withPart } from '../../lib/fabricPart.js';
 import { db } from '../db.js';
 import { h, fmt, clear, helpNote } from '../ui.js';
 import { autoLink, linkStatus } from '../../lib/autoMatch.js';
+import { fabricLinksFor } from '../../lib/fabricLinks.js';
 import { soNav } from './soNav.js';
 import { isCommonItem } from '../../lib/commonItems.js';
 
@@ -57,6 +58,10 @@ export async function render(el, { soNo }) {
     if (!links.length) {
       links = autoLink(data).links;
       if (links.length) await db.saveColorLinks(style.id, links);
+    } else if (!links.some((l) => l.targetKind === 'fabric')) {
+      // the booking came after the colours were linked: link its fabrics by exact colour code, as the numbers already do
+      const add = fabricLinksFor(style).filter((l) => l.target_kind === 'fabric').map((l) => ({ sapColorCode: l.sap_color_code, targetKind: 'fabric', targetId: l.target_ref, auto: true }));
+      if (add.length) { links = [...links, ...add]; await db.saveColorLinks(style.id, links); }
     }
     el.append(styleSection(style, data, () => links, async (next) => { links = next; await db.saveColorLinks(style.id, links); }));
   }
