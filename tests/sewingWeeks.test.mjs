@@ -42,3 +42,15 @@ test('weekLines lists PO last 3 digits, country and qty per week; same PO + coun
   ] });
   assert.deepEqual(weekLines(r, 'A', '003'), {});
 });
+
+import { fabricsForColor } from '../src/lib/sewingWeeks.js';
+test('fabricsForColor: the fabrics of one style + colour with required, received and balance; trims and other colours left out', () => {
+  const rows = [
+    { styleName: 'A', group: '286', description: 'POP (286)', unit: 'YD', totalReq: 120.4, received: 100, balance: 20.4 },
+    { styleName: 'A', group: '286', description: 'LABEL', unit: 'PC', totalReq: 50, received: 0, balance: 50 },
+    { styleName: 'A', group: '404', description: 'POP (404)', unit: 'YD', totalReq: 80, received: 90, balance: 0 },
+    { styleName: 'B', group: '286', description: 'TWILL (286)', unit: 'YD', totalReq: 10, received: 0, balance: 10 },
+  ];
+  assert.deepEqual(fabricsForColor(rows, 'A', '286'), [{ description: 'POP (286)', unit: 'YD', required: 120.4, received: 100, balance: 20.4 }]);
+  assert.deepEqual(fabricsForColor(rows, 'A', '999'), []);
+});

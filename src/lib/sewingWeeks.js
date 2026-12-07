@@ -2,6 +2,7 @@
 // ✓ / ✗ mark per week (pure). Weeks are named by their Monday (lib/shipmentWeeks).
 // Used by: browser/pages/shipmentView.js.
 import { weekOf } from './shipmentWeeks.js';
+import { isTrim } from './units.js';
 
 /** inputBalance(orderQty, input, allowancePct) → what is still to be put into sewing: order qty with the allowance, minus the input so far. */
 export const inputBalance = (orderQty, input, allowancePct = 3) => (Number(orderQty) || 0) * (1 + (Number(allowancePct) || 0) / 100) - (Number(input) || 0);
@@ -42,3 +43,12 @@ export function weekLines(rows, styleName, colorCode) {
   for (const list of Object.values(out)) list.sort((a, b) => String(a.po).localeCompare(String(b.po)) || a.country.localeCompare(b.country));
   return out;
 }
+
+/**
+ * fabricsForColor(fabricRows, styleName, code) → the fabrics booked for one style + colour (trims in pieces left out), for the hover on the
+ * colour name of the sewing table (owner, 7 Dec 2026). Same numbers as the Fabric page: required = total required, balance = still to get.
+ * @param {object[]} fabricRows from buildFabricRows(order).rows
+ */
+export const fabricsForColor = (fabricRows, styleName, code) => fabricRows
+  .filter((r) => r.styleName === styleName && r.group === code && !isTrim(r.unit))
+  .map((r) => ({ description: r.description, unit: r.unit ?? '', required: r.totalReq, received: r.received, balance: r.balance }));

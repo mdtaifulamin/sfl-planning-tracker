@@ -9,11 +9,11 @@ import { soNav } from './soNav.js';
 import { flagsPanel } from './flagsPanel.js';
 import { styleFilter } from './styleFilter.js';
 import { styleFromHash } from '../layout.js';
-import { buildShipmentRows } from '../../lib/views.js';
+import { buildShipmentRows, buildFabricRows } from '../../lib/views.js';
 import { latestByColor } from '../../lib/progress.js';
 import { columnFilters } from '../columnFilter.js';
 import { enableGridNav } from '../gridNav.js';
-import { inputBalance, weekQty, weekLines, nextMark } from '../../lib/sewingWeeks.js';
+import { inputBalance, weekQty, weekLines, nextMark, fabricsForColor } from '../../lib/sewingWeeks.js';
 import { weekOf } from '../../lib/shipmentWeeks.js';
 import { applyLineSewing, weekMark, itemKey } from '../../lib/sewingLines.js';
 
@@ -189,6 +189,18 @@ function sewingPanel(order, getRows, notes, ctx) {
   const weeks = Array.from({ length: nWeeks }, (_, i) => i);
   const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
   const noteOf = new Map((notes ?? []).map((n) => [`${n.styleId}|${n.colorCode}|${n.week}`, n]));
+  // hover on a colour name: its fabrics with required, received and balance (owner, 7 Dec 2026)
+  const fabricRows = buildFabricRows(order).rows;
+  const q1 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const colorCell = (styleName, code, label) => {
+    const fabs = fabricsForColor(fabricRows, styleName, code);
+    return h('td.color.fab-hover', { tabindex: 0 }, h('span.fab-name', label),
+      h('div.fab-tip', fabs.length
+        ? [h('div.fab-row.fab-th', h('span', 'Fabric'), h('span', 'Required'), h('span', 'Received'), h('span', 'Balance')),
+          ...fabs.map((f) => h('div.fab-row', h('span.fab-desc', f.description), h('span', `${q1(f.required)} ${f.unit}`), h('span', q1(f.received)),
+            h(`span${f.balance > 0.005 ? '.short' : '.ok'}`, f.balance > 0.005 ? q1(f.balance) : '✓')))]
+        : h('div.muted', 'No fabric linked to this colour (check Colors)')));
+  };
   const box = h('div.card', h('h3', 'Sewing input (running total per color)'),
     helpNote('Type the total sewing input to date, or use the figure from the latest cutting report. Nothing is copied automatically. Input balance = order qty + sewing allowance − sewing input. In each shipment week tap the box to mark whether the real sewing input for that week is OK (✓), not OK (✗) or not checked.'),
     notes === null ? h('p.error', 'Remarks and week marks cannot be saved yet: run the sewing notes SQL update (2026-12-07-sewing-notes.sql) in Supabase.') : '');
@@ -235,7 +247,7 @@ function sewingPanel(order, getRows, notes, ctx) {
       totOrder += qty; totCut += Number(p.cut_total) || 0; totIn += Number(p.sew_input) || 0; totBal += bal;
       const remarks = h('input.cell.remarks', { type: 'text', maxLength: 200, placeholder: 'Remarks', disabled: notes === null, value: noteOf.get(`${s.id}|${code}|`)?.remarks ?? '',
         onchange: () => saveNote(code, '', { remarks: remarks.value }) });
-      return h('tr', { 'data-code': code }, h('td.color', colLabel(code)), h('td.num', fmt.qty(qty)),
+      return h('tr', { 'data-code': code }, colorCell(s.sap_name, code, colLabel(code)), h('td.num', fmt.qty(qty)),
         h('td.num', fmt.qty(p.cut_total)), h('td.num', report === undefined ? '—' : fmt.qty(report)),
         h('td', report === undefined ? '' : h('button', { onclick: () => save(code, Number(report), `cutting report ${p.day}`, false) }, 'Use ▸')),
         h('td.num', input), h('td.small.source', p.sew_source ?? ''),
