@@ -196,10 +196,10 @@ function sewingPanel(order, getRows, notes, ctx) {
     const fabs = fabricsForColor(fabricRows, styleName, code);
     return h('td.color.fab-hover.float-cell', { tabindex: 0 }, h('span.fab-name', label),
       h('div.fab-tip.float-src', fabs.length
-        ? [h('div.fab-row.fab-th', h('span', 'Fabric'), h('span', 'Required'), h('span', 'Received'), h('span', 'Balance')),
-          ...fabs.map((f) => h('div.fab-row', h('span.fab-desc', f.description), h('span', `${q1(f.required)} ${f.unit}`), h('span', q1(f.received)),
+        ? [h('div.fab-row.fab-th', h('span', 'Fabric / trim'), h('span', 'Required'), h('span', 'Received'), h('span', 'Balance')),
+          ...fabs.map((f, i) => h(`div.fab-row${f.isTrim && !fabs[i - 1]?.isTrim ? '.trim-first' : ''}`, h('span.fab-desc', f.isTrim ? h('span.trim-tag', 'Trim') : '', f.description), h('span', `${q1(f.required)} ${f.unit}`), h('span', q1(f.received)),
             h(`span${f.balance > 0.005 ? '.short' : '.ok'}`, f.balance > 0.005 ? q1(f.balance) : '✓')))]
-        : h('div.muted', 'No fabric linked to this colour (check Colors)')));
+        : h('div.muted', 'No fabric or trim linked to this colour (check Colors)')));
   };
   const box = h('div.card', h('h3', 'Sewing input (running total per color)'),
     helpNote('Type the total sewing input to date, or use the figure from the latest cutting report. Nothing is copied automatically. Input balance = order qty + sewing allowance − sewing input. In each shipment week tap the box to mark whether the real sewing input for that week is OK (✓), not OK (✗) or not checked.'),

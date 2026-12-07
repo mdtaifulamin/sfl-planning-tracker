@@ -748,3 +748,5 @@ td.dest-hover .dest-name { border-bottom: 1px dotted #8a94a6; }
 .float-tip { position: fixed; z-index: 1000; min-width: 230px; max-width: 560px; padding: 6px 10px; background: #fff; color: #1f2937; border: 1px solid #c7cedb; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); font-size: 12px; font-weight: normal; text-align: left; pointer-events: none; }
 .float-tip:has(.fab-row) { min-width: 440px; }
 .fab-row.fab-th span:first-child { text-align: left; }
+.fab-row.trim-first { border-top: 1px dashed #d5dbe5; margin-top: 2px; padding-top: 2px; }
+.fab-row .trim-tag { display: inline-block; font-size: 10px; padding: 0 5px; margin-right: 5px; border-radius: 8px; background: #eef2f7; color: #4b5565; }

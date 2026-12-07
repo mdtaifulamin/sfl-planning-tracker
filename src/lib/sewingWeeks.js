@@ -45,10 +45,11 @@ export function weekLines(rows, styleName, colorCode) {
 }
 
 /**
- * fabricsForColor(fabricRows, styleName, code) → the fabrics booked for one style + colour (trims in pieces left out), for the hover on the
- * colour name of the sewing table (owner, 7 Dec 2026). Same numbers as the Fabric page: required = total required, balance = still to get.
+ * fabricsForColor(fabricRows, styleName, code) → the fabrics and trims booked for one style + colour, for the hover on the
+ * colour name of the sewing table (owner, 7 Dec 2026), trims after the fabrics. Same numbers as the Fabric page: required = total required, balance = still to get.
  * @param {object[]} fabricRows from buildFabricRows(order).rows
  */
 export const fabricsForColor = (fabricRows, styleName, code) => fabricRows
-  .filter((r) => r.styleName === styleName && r.group === code && !isTrim(r.unit))
-  .map((r) => ({ description: r.description, unit: r.unit ?? '', required: r.totalReq, received: r.received, balance: r.balance }));
+  .filter((r) => r.styleName === styleName && r.group === code)
+  .map((r) => ({ description: r.description, unit: r.unit ?? '', required: r.totalReq, received: r.received, balance: r.balance, isTrim: isTrim(r.unit) }))
+  .sort((a, b) => Number(a.isTrim) - Number(b.isTrim));   // fabrics first, then trims (owner, 7 Dec 2026: show the trims too)
