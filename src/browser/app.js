@@ -50,11 +50,12 @@ async function drawHeader(profile) {
   if (!top.dataset.sized) { top.dataset.sized = '1'; window.addEventListener('resize', () => { setH(); top.centreNav?.(); }); }
   // new SO layout: inside an SO the Orders tab stays lit, so you can see where you are
   const here0 = location.hash.split('/')[1] ?? '';
-  const here = here0 === 'so' && newSoLayout() ? 'orders' : here0;
+  // Import SO has no tab of its own (owner, 7 Dec 2026): it opens from Orders (+ Import SO) and Upload, so Orders stays lit
+  const here = (here0 === 'so' && newSoLayout()) || here0 === 'import' ? 'orders' : here0;
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
   top.append(h('span.brand', h('span.logo', 'SF'), h('span.brand-text', h('b', 'Planning Tracker'), h('small', 'Square Fashions'))));
   if (profile) {
-    const nav = h('nav', link('#/today', 'Today'), link('#/routine', 'Routine'), link('#/orders', 'Orders'), link('#/preproduction', 'Pre-production'), link('#/upload', 'Upload'), link('#/import', 'Import SO'), link('#/daily', 'Daily uploads'), link('#/received', 'Fabric received'), link('#/shipments', 'Shipments file'), link('#/forecast', 'Forecast'), link('#/shipped', 'Daily shipped'), link('#/archived', 'Archived'), link('#/settings', 'Settings'));
+    const nav = h('nav', link('#/today', 'Today'), link('#/routine', 'Routine'), link('#/orders', 'Orders'), link('#/preproduction', 'Pre-production'), link('#/upload', 'Upload'), link('#/daily', 'Daily uploads'), link('#/received', 'Fabric received'), link('#/shipments', 'Shipments file'), link('#/forecast', 'Forecast'), link('#/shipped', 'Daily shipped'), link('#/archived', 'Archived'), link('#/settings', 'Settings'));
     top.append(nav);
     // keep the current tab in view when the tray has to scroll sideways (narrow screens)
     const centre = () => { const a = nav.querySelector('a.active'); if (!a || nav.scrollWidth <= nav.clientWidth) return; const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect(); nav.scrollLeft += (r.left + r.width / 2) - (n.left + n.width / 2); };
