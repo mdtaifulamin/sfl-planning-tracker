@@ -5,6 +5,7 @@ import { db } from './db.js';
 import { h, clear, loadingView } from './ui.js';
 import { startDateFormat } from './dateFormat.js';
 import { newSoLayout } from './layout.js';
+import { startTableResize } from './tableResize.js';
 
 const routes = [
   ['#/login', () => import('./pages/login.js')],
@@ -97,5 +98,6 @@ window.addEventListener('appinstalled', () => { installPrompt = null; drawHeader
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch((err) => console.warn('App install not available:', err));
 
 startDateFormat();   // date boxes read "05 Dec 2026"
+startTableResize();   // drag column edges in every table (widths remembered per browser)
 window.addEventListener('hashchange', route);
 route();

@@ -721,3 +721,5 @@ table.pp-table td:focus-within input, table.pp-table td:focus-within select { bo
 .col-grip::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 1px; background: #b9c2d0; opacity: 0; transition: opacity .15s; }
 thead th:hover .col-grip::after, .col-grip:hover::after { opacity: 1; background: #1f6fd1; width: 2px; }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none; }
+table.cols-fixed td, table.cols-fixed th { overflow: hidden; text-overflow: ellipsis; }
+.col-grip { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 6; touch-action: none; }
