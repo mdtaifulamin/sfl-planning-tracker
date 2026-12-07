@@ -50,9 +50,22 @@ test('two styles of one SO with the same fabric material: a receipt goes to the 
     styles: [{ id: 'sP', sapName: 'PLPS DKR BLOCK' }, { id: 'sT', sapName: 'TSPS DKR BLOCK' }],
     fabrics: [{ id: 'fP', styleId: 'sP', material: '1500118419' }, { id: 'fT', styleId: 'sT', material: '1500118419' }] }] };
   const rec = (styleName) => ({ so: '30003398', styleName, material: '1500118419', qty: 10, postingDate: '2026-11-10', batch: 'b', movement: '101' });
-  const r = matchReceipts([rec('TSPS DKR BLOCK'), rec('PLPS DKR BLOCK'), rec('SOMETHING ELSE')], two);
-  assert.deepEqual(r.matched.map((m) => m.fabricId), ['fT', 'fP', 'fP'], 'unknown style name falls back to the first fabric, as before');
+  const r = matchReceipts([rec('TSPS DKR BLOCK'), rec('PLPS DKR BLOCK'), rec('SOMETHING ELSE'), rec('SOMETHING ELSE')], two);
+  assert.deepEqual(r.matched.map((m) => m.fabricId), ['fT', 'fP']);
   assert.deepEqual(r.matched[0].siblingIds, ['fP']);
+  // an unknown style name on a shared material is asked once (no more guessing the first style), and those receipts wait
+  assert.deepEqual(r.unknownStyles.map((u) => [u.source, u.soNo, u.alias, u.styleOptions.map((x) => x.id)]), [['fabric', '30003398', 'SOMETHING ELSE', ['sP', 'sT']]]);
+  assert.equal(r.waiting, 2);
+  // once the planner has chosen, the answer (saved as an alias for fabric receipts) is used every time
+  const remembered = { orders: [{ ...two.orders[0], aliases: [{ source: 'fabric', alias: 'SOMETHING ELSE', styleId: 'sT' }] }] };
+  const r2 = matchReceipts([rec('SOMETHING ELSE')], remembered);
+  assert.deepEqual([r2.matched.map((m) => m.fabricId), r2.unknownStyles.length], [['fT'], 0]);
+});
+
+test('a material only one style books needs no style name: the report style text is not asked about', () => {
+  const one = { orders: [{ soNo: '30003398', soId: 'o', aliases: [], styles: [{ id: 'sP', sapName: 'PLPS DKR BLOCK' }], fabrics: [{ id: 'fP', styleId: 'sP', material: '1500118419' }] }] };
+  const r = matchReceipts([{ so: '30003398', styleName: 'whatever', material: '1500118419', qty: 1, postingDate: '2026-11-10', batch: 'b', movement: '101' }], one);
+  assert.deepEqual([r.matched.length, r.unknownStyles.length], [1, 0]);
 });
 
 test('receipts whose material is not booked are listed, grouped by SO + style + material', () => {

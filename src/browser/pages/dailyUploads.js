@@ -69,7 +69,7 @@ export async function render(el) {
         const r = a[kind];
         const dates = [...new Set(f.recs.map((x) => x.day ?? x.postingDate).filter(Boolean))].sort();
         const ours = kind === 'fabric' ? `${r.matched.length} receipt${r.matched.length === 1 ? '' : 's'}` : `${r.matched.length} rows`;
-        const needs = kind === 'fabric' ? (r.unmatchedMaterials ? `${r.unmatchedMaterials} material(s) not in our bookings` : '')
+        const needs = kind === 'fabric' ? [r.unmatchedMaterials ? `${r.unmatchedMaterials} material(s) not in our bookings` : '', r.unknownStyles.length ? `${r.unknownStyles.length} style name(s) to confirm (${r.waiting} receipt(s) wait)` : ''].filter(Boolean).join(' · ')
           : (r.unknownStyles.length ? `${r.unknownStyles.length} style name(s) to confirm` : '');
         return h('tr', h('td', KINDS[kind].label), h('td.small', f.name), h('td', dates.length > 3 ? `${fmt.date(dates[0])} – ${fmt.date(dates[dates.length - 1])} (${dates.length} days)` : dates.map(fmt.date).join(', ')), h('td.num', f.recs.length),
           h('td.num', ours), h('td.num', r.ignored), h('td', needs ? h('span.warn-mark', needs) : '✓'));
@@ -87,7 +87,7 @@ export async function render(el) {
     const unknown = Object.values(a).flatMap((r) => r.unknownStyles ?? []);
     clear(unknownBox);
     if (unknown.length) {
-      unknownBox.append(h('div.card', h('h3', 'Which style is this?'), h('p.muted.small', 'Asked once per SO and report; the answer is remembered.'),
+      unknownBox.append(h('div.card', { id: 'which-style' }, h('h3', 'Which style is this?'), h('p.muted.small', 'Asked once per SO and report; the answer is remembered. For fabric received this is asked only when several styles of the SO book the same material: the receipt is kept for the style you choose.'),
         unknown.map((u) => {
           const k = `${u.source}|${u.soNo}|${u.alias}`;
           const sel = h('select.alias', { onchange: () => { chosen.set(k, sel.value); draw(); } },
