@@ -7,6 +7,7 @@ import { startDateFormat } from './dateFormat.js';
 import { newSoLayout } from './layout.js';
 import { startTableResize } from './tableResize.js';
 import { startDialogDrag } from './dialogDrag.js';
+import { startFloatTip } from './floatTip.js';
 
 const routes = [
   ['#/login', () => import('./pages/login.js')],
@@ -102,5 +103,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
 startDateFormat();   // date boxes read "05 Dec 2026"
 startTableResize();   // drag column edges in every table (widths remembered per browser)
 startDialogDrag();    // pop-up windows move by their title bar
+startFloatTip();      // hover boxes (destination colours, colour fabrics) float above the page
 window.addEventListener('hashchange', route);
 route();

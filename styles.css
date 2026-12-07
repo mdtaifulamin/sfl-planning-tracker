@@ -729,11 +729,22 @@ body.dialog-moving, body.dialog-moving * { cursor: move !important; user-select:
 /* sewing table: hover a colour name to see its fabrics (required, received, balance) */
 table.sewing td.fab-hover { position: relative; overflow: visible; cursor: help; }
 table.sewing td.fab-hover .fab-name { border-bottom: 1px dotted #8a94a6; }
-table.sewing .fab-tip { position: absolute; left: 4px; top: 100%; z-index: 30; min-width: 420px; padding: 6px 10px; background: #fff; border: 1px solid #c7cedb; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); opacity: 0; pointer-events: none; font-weight: normal; }
-table.sewing td.fab-hover:hover .fab-tip, table.sewing td.fab-hover:focus .fab-tip { opacity: 1; }
-table.sewing tr:nth-last-child(-n+2) td.fab-hover .fab-tip { top: auto; bottom: 100%; }
-table.sewing .fab-row { display: grid; grid-template-columns: 1fr 90px 70px 70px; gap: 8px; line-height: 1.6; white-space: nowrap; }
-table.sewing .fab-row span:not(.fab-desc) { text-align: right; font-variant-numeric: tabular-nums; }
-table.sewing .fab-row.fab-th { font-size: 11px; color: #4b5565; font-weight: 600; border-bottom: 1px solid #e3e7ee; }
-table.sewing .fab-row .fab-desc { overflow: hidden; text-overflow: ellipsis; }
-table.sewing .fab-row .short { color: #b42318; font-weight: 600; } table.sewing .fab-row .ok { color: #1a7f37; }
+.fab-row { display: grid; grid-template-columns: 1fr 90px 70px 70px; gap: 8px; line-height: 1.6; white-space: nowrap; }
+.fab-row span:not(.fab-desc) { text-align: right; font-variant-numeric: tabular-nums; }
+.fab-row.fab-th { font-size: 11px; color: #4b5565; font-weight: 600; border-bottom: 1px solid #e3e7ee; }
+.fab-row .fab-desc { overflow: hidden; text-overflow: ellipsis; }
+.fab-row .short { color: #b42318; font-weight: 600; } .fab-row .ok { color: #1a7f37; }
+
+/* Shipments sheet: hover the destination to see the PO item's colour-wise qty */
+td.dest-hover { position: relative; overflow: visible; cursor: help; }
+td.dest-hover .dest-name { border-bottom: 1px dotted #8a94a6; }
+.dest-tip-head { font-size: 11px; color: #4b5565; font-weight: 600; border-bottom: 1px solid #e3e7ee; margin-bottom: 2px; white-space: nowrap; }
+.dest-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; line-height: 1.6; white-space: nowrap; }
+.dest-row .q { text-align: right; font-variant-numeric: tabular-nums; }
+.dest-row.dest-total { border-top: 1px solid #e3e7ee; font-weight: 600; }
+
+/* floating hover box (floatTip.js): the source stays hidden in its cell, a copy is shown on top of the page */
+.float-src { display: none; }
+.float-tip { position: fixed; z-index: 1000; min-width: 230px; max-width: 560px; padding: 6px 10px; background: #fff; color: #1f2937; border: 1px solid #c7cedb; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); font-size: 12px; font-weight: normal; text-align: left; pointer-events: none; }
+.float-tip:has(.fab-row) { min-width: 440px; }
+.fab-row.fab-th span:first-child { text-align: left; }

@@ -194,8 +194,8 @@ function sewingPanel(order, getRows, notes, ctx) {
   const q1 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
   const colorCell = (styleName, code, label) => {
     const fabs = fabricsForColor(fabricRows, styleName, code);
-    return h('td.color.fab-hover', { tabindex: 0 }, h('span.fab-name', label),
-      h('div.fab-tip', fabs.length
+    return h('td.color.fab-hover.float-cell', { tabindex: 0 }, h('span.fab-name', label),
+      h('div.fab-tip.float-src', fabs.length
         ? [h('div.fab-row.fab-th', h('span', 'Fabric'), h('span', 'Required'), h('span', 'Received'), h('span', 'Balance')),
           ...fabs.map((f) => h('div.fab-row', h('span.fab-desc', f.description), h('span', `${q1(f.required)} ${f.unit}`), h('span', q1(f.received)),
             h(`span${f.balance > 0.005 ? '.short' : '.ok'}`, f.balance > 0.005 ? q1(f.balance) : '✓')))]

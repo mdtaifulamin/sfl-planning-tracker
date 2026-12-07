@@ -149,12 +149,22 @@ function fabricCells(row, handlers, getTr) {
     } }, '✎'))];
 }
 
+/** Destination cell; hovering it lists this PO item's colour-wise qty (owner, 7 Dec 2026) */
+function destCell(lb, grey) {
+  const l = lb.line, c = lb.colors;
+  if (!c?.colors.length) return h(`td${grey}`, l.destination);
+  return h(`td${grey}.dest-hover.float-cell`, { tabindex: 0 }, h('span.dest-name', l.destination),
+    h('div.dest-tip.float-src', h('div.dest-tip-head', `PO ${l.poNo}${l.itemNo ? ` · ${l.itemNo}` : ''}`, c.fromSap ? h('small', ' (SAP, whole PO: no PDF yet)') : ''),
+      ...c.colors.map((x) => h('div.dest-row', h('span', `${x.code} ${x.name}`.trim()), h('span.q', fmt.qty(x.qty)))),
+      c.colors.length > 1 ? h('div.dest-row.dest-total', h('span', 'Total'), h('span.q', fmt.qty(c.colors.reduce((t, x) => t + x.qty, 0)))) : ''));
+}
+
 /** Left half of a sheet row (SO … Remarks) for one shipment line; the rest of the row is blank when there is no line. */
 function lineCells(lb, block, handlers) {
   if (!lb) return [h('td', block.soNo), styleCell(block), ...blanks(9)];
   const l = lb.line, n = lb.note, grey = lb.inApp ? '' : '.not-in-app';
   const soCell = l.fileSoNo ? h('td.so-fixed', { title: `The buyer file says SO ${l.fileSoNo}, but PO ${l.poNo} belongs to SO ${l.soNo} in the app. Ask the finishing team to correct the file.` }, l.soNo, h('small', `⚠ file: ${l.fileSoNo}`)) : h('td', l.soNo);
-  return [soCell, styleCell(block), h(`td${grey}`, l.poNo), h(`td${grey}`, l.destination), h(`td${grey}`, l.styleNo), num('orderQty', l.orderQty),
+  return [soCell, styleCell(block), h(`td${grey}`, l.poNo), destCell(lb, grey), h(`td${grey}`, l.styleNo), num('orderQty', l.orderQty),
     h('td', typed('scan', n.scanQty, (e) => handlers.line(l, { scanQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('short', n.shortQty, (e) => handlers.line(l, { shortQty: numberOrNull(e.target.value) }), 'number')),
     h('td', typed('tr', n.tr, (e) => handlers.line(l, { tr: e.target.value }))),

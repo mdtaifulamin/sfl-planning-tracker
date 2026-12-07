@@ -9,6 +9,7 @@
 // Colorwise / Cut / Cut Bal once per color. A PO item split in several lines (seq) is counted once in the fabric and cut totals.
 // Depends on: lineFacts, shipmentWeeks. Used by: Shipments page (weekSheet).
 
+import { lineColors } from './lineColors.js';
 import { lineFabricFacts, lineCutFacts, applyOverrides } from './lineFacts.js';
 import { weekOf, monthOf, weekBasisDate } from './shipmentWeeks.js';
 
@@ -145,7 +146,7 @@ export function buildWeekSheet({ lines, orders, notes, period, mode = 'week', ba
     const totals = ZERO();
     Object.assign(totals, { orderQty: line.orderQty, scanQty: note.scanQty ?? 0, shortQty: note.shortQty ?? 0 });
     addRows(totals, rows, line, new Set());
-    b.lines.push({ line, inApp, note, fabrics: rows, totals: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, r3(v)])) });
+    b.lines.push({ line, inApp, note, colors: lineColors(style, line.poNo, line.itemNo), fabrics: rows, totals: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, r3(v)])) });
     Object.assign(b.total, { orderQty: b.total.orderQty + line.orderQty, scanQty: b.total.scanQty + (note.scanQty ?? 0), shortQty: b.total.shortQty + (note.shortQty ?? 0) });
   }
   const out = [...blocks.values()].sort((a, b) => a.soNo.localeCompare(b.soNo) || a.styleName.localeCompare(b.styleName)).map((b) => {

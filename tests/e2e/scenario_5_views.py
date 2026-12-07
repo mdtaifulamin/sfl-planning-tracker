@@ -340,10 +340,11 @@ def check_production_colour_hover_shows_fabric_required_and_balance(page, base, 
     save_so(page, base, fx)
     page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table.sewing')
     cell = page.locator('table.sewing td.fab-hover').first
-    tip = cell.locator('.fab-tip')
-    assert tip.evaluate('e => getComputedStyle(e).opacity') == '0', 'hidden until hover'
+    tip = page.locator('.float-tip')
+    assert not tip.is_visible(), 'hidden until hover'
     cell.locator('.fab-name').hover(); page.wait_for_timeout(250)
-    assert tip.evaluate('e => getComputedStyle(e).opacity') == '1', 'shown on hover'
+    assert tip.is_visible(), 'shown on hover'
     t = tip.inner_text()
     assert 'Required' in t and 'Balance' in t, t
     assert tip.locator('.fab-row:not(.fab-th)').count() >= 1, t
+    page.screenshot(path='/tmp/fab_hover.png')

@@ -267,3 +267,18 @@ def check_today_screen_shows_the_week_at_a_glance(page, base, fx):
     page.set_viewport_size({'width': 1280, 'height': 900})
     page.click('.today-open')
     page.wait_for_selector('#period'); page.wait_for_function("document.querySelector('#period').value === '2026-12-28'")
+
+def check_week_sheet_destination_hover_shows_colour_qty(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file())
+    page.wait_for_selector('#period option[value="2026-12-28"]', state='attached')
+    _open_week(page, base, '2026-12-28')
+    cell = page.locator('#sheet td.dest-hover').first
+    tip = page.locator('.float-tip')
+    assert not tip.is_visible()
+    cell.locator('.dest-name').hover(); page.wait_for_timeout(250)
+    assert tip.is_visible()
+    t = tip.inner_text()
+    assert 'PO 4901977291' in t and tip.locator('.dest-row').count() >= 1, t
+    page.screenshot(path='/tmp/dest_hover.png')
