@@ -723,3 +723,5 @@ thead th:hover .col-grip::after, .col-grip:hover::after { opacity: 1; background
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none; }
 table.cols-fixed td, table.cols-fixed th { overflow: hidden; text-overflow: ellipsis; }
 .col-grip { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 6; touch-action: none; }
+dialog .risk-head { cursor: move; user-select: none; } dialog .risk-head button, dialog .risk-head a { cursor: pointer; }
+body.dialog-moving, body.dialog-moving * { cursor: move !important; user-select: none; }
