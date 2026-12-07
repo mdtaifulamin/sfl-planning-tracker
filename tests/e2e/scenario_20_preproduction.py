@@ -86,3 +86,19 @@ def check_preproduction_moves_like_excel(page, base, fx):
     assert active() == ['brand', 1], active()
     page.wait_for_timeout(300); page.reload(); page.wait_for_selector('#pp-table')
     assert page.locator('#pp-table tbody tr[data-style]').nth(0).locator('input[data-key="brand"]').input_value() == 'BOSS', 'moving away saves the cell'
+
+def check_preproduction_column_widths_drag_and_remember(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/preproduction'); page.wait_for_selector('#pp-table')
+    width = lambda i: page.evaluate(f"document.querySelectorAll('#pp-table colgroup col')[{i}].getBoundingClientRect().width || parseFloat(document.querySelectorAll('#pp-table colgroup col')[{i}].style.width)")
+    th = page.locator('#pp-table thead th').nth(12)                  # Operations
+    w0 = width(12)
+    grip = th.locator('.col-grip'); grip.scroll_into_view_if_needed(); box = grip.bounding_box()
+    page.mouse.move(box['x'] + 4, box['y'] + box['height'] / 2); page.mouse.down()
+    page.mouse.move(box['x'] + 104, box['y'] + box['height'] / 2, steps=5); page.mouse.up()
+    w1 = width(12)
+    assert 90 <= w1 - w0 <= 110, (w0, w1)
+    page.reload(); page.wait_for_selector('#pp-table')
+    assert abs(width(12) - w1) < 2, 'remembered'
+    g2 = page.locator('#pp-table thead th').nth(12).locator('.col-grip'); g2.scroll_into_view_if_needed(); g2.dblclick()
+    assert abs(width(12) - w0) < 2, 'double-click: default width'

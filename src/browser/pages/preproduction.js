@@ -10,6 +10,7 @@ import { ppRows, ppFlags, PP_FIELDS, SAMPLE_STATUS } from '../../lib/preproducti
 import { parsePpWorkbook, matchPpRecords } from '../../lib/ppImport.js';
 import { readWorkbookGrid } from '../files.js';
 import { enableGridNav } from '../gridNav.js';
+import { enableColResize, savedWidths } from '../colResize.js';
 
 const q = (n) => Number(n).toLocaleString('en-US');
 const todayIso = () => new Date().toLocaleDateString('en-CA');
@@ -88,7 +89,8 @@ export async function render(el, _params, me) {
     const list = shown();
     if (!rows.length) { clear(box).append(h('p.notice', 'No SOs in the app yet. Import an SO first.')); return; }
     if (!list.length) { clear(box).append(h('p.notice.ok', 'Nothing matches.')); return; }
-    const widths = [190, 92, 70, 92, 84, 108, ...PP_FIELDS.map((f) => f.w)];
+    const defaults = [190, 92, 70, 92, 84, 108, ...PP_FIELDS.map((f) => f.w)];
+    const widths = savedWidths('pp-col-widths', defaults);   // widths the planner dragged, remembered in this browser
     const head = ['Style Name', 'Style-No', 'Season', 'Item', 'Order qty', 'Ship date', ...PP_FIELDS.map((f) => f.label)];
     const body = [];
     for (const s of [...new Set(list.map((r) => r.soNo))]) {
@@ -104,6 +106,7 @@ export async function render(el, _params, me) {
     clear(box).append(h('div.table-wrap.pp-wrap', h('table.pp-table.navgrid.navgrid-all', { id: 'pp-table', style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead', h('tr', head.map((t, i) => h(i >= 6 ? 'th.pp-edit' : 'th', t)))), h('tbody', body))));
+    enableColResize(box.querySelector('#pp-table'), { key: 'pp-col-widths', defaults });
     list.forEach(markFlags);
   }
 
