@@ -21,7 +21,11 @@ export function newWindow(src) {
     const o = src.orders().get(l.soNo);
     if (!o) return null;
     if (!facts.has(o)) facts.set(o, lineFabricFacts(o, null));
-    return facts.get(o).get(`${l.poNo}|${l.itemNo}`) ?? null;
+    const f = facts.get(o).get(`${l.poNo}|${l.itemNo}`);
+    if (f) return f;
+    // the SO and PO are in the app but no fabric is tied to this line's colour: not "not in the app"
+    const hasPo = o.styles.some((s) => s.pos.some((p) => p.po_no === l.poNo) || s.sap_lines.some((x) => x.po_no === l.poNo));
+    return hasPo ? [] : null;
   };
   const dialog = h('dialog.risk-dialog.new-dialog', { id: 'new-dialog' });
   const button = h('button.risk-btn.new-btn', { id: 'new-open', type: 'button', 'data-icon': 'plus', onclick: () => open() }, 'New in buyer file');
@@ -50,7 +54,7 @@ export function newWindow(src) {
     for (const r of rows) {
       const base = [when(r.at), r.fileName, TYPE[r.type], r.week ?? '', r.fromWeek ?? '', r.line.soNo, r.line.styleName ?? '', r.line.poNo, r.line.itemNo, r.line.destination ?? '', r.line.proposedIhod ?? '', r.line.orderQty];
       if (!r.fabrics) grid.push([...base, 'Not in the app (SO or PO not uploaded)', '', '', '', '', '', '']);
-      else if (!r.fabrics.length) grid.push([...base, 'No fabric linked', '', '', '', '', '', '']);
+      else if (!r.fabrics.length) grid.push([...base, 'No fabric for this colour (check Colors)', '', '', '', '', '', '']);
       else for (const f of r.fabrics) grid.push([...base, f.description, f.color, f.unit, f.consPerDz ?? '', f.need, f.covered, f.balance]);
     }
     const sum = [['Ship week', 'POs', 'Pcs', 'Not in app', 'Unit', 'Fabric needed', 'Balance']];
@@ -89,7 +93,7 @@ export function newWindow(src) {
           return h('tr', { 'data-po': r.line.poNo, 'data-type': r.type },
             h('td.small', when(r.at)), h('td', h(`span.tag.t-${r.type}`, TYPE[r.type]), r.fromWeek ? h('div.small.muted', `from ${fmt.date(r.fromWeek)}`) : ''),
             h('td', r.line.soNo), h('td', h('b', r.line.styleName ?? '')), h('td', `${r.line.poNo} · ${r.line.itemNo}`, h('div.small.muted', r.line.destination ?? '')), h('td.num', q(r.line.orderQty)),
-            h('td.new-fab', r.fabrics == null ? h('span.muted', 'Not in the app yet') : fabs.length ? fabs.map((f) => h('div', `${f.description} `, h('span.muted', `(${f.color})`))) : h('span.muted', 'No fabric linked')),
+            h('td.new-fab', r.fabrics == null ? h('span.muted', 'Not in the app yet') : fabs.length ? fabs.map((f) => h('div', `${f.description} `, h('span.muted', `(${f.color})`))) : h('span.muted', { title: 'The PO is in the app, but no booked fabric is linked to its colour. Check the SO\'s Colors page or the fabric booking.' }, 'No fabric for this colour (check Colors)')),
             h('td.num.new-fab', cell((f) => `${q(f.need)} ${f.unit}`)), h('td.num.new-fab', cell((f) => h('span', { className: f.balance > 0.05 ? 'soon' : 'ok-text' }, f.balance > 0.05 ? `${q(f.balance)} ${f.unit}` : '0'))));
         })))));
     clear(dialog).append(

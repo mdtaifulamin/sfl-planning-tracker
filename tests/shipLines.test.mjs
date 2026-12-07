@@ -38,3 +38,16 @@ test('fabric order qty follows the ship lines', async () => {
   const row = buildFabricRows(order).rows.find((r) => r.material === '000000001500088791');   // (103 WHITE) KG
   assert.equal(row.orderQty, 104);
 });
+
+test('a PO whose PDF came after the colours were linked: its colours with the same code as SAP count without linking again', () => {
+  const pdf = (poNo, codes) => ({ po_no: poNo, po_items: [{ id: `${poNo}-i`, item_no: '00010', country: 'Germany', ihod: '2027-02-01', po_item_qty: codes.map(([c, q]) => ({ color_code: c, size: 'M', qty: q })) }] });
+  const s = {
+    pos: [pdf('OLD', [['103', 50]]), pdf('NEW', [['103', 20], ['335', 7]]), pdf('MANUAL', [['W1', 9]])],
+    sap_lines: [{ po_no: 'OLD', color_code: '103', qty: 50, delivery_date: '2027-01-01' }, { po_no: 'NEW', color_code: '103', qty: 20, delivery_date: '2027-02-01' },
+      { po_no: 'NEW', color_code: '335', qty: 7, delivery_date: '2027-02-01' }, { po_no: 'MANUAL', color_code: '103', qty: 9, delivery_date: '2027-03-01' }],
+    color_links: [{ target_kind: 'po', sap_color_code: '103', target_ref: 'OLD|103' }, { target_kind: 'po', sap_color_code: '103', target_ref: 'MANUAL|W1' }],
+  };
+  const lines = shipLinesForColor(s, '103');
+  assert.deepEqual(lines.map((l) => [l.poNo, l.itemNo, l.qty, l.fromSap]), [['MANUAL', '00010', 9, false], ['NEW', '00010', 20, false], ['OLD', '00010', 50, false]]);
+  assert.deepEqual(shipLinesForColor(s, '335').map((l) => [l.poNo, l.qty, l.fromSap]), [['NEW', 7, false]]);
+});

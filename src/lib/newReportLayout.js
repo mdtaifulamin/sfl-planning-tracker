@@ -20,7 +20,7 @@ export function newReportLayout(rows, { title, when, day }) {
     merges.push([wr, 0, wr, 4], [wr, 5, wr, 8]);
     push({ kind: 'header', cells: [...HEAD] });
     for (const r of rows.filter((x) => x.week === w.week)) {
-      const fabs = r.fabrics == null ? [{ none: 'Not in the app yet' }] : r.fabrics.length ? r.fabrics : [{ none: 'No fabric linked' }];
+      const fabs = r.fabrics == null ? [{ none: 'Not in the app yet' }] : r.fabrics.length ? r.fabrics : [{ none: 'No fabric for this colour (check Colors)' }];
       const po = [when(r.at), `${TYPE[r.type]}${r.fromWeek ? `\nfrom ${day(r.fromWeek)}` : ''}`, r.line.soNo, r.line.styleName ?? '',
         `${r.line.poNo} · ${r.line.itemNo}${r.line.destination ? `\n${r.line.destination}` : ''}`, Number(r.line.orderQty) || 0];
       const top = out.length;
