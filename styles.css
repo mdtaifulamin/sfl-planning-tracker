@@ -773,3 +773,12 @@ table.store-table tfoot td { font-weight: 600; background: #eef1f5; }
 thead th .filter-btn { position: relative; z-index: 7; }
 thead th:has(.col-grip):has(.filter-btn) { padding-right: 24px; }
 thead th:has(.col-grip) .filter-btn { position: absolute; right: 9px; top: calc(50% - 7px); }
+
+/* Colors page: click a color's name → its links and linked items light up, the rest fades */
+.style-links .item:not(.dot) { cursor: pointer; }
+.style-links.focusing svg.links path.link { opacity: .15; }
+.style-links.focusing svg.links path.link.lit { opacity: 1; stroke: #e8590c; stroke-width: 3.5; }
+.style-links.focusing .item { opacity: .45; }
+.style-links.focusing .item.lit, .style-links.focusing .item.focus { opacity: 1; }
+.style-links .item.lit { outline: 2px solid #e8590c; outline-offset: 1px; background: #fff4e6; }
+.style-links .item.focus { outline: 3px solid #e8590c; background: #ffe8cc; }

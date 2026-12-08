@@ -93,6 +93,24 @@ export async function render(el, { soNo }) {
     };
 
     let selectedLink = null;   // the selected link of this style; kept when the lines are redrawn (resize, another change)
+    // click a color (or a fabric / PO color) on its name: its lines and everything linked to it light up, the rest fades (owner, 8 Dec 2026);
+    // click it again, or anywhere else, to clear
+    let focus = null;          // { kind: 'sap'|'fabric'|'po', id }
+    const touches = (l, f) => (f.kind === 'sap' ? l.sapColorCode === f.id : l.targetKind === f.kind && l.targetId === f.id);
+    function paintFocus() {
+      const links = getLinks();
+      const on = focus ? links.filter((l) => touches(l, focus)) : [];
+      section.classList.toggle('focusing', !!focus);
+      svg.querySelectorAll('path.link').forEach((p) => p.classList.toggle('lit', on.includes(p.__link)));
+      const lit = new Set();
+      for (const l of on) { lit.add(`sap|${l.sapColorCode}`); lit.add(`${l.targetKind}|${l.targetId}`); }
+      section.querySelectorAll('.item').forEach((x) => {
+        const kind = x.classList.contains('sap') ? 'sap' : x.classList.contains('fabric') ? 'fabric' : 'po';
+        const id = kind === 'sap' ? x.dataset.code : x.dataset.id;
+        x.classList.toggle('lit', lit.has(`${kind}|${id}`));
+        x.classList.toggle('focus', !!focus && focus.kind === kind && focus.id === id);
+      });
+    }
     function draw() {
       const links = getLinks();
       const st = linkStatus(links, data);
@@ -112,6 +130,7 @@ export async function render(el, { soNo }) {
         const mx = (x1 + x2) / 2;
         path.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
         path.setAttribute('class', `link${l.auto ? ' auto' : ''}`);
+        path.__link = l;
         // a wider invisible line on top makes the thin line easy to click
         const hit = document.createElementNS(SVG, 'path');
         hit.setAttribute('d', path.getAttribute('d')); hit.setAttribute('class', 'hit');
@@ -127,10 +146,18 @@ export async function render(el, { soNo }) {
         svg.append(path, hit);
         if (l === selectedLink) pick();
       }
+      paintFocus();
     }
 
     section.addEventListener('click', (e) => {
       if (e.target.closest('.link-remove') || e.target.closest('path')) return;
+      const it = e.target.closest('.item');
+      if (it && !e.target.closest('.dot')) {
+        const kind = it.classList.contains('sap') ? 'sap' : it.classList.contains('fabric') ? 'fabric' : 'po';
+        const id = kind === 'sap' ? it.dataset.code : it.dataset.id;
+        focus = focus && focus.kind === kind && focus.id === id ? null : { kind, id };
+      } else if (!it) focus = null;
+      paintFocus();
       chip.hidden = true; selectedLink = null; svg.querySelectorAll('path.selected').forEach((p) => p.classList.remove('selected'));
       if (selectedLine && !section.querySelector('path.selected')) { selectedLine = null; removeBtn.disabled = true; }
     });

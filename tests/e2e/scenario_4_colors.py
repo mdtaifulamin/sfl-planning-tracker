@@ -77,3 +77,22 @@ def check_top_bar_and_so_menu_stay_in_view_while_scrolling(page, base, fx):
     page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('nav.so-nav')
     page.evaluate('window.scrollTo(0, 400)'); page.wait_for_timeout(200)
     assert page.locator('nav.so-nav').bounding_box()['y'] < page.locator('header#top').bounding_box()['height'] + 20 and page.locator('#so-switch').is_visible()   # the SO menu stays on every SO screen
+
+def check_click_a_color_lights_up_its_links(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/so/30003525/colors'); page.wait_for_selector('.style-links svg path.link')
+    sec = page.locator('.style-links').first
+    sap = sec.locator('.item.sap').first
+    code = sap.get_attribute('data-code')
+    sap.locator('.label').click()
+    assert 'focusing' in sec.get_attribute('class')
+    lit = sec.locator('svg path.link.lit')
+    n = sec.locator('svg path.link').count()
+    assert 1 <= lit.count() < n or n == 1, (lit.count(), n, code)
+    assert 'focus' in sap.get_attribute('class')
+    assert sec.locator('.item.fabric.lit, .item.po.lit').count() >= 1, 'linked fabrics / PO colors light up'
+    sap.locator('.label').click()                             # click again: back to normal
+    assert 'focusing' not in sec.get_attribute('class')
+    sap.locator('.label').click()
+    sec.locator('h2').click()                                 # click elsewhere: back to normal
+    assert 'focusing' not in sec.get_attribute('class')
