@@ -5,6 +5,7 @@ import { detectExcelKind } from './detectKind.js';
 import { detectReport } from './reports/detect.js';
 import { findHeaderRow, guessMapping, missingFields } from './shippedFile.js';
 import { isSapBom } from './sapBom.js';
+import { isStockGrid } from './storeStock.js';
 
 export const PLAN_HEADINGS = ['SEASON', 'SO NO', 'PO No', 'Destination', 'Style No', 'Style Name', 'Order Qty', 'Actual IHOD', 'Proposed IHOD'];
 const SO_LABEL = { ship: 'SAP ship-date file', price: 'SAP price file', fabric: 'Fabric booking file' };
@@ -12,7 +13,7 @@ const DAILY_LABEL = { fabric: 'Fabric received report', cutting: 'Cutting report
 
 /**
  * @param {{rows: Record<string, object[]>, grids: Record<string, any[][]>}} sheets  sheet name -> rows (header = keys) and -> grid
- * @returns {{kind: string, label: string, dest: 'import'|'daily'|'shipments'|'shipped'|'consumption'}|null}
+ * @returns {{kind: string, label: string, dest: 'import'|'daily'|'shipments'|'shipped'|'consumption'|'store'}|null}
  */
 export function classifySheets({ rows, grids }) {
   for (const r of Object.values(rows)) {
@@ -20,6 +21,7 @@ export function classifySheets({ rows, grids }) {
     if (k) return { kind: `so_${k}`, label: SO_LABEL[k], dest: 'import' };
   }
   for (const g of Object.values(grids)) if (isSapBom(g)) return { kind: 'sap_bom', label: 'SAP BOM (consumption)', dest: 'consumption' };
+  for (const g of Object.values(grids)) if (isStockGrid(g)) return { kind: 'store_stock', label: 'Store running stock', dest: 'store' };
   const daily = detectReport(grids);
   if (daily) return { kind: `daily_${daily.kind}`, label: DAILY_LABEL[daily.kind], dest: 'daily' };
   for (const r of Object.values(rows)) {

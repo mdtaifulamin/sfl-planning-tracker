@@ -252,6 +252,8 @@ do $$ begin
   if (select count(*) from pp_style_list) < 1 then raise exception 'a read-only user cannot read the pre-production list'; end if;
   begin insert into preproduction (style_id, operations) select id, 'RO' from styles limit 1; raise exception 'a read-only user could write pre-production';
   exception when insufficient_privilege then null; end;
+  begin insert into store_stock (row_no, material, qty) values (1, 'RO', 1); raise exception 'a read-only user could change store stock';
+  exception when insufficient_privilege then null; end;
   begin update profiles set read_only = false where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a read-only user lifted their own limit';
   exception when insufficient_privilege then null; end;
   if (select read_only from profiles where user_id = '00000000-0000-0000-0000-00000000000b') is not true then raise exception 'the limit was lifted'; end if;
@@ -269,6 +271,14 @@ do $$ declare sid uuid; begin   -- a planner fills pre-production after the PP m
     on conflict (style_id) do update set operations = excluded.operations;
   if (select operations from preproduction where style_id = sid) <> 'Emb' then raise exception 'pre-production not saved'; end if;
   if (select buyer from pp_style_list where style_id = sid) <> 'HUGO BOSS' then raise exception 'buyer missing in pp_style_list'; end if;
+end $$;
+do $$ begin   -- the store's stock file replaces yesterday's rows; a remark picked by hand is kept on its row
+  insert into store_stock (report_date, file_name, row_no, material, description, so_no, so_item, batch, unit, qty, style)
+    values ('2026-12-07', 'Running Stock.xlsx', 26, '1500090040', 'SD L/P/PIQUE 180 (002 BLACK)', '30003470', '169', 'B1', 'KG', 22.5, 'PADDY PRO-9102');
+  update store_stock set remark = 'SFL-2' where material = '1500090040';
+  if (select remark from store_stock where material = '1500090040') <> 'SFL-2' then raise exception 'store stock remark not saved'; end if;
+  delete from store_stock;
+  if exists (select 1 from store_stock) then raise exception 'store stock not cleared'; end if;
 end $$;
 do $$ begin
   insert into sap_consumption (style_name, material, unit, qty_per_dozen) values ('DERESO222', '1500082725', 'KG', 3.243);

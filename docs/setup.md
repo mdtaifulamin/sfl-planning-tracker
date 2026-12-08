@@ -100,6 +100,7 @@ their monthly credits.)
 - **Shipment week opening day (Settings, one for everyone):** `supabase/updates/2026-12-17-app-settings.sql`.
 - **Planner weekly routine (Routine tab):** `supabase/updates/2026-12-18-routine.sql`.
 - **Pre-production tab:** `supabase/updates/2026-12-19-preproduction.sql`.
+- **Store stock screen:** `supabase/updates/2026-12-21-store-stock.sql`. Without it the Store stock screen says the update is missing.
 - **Speed (indexes):** `supabase/updates/2026-12-15-indexes.sql`.
 - **Balance adjustment (Shipments file sheet, Bal. adj. column):** `supabase/updates/2026-12-14-balance-adjust.sql`.
 - **SAP consumption (BOM upload):** `supabase/updates/2026-12-13-sap-consumption.sql`. Then drop the SAP BOM export on the Upload screen: its consumption per dozen shows on the Fabric screen (Cons./dz) and the Shipments file sheet, and each shipment's fabric = SAP consumption × qty ÷ 12 for those fabrics.

@@ -440,6 +440,21 @@ export function createSupabaseDb(url, key) {
       if (row && fabricRowIsEmpty(row)) ok(await sb.from('shipment_fabric_notes').delete().eq('po_no', poNo).eq('item_no', itemNo).eq('seq', seq).eq('fabric_id', fabricId));
     },
     async setMerchandiser(styleId, name) { ok(await sb.from('styles').update({ merchandiser: name || null }).eq('id', styleId)); },
+    // store stock (the store's daily running-stock file, Hugo Boss rows): the latest file only; remark = picked by hand (null = suggestion)
+    async getStoreStock() {
+      const rows = await selectAll(() => sb.from('store_stock').select('*').order('row_no'));
+      return { reportDate: rows[0]?.report_date ?? null, fileName: rows[0]?.file_name ?? '', uploadedAt: rows[0]?.uploaded_at ?? null,
+        rows: rows.map((r) => ({ id: r.id, rowNo: r.row_no, material: r.material, description: r.description ?? '', soNo: r.so_no ?? '', soItem: r.so_item ?? '',
+          batch: r.batch ?? '', unit: r.unit ?? '', qty: Number(r.qty), style: r.style ?? '', remark: r.remark ?? null })) };
+    },
+    /** replaces the stored file with a new one; each row may carry remark (picked by hand, carried from the previous file) */
+    async saveStoreStock({ reportDate, fileName, rows }) {
+      ok(await sb.from('store_stock').delete().gte('id', 0));
+      const out = rows.map((r) => ({ report_date: reportDate, file_name: fileName, row_no: r.rowNo, material: r.material, description: r.description, so_no: r.soNo,
+        so_item: r.soItem, batch: r.batch, unit: r.unit, qty: r.qty, style: r.style, remark: r.remark ?? null }));
+      for (const part of chunks(out, 500)) ok(await sb.from('store_stock').insert(part));
+    },
+    async setStoreRemark(id, remark) { ok(await sb.from('store_stock').update({ remark: remark || null }).eq('id', id)); },
 
     // ───────── Shipped file + forecast ─────────
     async saveShippedFile(fileName, rows) {

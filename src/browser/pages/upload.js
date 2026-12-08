@@ -9,14 +9,14 @@ import { stash } from '../handoff.js';
 import { classifySheets, poFromFileName } from '../../lib/classifyFile.js';
 import { parseSapBom } from '../../lib/sapBom.js';
 
-const SCREEN = { import: ['Import SO', '#/import'], daily: ['Daily uploads', '#/daily'], shipments: ['Shipments file', '#/shipments'], shipped: ['Daily shipped', '#/shipped'] };
+const SCREEN = { import: ['Import SO', '#/import'], daily: ['Daily uploads', '#/daily'], shipments: ['Shipments file', '#/shipments'], shipped: ['Daily shipped', '#/shipped'], store: ['Store stock', '#/store'] };
 
 export async function render(el) {
   const err = h('div.error');
   const out = h('div', { id: 'upload-out' });
   const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls,.csv,.pdf', id: 'any-files' });
   el.append(h('h1', 'Upload'),
-    h('div.card', dropZone('Drop any files here', 'SAP ship-date / price / fabric booking, SAP BOM (consumption), PO PDFs, daily reports, buyer plan, shipped-quantity file — any mix', input, (fs) => sort(fs)), err), out);
+    h('div.card', dropZone('Drop any files here', 'SAP ship-date / price / fabric booking, SAP BOM (consumption), PO PDFs, daily reports, buyer plan, shipped-quantity file, store running stock — any mix', input, (fs) => sort(fs)), err), out);
 
   async function sort(files) {
     showError(err, null); clear(out);

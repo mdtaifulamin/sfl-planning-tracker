@@ -564,6 +564,25 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       if (row) Object.assign(row, lineNoteValuesToRow(values)); else data.shipment_line_notes.push(row = { ...match, ...lineNoteValuesToRow(values) });
       save();
     },
+    async getStoreStock() {
+      need();
+      const rows = [...(data.store_stock ?? [])].sort((a, b) => a.row_no - b.row_no);
+      return { reportDate: rows[0]?.report_date ?? null, fileName: rows[0]?.file_name ?? '', uploadedAt: rows[0]?.uploaded_at ?? null,
+        rows: rows.map((r) => ({ id: r.id, rowNo: r.row_no, material: r.material, description: r.description ?? '', soNo: r.so_no ?? '', soItem: r.so_item ?? '',
+          batch: r.batch ?? '', unit: r.unit ?? '', qty: Number(r.qty), style: r.style ?? '', remark: r.remark ?? null })) };
+    },
+    async saveStoreStock({ reportDate, fileName, rows }) {
+      need();
+      const at = new Date().toISOString();
+      data.store_stock = rows.map((r, i) => ({ id: i + 1, report_date: reportDate, file_name: fileName, row_no: r.rowNo, material: r.material, description: r.description, so_no: r.soNo,
+        so_item: r.soItem, batch: r.batch, unit: r.unit, qty: r.qty, style: r.style, remark: r.remark ?? null, uploaded_at: at }));
+      save();
+    },
+    async setStoreRemark(id, remark) {
+      need();
+      const r = (data.store_stock ?? []).find((x) => x.id === id);
+      if (r) { r.remark = remark || null; save(); }
+    },
     async saveFabricNote(poNo, itemNo, seq, fabricId, values) {
       need();
       data.shipment_fabric_notes ??= [];
