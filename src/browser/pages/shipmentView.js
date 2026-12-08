@@ -169,9 +169,9 @@ export async function render(el, { soNo }) {
     h('p.muted.small', '* = PO without a PDF yet (SAP quantities and dates). Production totals are split over the lines in fill order: priority → earliest IHOD → ' +
       `${order.buyer?.last_country ?? 'last country'} last → PO → item. Hover print/emb figures for each part (the lowest part counts).`),
     lineNotes === null ? h('p.error', 'Line sewing input, remarks and marks cannot be saved yet: run the sewing lines SQL update (2026-12-09-sewing-lines.sql) in Supabase.') : '',
+    sewingHost,          // the sewing section comes first (owner, 8 Dec 2026), then the PO-line table
     filterBar,
     tableWrap,
-    sewingHost,
     allowancesPanel(order),
     flagsPanel(order));
 }

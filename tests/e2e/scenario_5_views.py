@@ -341,6 +341,7 @@ def check_production_colour_hover_shows_fabric_required_and_balance(page, base, 
     page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table.sewing')
     cell = page.locator('table.sewing td.fab-hover').first
     tip = page.locator('.float-tip')
+    page.mouse.move(5, 5); page.wait_for_timeout(100)   # the mouse rests away from the colours
     assert not tip.is_visible(), 'hidden until hover'
     cell.locator('.fab-name').hover(); page.wait_for_timeout(250)
     assert tip.is_visible(), 'shown on hover'
