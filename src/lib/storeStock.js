@@ -1,7 +1,8 @@
 // storeStock.js — the store's daily "Finished Fabrics Running Stock" file (owner, 8 Dec 2026): read the Hugo Boss rows and suggest the
 // store's Remarks (one of its 8 points) from what the app knows; a remark the planner picks by hand wins. The filled file goes back to the
 // store with Team Leader = Mr. Arif for Hugo Boss.
-// Rules: no SO (generic "Left Over Finished Fabrics") → Leftover or Closed Style · SO archived → Leftover or Closed Style · SO not in the
+// Rules: no SO, or the generic "Left Over Finished Fabrics" item (even with an SO) → Leftover or Closed Style · a material not in the SO's
+// booking → the planner chooses (never judged from the style alone) · SO archived → Leftover or Closed Style · SO not in the
 // app → the planner chooses · the fabric's colour(s) cut complete (cut ≥ order qty) → Leftover or Closed Style · cutting still open →
 // sample not approved → Sample or Approval Pending; PP meeting not held → Pre-production; else Free for production.
 // Advance/Buffer Stock, Without Trims, SFL-2 and Use in the upcoming order are set by hand only.
@@ -76,12 +77,12 @@ function colourFacts(style) {
 function placeRow(row, order) {
   const byName = (s) => styleKey(s.sap_name) === styleKey(row.style);
   const withMat = (order.styles ?? []).filter((s) => (s.fabrics ?? []).some((f) => mat(f.material) === row.material));
-  const style = withMat.find(byName) ?? withMat[0] ?? (order.styles ?? []).find(byName) ?? null;
-  if (!style) return null;
+  const style = withMat.find(byName) ?? withMat[0] ?? null;
+  if (!style) return { notBooked: true };   // the material is not in this SO's booking: never judged from the style alone
   const { qty } = colourFacts(style);
   const fabIds = new Set((style.fabrics ?? []).filter((f) => mat(f.material) === row.material).map((f) => f.id));
   let codes = [...new Set(fabricLinksFor(style).filter((l) => l.target_kind === 'fabric' && fabIds.has(l.target_ref)).map((l) => l.sap_color_code))];
-  if (!codes.length) codes = [...qty.keys()];   // fabric not booked or not linked: judge the whole style
+  if (!codes.length) codes = [...new Set((style.fabrics ?? []).filter((f) => fabIds.has(f.id)).map((f) => f.color_code).filter((c) => qty.has(c)))];   // not linked: its own colour code
   return { style, codes };
 }
 
@@ -102,15 +103,18 @@ export function storeList(rows, { orders, archived, pp, overrides }) {
 function suggest(row, orders, archived, pp) {
   const LEFT = 'Leftover or Closed Style';
   if (!row.soNo) return { remark: LEFT, why: 'Leftover without SO' };
+  // the store's generic leftover item has no fabric type or colour: leftover, even when it carries an SO (owner, 8 Dec 2026)
+  if (/left\s*over/i.test(row.description)) return { remark: LEFT, why: `Generic leftover fabric (${row.description})` };
   const order = orders.get(row.soNo);
   if (!order) return archived.has(row.soNo) ? { remark: LEFT, why: `SO ${row.soNo} is archived` } : { remark: '', why: `SO ${row.soNo} is not in the app: choose a remark` };
   const place = placeRow(row, order);
-  if (!place) return { remark: '', why: `Style "${row.style}" not found in SO ${row.soNo}: choose a remark` };
+  if (place.notBooked) return { remark: '', why: `Material ${row.material} is not in SO ${row.soNo}'s fabric booking: choose a remark` };
   const { style, codes } = place;
   const { qty, cut } = colourFacts(style);
   const facts = codes.map((c) => ({ code: c, qty: qty.get(c) ?? 0, cut: cut.get(c) ?? 0 })).filter((f) => f.qty > 0);
   const said = facts.map((f) => `${f.code}: cut ${f.cut.toLocaleString('en-US')} of ${f.qty.toLocaleString('en-US')}`).join(' · ');
   const base = { styleName: style.sap_name, styleId: style.id };
+  if (!facts.length) return { ...base, remark: '', why: `Colour of ${row.material} not known in ${style.sap_name} (check Colors): choose a remark` };
   if (facts.length && facts.every((f) => f.cut >= f.qty)) return { ...base, remark: LEFT, why: `Cutting complete (${said})` };
   const p = pp.get(style.id) ?? {};
   const open = `Cutting open (${said || 'no cutting yet'})`;

@@ -61,3 +61,14 @@ test('remarks: sample not approved → Sample or Approval Pending; PP held → F
   assert.equal(REMARKS.length, 8);
   assert.equal(TEAM_LEADER, 'Mr. Arif');
 });
+
+test('a generic "Left Over Finished Fabrics" row is leftover even with an SO; a material not booked in the SO is not guessed', () => {
+  const rows = [
+    { rowNo: 1, material: '9500008579', description: 'Left Over Finished Fabrics (Mer.)', soNo: '30003470', soItem: '1', batch: 'b', unit: 'KG', qty: 520.9, style: 'PADDY PRO-9102' },
+    { rowNo: 2, material: '1599999999', description: 'SD S/J 160 (002 BLACK)', soNo: '30003470', soItem: '1', batch: 'c', unit: 'KG', qty: 9, style: 'PADDY PRO-9102' },
+  ];
+  const list = storeList(rows, { orders: new Map([['30003470', order()]]), archived: new Set(), pp: new Map([['s1', { sample_approval: 'Approved', pp_date: '2026-12-01' }]]), overrides: new Map() });
+  assert.deepEqual(list.map((r) => r.remark), ['Leftover or Closed Style', '']);
+  assert.match(list[0].why, /leftover/i);
+  assert.match(list[1].why, /not in .*booking/i);
+});
