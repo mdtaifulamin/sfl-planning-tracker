@@ -9,6 +9,7 @@
 // Colorwise / Cut / Cut Bal once per color. A PO item split in several lines (seq) is counted once in the fabric and cut totals.
 // Depends on: lineFacts, shipmentWeeks. Used by: Shipments page (weekSheet).
 
+import { fabricPart } from './fabricPart.js';
 import { lineColors } from './lineColors.js';
 import { lineFabricFacts, lineCutFacts, applyOverrides } from './lineFacts.js';
 import { weekOf, monthOf, weekBasisDate } from './shipmentWeeks.js';
@@ -40,7 +41,7 @@ function factsFor(order, asOf) {
 
 function sheetRow(f) {
   const trim = f.isTrim;
-  return { fabricId: f.fabricId, material: f.material, description: f.description, unit: f.unit, isTrim: trim, color: f.color, itemType: f.itemType,
+  return { fabricId: f.fabricId, material: f.material, description: f.description, unit: f.unit, isTrim: trim, color: f.color, role: f.role ?? '', itemType: f.itemType,
     consumption: trim || !f.colorQty ? null : r3((f.fabricQty / f.colorQty) * 12),
     fabricQty: r3(f.fabricQty), received: r3(f.received), adjust: r3(f.balanceAdjust ?? 0), deliBal: r3(f.fabricQty - f.received - (f.balanceAdjust ?? 0)),
     colorQty: trim ? null : f.colorQty, cutQty: trim ? null : r3(f.cutQty), cutBal: trim ? null : r3(f.colorQty - f.cutQty),
@@ -96,6 +97,7 @@ function mergeSameFabric(rows) {
     m.fabricQty += r.fabricQty; m.received += r.received; m.adjust += r.adjust ?? 0;
     m.parts.push(...r.parts);
     if (!m.byColor.has(r.color)) m.byColor.set(r.color, { colorQty: r.colorQty ?? 0, cutQty: r.cutQty ?? 0 });
+    if (r.role === 'body') m.role = 'body';   // a fabric that is the body of any colour counts as body
     if (r.expected && (!m.expected || r.expected > m.expected)) m.expected = r.expected;
     m.expectedFrom = earlier(m.expectedFrom, r.expectedFrom);
     if (!m.cuttingStatus && r.cuttingStatus) m.cuttingStatus = r.cuttingStatus;
@@ -105,11 +107,20 @@ function mergeSameFabric(rows) {
     const corrected = first ? { field: first.corrected.field, appValue: r3(m.parts.filter((p) => p.counted).reduce((t, p) => t + p.app[first.corrected.field], 0)), reason: first.corrected.reason } : null;
     const colorQty = r3([...m.byColor.values()].reduce((t, c) => t + c.colorQty, 0)), cutQty = r3([...m.byColor.values()].reduce((t, c) => t + c.cutQty, 0));
     const { byColor, ...row } = m;
+    const cuts = !m.isTrim && m.role === 'body';   // only a body fabric gets the colour's Cut Qty box (owner, 9 Dec 2026)
     return { ...row, fabricQty: r3(m.fabricQty), received: r3(m.received), adjust: r3(m.adjust), deliBal: r3(m.fabricQty - m.received - m.adjust),
       consumption: m.isTrim || !colorQty ? null : r3((m.fabricQty / colorQty) * 12),
-      colorQty: m.isTrim ? null : colorQty, cutQty: m.isTrim ? null : cutQty, cutBal: m.isTrim ? null : r3(colorQty - cutQty), corrected };
-  });
+      colorQty: m.isTrim ? null : colorQty, cutQty: cuts ? cutQty : null, cutBal: cuts ? r3(colorQty - cutQty) : null, corrected };
+  }).sort(sheetOrder);
 }
+
+// order of a style's fabric rows (owner, 9 Dec 2026): body fabrics by colour, then trim fabrics, then pieces: Collar, Cuff, Placket, Neck,
+// Bottom, then anything else; inside each, by colour code
+const PIECE_ORDER = ['Collar', 'Cuff', 'Placket', 'Neck', 'Bottom'];
+const groupRank = (r) => (r.isTrim ? 2 : r.role === 'body' ? 0 : 1);
+const pieceRank = (r) => { const i = PIECE_ORDER.indexOf(fabricPart(r.description)); return i === -1 ? PIECE_ORDER.length : i; };
+const sheetOrder = (a, b) => groupRank(a) - groupRank(b) || (groupRank(a) === 2 ? pieceRank(a) - pieceRank(b) : 0)
+  || String(a.color ?? '').localeCompare(String(b.color ?? '')) || String(a.description).localeCompare(String(b.description));
 
 /** adds the figures of `rows` to `t`; `seen` holds what an earlier line of the same style already counted */
 function addRows(t, rows, line, seen) {

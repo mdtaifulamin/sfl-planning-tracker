@@ -217,3 +217,26 @@ test('a style is "all OK" for the period only when every one of its lines is mar
   assert.equal(sheet({ ...two, notes: { lines: [note('00010', true)], fabrics: [] } }).blocks[0].allOk, false, 'one line still open');
   assert.equal(sheet({ ...two, notes: { lines: [note('00010', true), note('00020', true)], fabrics: [] } }).blocks[0].allOk, true);
 });
+
+test('fabric rows: body fabrics by colour first, then trim fabrics, then pieces (Collar, Cuff, Placket, Neck, Bottom, others); a Cut Qty only on body rows', () => {
+  const o = miniOrder();
+  const st = o.styles[0];
+  const add = (id, description, unit, required, code) => {
+    st.fabrics.push({ id, material: `M${id}`, description, unit, required, excess: 0, leftover: 0, color_code: code, expected_delivery: null, fabric_receipts: [] });
+    st.color_links.push({ target_kind: 'fabric', sap_color_code: code, target_ref: id });
+  };
+  add('T001', 'S/J (001 BLACK)', 'KG', 5, '001');
+  add('BO', 'TIP (001 BLACK)BO', 'PC', 100, '001');
+  add('PL', 'TIP (001 BLACK)PL', 'PC', 100, '001');
+  add('CU', 'TIP (001 BLACK)CU', 'PC', 100, '001');
+  add('NE', 'TIP (001 BLACK)NE', 'PC', 100, '001');
+  add('CO', 'TIP (001 BLACK)CO', 'PC', 100, '001');
+  const b = sheet({ orders: new Map([['30003525', o]]) }).blocks[0];
+  const order = b.fabrics.map((r) => r.description.replace(/^.*\(/, '('));
+  const body001 = b.fabrics.findIndex((r) => r.fabricId === st.fabrics[0].id), trim = b.fabrics.findIndex((r) => r.fabricId === 'T001');
+  assert.ok(body001 === 0 && trim === 1, order.join(' | '));
+  assert.deepEqual(b.fabrics.slice(trim + 1).map((r) => r.fabricId), ['CO', 'CU', 'PL', 'NE', 'BO'], order.join(' | '));
+  assert.equal(b.fabrics[trim].cutQty, null);   // trim fabric: no Cut Qty box
+  assert.equal(b.fabrics[trim].cutBal, null);
+  assert.notEqual(b.fabrics[body001].cutQty, null);
+});

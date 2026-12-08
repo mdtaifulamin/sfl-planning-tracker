@@ -79,7 +79,7 @@ const typed = (cls, value, onchange, type = 'text') => h(`input.${cls}`, { type,
 function correctForm(row, handlers, close) {
   const msg = h('p.small.error');
   const startField = row.corrected?.field ?? 'received';
-  const fields = Object.keys(FIELD_LABEL).filter((f) => !(row.isTrim && f === 'cutQty'));
+  const fields = Object.keys(FIELD_LABEL).filter((f) => !((row.isTrim || row.cutQty === null) && f === 'cutQty'));
   const appValue = (f) => (row.corrected?.field === f ? row.corrected.appValue : row[f]);
   const hint = h('span.small.muted');
   const value = h('input.corr-value', { type: 'number', step: 'any', value: row[startField] ?? '' });
@@ -102,7 +102,7 @@ function correctForm(row, handlers, close) {
 
 /** Cut Qty: typed straight into the cell (kept as a correction with the reason "typed on the sheet"); "Use ▸" goes back to the cutting report's figure. */
 function cutCell(row, handlers) {
-  if (row.isTrim) return h('td.num', { 'data-col': 'cutQty' });
+  if (row.isTrim || row.cutQty === null) return h('td.num', { 'data-col': 'cutQty' });   // only body fabrics carry a Cut Qty box
   const typedHere = row.corrected?.field === 'cutQty';
   const input = h('input.cut-input', { type: 'number', step: 'any', min: 0, value: row.cutQty ?? '', title: typedHere ? `Typed. Cutting report: ${fmt.dec(row.corrected.appValue)}` : 'Type the cut qty, or leave the cutting report figure',
     onchange: () => {
