@@ -94,3 +94,17 @@ export function pendingLayout(pending) {
     print: { landscape: false, repeatRows: [1, 2], fitWidth: true },
   };
 }
+
+/** Excel look of the "Delivery balance" sheet: title, header, fabric rows (trims in grey italics), style totals; Deli. Bal in red */
+export function deliveryBalanceLayout(d) {
+  const rows = d.grid.map((values, i) => {
+    const kind = d.meta[i].kind;
+    const tones = []; if ((kind === 'line' || kind === 'trim' || kind === 'total') && Number(values[7]) > 0.5) tones[7] = 'red';
+    return { kind, values: [...values], tones };
+  });
+  return {
+    name: d.name, rows, merges: [[0, 0, 0, d.grid[1].length - 1]], colFormats: ['', '', '', '', 'dec2', 'dec2', 'dec2', 'dec2', ''], widths: [8, 20, 6, 50, 13, 13, 11, 13, 10],
+    freeze: { rows: 2, cols: 2 }, filterRow: 1, splitCol: 2,
+    print: { landscape: false, repeatRows: [1, 2], fitWidth: true },
+  };
+}

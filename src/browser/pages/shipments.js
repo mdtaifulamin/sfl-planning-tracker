@@ -16,8 +16,8 @@ import { shipmentRisk } from '../../lib/shipmentRisk.js';
 import { buildWeekSheet, periodsOf, correctionWrites, adjustWrites } from '../../lib/shipmentSheet.js';
 import { weekFabricSummary, RIB_PARTS } from '../../lib/weekFabricSummary.js';
 import { weekOf, monthOf, weekBasisDate, WEEKDAYS } from '../../lib/shipmentWeeks.js';
-import { weekSheetGrid, pendingFabricGrid } from '../../lib/weekSheetGrid.js';
-import { weekSheetLayout, pendingLayout } from '../../lib/sheetLayout.js';
+import { weekSheetGrid, pendingFabricGrid, deliveryBalanceGrid } from '../../lib/weekSheetGrid.js';
+import { weekSheetLayout, pendingLayout, deliveryBalanceLayout } from '../../lib/sheetLayout.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
 import { drawSheet, replaceBlock, patchTotals, blockKey, filterBlock, lineTexts, fabricTexts, HEAD, LEFT_COLS } from './weekSheet.js';
 import { columnFilters, openFilterMenu } from '../columnFilter.js';
@@ -303,11 +303,12 @@ export async function render(el) {
     const sheet = sheetNow();
     const buyer = buyerName();
     const main = weekSheetGrid(sheet, state.period, state.mode), pending = pendingFabricGrid(sheet, state.period, state.mode, buyer);
+    const deli = deliveryBalanceGrid(sheet, state.period, state.mode, buyer);   // 3rd sheet: what is still to be delivered (owner, 8 Dec 2026)
     const info = { period: state.period, mode: state.mode, buyer: buyer.toUpperCase(), lines: sheet.blocks.reduce((t, b) => t + b.lines.length, 0), pcs: sheet.totals.orderQty };
     try {
-      downloadBlob(`Shipment_${state.period}.xlsx`, await styledWorkbookBlob([weekSheetLayout(main, info), pendingLayout(pending)]));
+      downloadBlob(`Shipment_${state.period}.xlsx`, await styledWorkbookBlob([weekSheetLayout(main, info), pendingLayout(pending), deliveryBalanceLayout(deli)]));
     } catch {   // the formatted file could not be made (library did not load): give the plain one
-      downloadBlob(`Shipment_${state.period}.xlsx`, workbookBlob({ [main.name]: main.grid, [pending.name]: pending.grid }));
+      downloadBlob(`Shipment_${state.period}.xlsx`, workbookBlob({ [main.name]: main.grid, [pending.name]: pending.grid, [deli.name]: deli.grid }));
     }
   }
 

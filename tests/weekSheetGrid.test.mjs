@@ -71,3 +71,27 @@ test('a fabric ending in a part code shows the part name in the Excel Fabric col
   const { grid } = weekSheetGrid(make([line()], undefined, o), '2026-12-07', 'week');
   assert.equal(grid[2][12], 'SD PIQUE (001 BLACK)CO – Collar');
 });
+
+import { deliveryBalanceGrid } from '../src/lib/weekSheetGrid.js';
+test('Delivery balance summary: only fabric rows still to deliver (trims too), the style total in the fabric unit, styles fully delivered left out', () => {
+  const sheet = { blocks: [
+    { soNo: '30003398', styleName: 'C-PARRIS 80', total: { fabricQty: 3403.94, received: 3147.05, adjust: 0, deliBal: 256.89 }, fabrics: [
+      { unit: 'KG', description: 'SD PIQUE 200 (203 COFFEE BEAN)', fabricQty: 394.34, received: 190.47, adjust: 0, deliBal: 203.87, itemType: 'Polo', isTrim: false },
+      { unit: 'KG', description: 'SD PIQUE 200 (100 WHITE)', fabricQty: 500, received: 500, adjust: 0, deliBal: 0, itemType: 'Polo', isTrim: false },
+      { unit: 'PC', description: 'YD LY TIP (HB/101 WHITE)CO', fabricQty: 692.11, received: 152.11, adjust: 0, deliBal: 540, itemType: 'Polo', isTrim: true }] },
+    { soNo: '30003398', styleName: 'H-SKILES 100', total: { fabricQty: 900, received: 900, adjust: 0, deliBal: 0 }, fabrics: [
+      { unit: 'PC', description: 'YD LY JACQ (001 BLACK)BO', fabricQty: 27.3, received: 0, adjust: 0, deliBal: 27.3, itemType: 'Jacket', isTrim: true }] },
+    { soNo: '30003421', styleName: 'DONE', total: { fabricQty: 10, received: 10, adjust: 0, deliBal: 0 }, fabrics: [
+      { unit: 'KG', description: 'X', fabricQty: 10, received: 10, adjust: 0, deliBal: 0, itemType: 'Tee', isTrim: false }] },
+  ] };
+  const g = deliveryBalanceGrid(sheet, '2026-12-07', 'week', 'HUGO BOSS');
+  assert.equal(g.name, 'Delivery balance');
+  assert.deepEqual(g.grid[1], ['SO', 'Style', 'Unit', 'Fabric color', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Item']);
+  assert.deepEqual(g.grid.slice(2), [
+    [3398, 'C-PARRIS 80', 'KG', 'SD PIQUE 200 (203 COFFEE BEAN)', 394.34, 190.47, '', 203.87, 'Polo'],
+    [3398, 'C-PARRIS 80', 'PC', 'YD LY TIP (HB/101 WHITE)CO – Collar', 692.11, 152.11, '', 540, 'Polo'],
+    ['', 'C-PARRIS 80 Total', '', '', 3403.94, 3147.05, '', 256.89, ''],
+    [3398, 'H-SKILES 100', 'PC', 'YD LY JACQ (001 BLACK)BO – Bottom', 27.3, 0, '', 27.3, 'Jacket'],
+  ]);
+  assert.deepEqual(g.meta.slice(2).map((m) => m.kind), ['line', 'trim', 'total', 'trim']);
+});

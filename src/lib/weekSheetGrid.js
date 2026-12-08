@@ -63,3 +63,26 @@ export function pendingFabricGrid(sheet, period, mode, buyer) {
     .map((e) => [e.so, e.style, e.fabric, Math.round(e.qty * 1000) / 1000, e.due]);
   return { name: 'Fabrics', grid: [[title, '', '', '', ''], ['SO', 'Style', 'Fabric color', 'Fabric QTY', 'Del. Date'], ...rows] };
 }
+
+/**
+ * "Delivery balance" sheet (owner, 8 Dec 2026): every fabric row still to be delivered (Deli. Bal above 0.5, trims too), grouped by style,
+ * with the style's total (the fabric unit totals of the main sheet) when that total still has a balance. Styles fully delivered are left out.
+ * @returns {{name:'Delivery balance', grid:any[][], meta:{kind:string}[]}}
+ */
+export function deliveryBalanceGrid(sheet, period, mode, buyer) {
+  const title = mode === 'month' ? `Delivery balance: ${periodSheetName(period, 'month')}, Buyer: ${buyer}`
+    : (() => { const { y, m, d } = parts(period); return `Delivery balance: shipment ${d}-${MON[m]}'${String(y).slice(2)}, Buyer: ${buyer}`; })();
+  const head = ['SO', 'Style', 'Unit', 'Fabric color', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Item'];
+  const grid = [[title, ...Array(head.length - 1).fill('')], head], meta = [{ kind: 'title' }, { kind: 'header' }];
+  for (const b of sheet.blocks) {
+    const open = b.fabrics.filter((f) => f.deliBal > OPEN_LIMIT);
+    if (!open.length) continue;
+    for (const f of open) {
+      grid.push([soShort(b.soNo), b.styleName, f.unit, withPart(f.description) || f.material, f.fabricQty, f.received, f.adjust ? f.adjust : '', f.deliBal, f.itemType ?? '']);
+      meta.push({ kind: f.isTrim ? 'trim' : 'line' });
+    }
+    const t = b.total;
+    if (t.deliBal > OPEN_LIMIT) { grid.push(['', `${b.styleName} Total`, '', '', t.fabricQty, t.received, t.adjust || '', t.deliBal, '']); meta.push({ kind: 'total' }); }
+  }
+  return { name: 'Delivery balance', grid, meta };
+}
