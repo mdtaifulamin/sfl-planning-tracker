@@ -76,7 +76,12 @@ export function buildFabricRows(order) {
     const mine = rows.splice(rows.findIndex((r) => r.styleName === s.sap_name) === -1 ? rows.length : rows.findIndex((r) => r.styleName === s.sap_name));
     // role inside each color: the kg / meter fabric with the most fabric per piece is the Body, other kg fabrics are trim fabrics (piping, tape,
     // contrast placket …), pieces (PC) are pieces. Unlinked ("other") fabrics get no role.
-    for (const r of mine) r.perPiece = r.orderQty ? Math.round((r.totalReq / r.orderQty) * 100000) / 100000 : 0;
+    // fabric per piece = the NEED before any leftover in stock (booking required, or SAP consumption / 12 when that is bigger): a body
+    // fabric covered by leftover has a Total near 0 but is still the body (owner, 8 Dec 2026)
+    for (const r of mine) {
+      const booked = r.orderQty ? r.required / r.orderQty : 0, sap = r.sapCons != null ? r.sapCons / 12 : 0;
+      r.perPiece = Math.round(Math.max(booked, sap) * 100000) / 100000;
+    }
     for (const g of new Set(mine.map((r) => r.group))) {
       const kg = mine.filter((r) => r.group === g && !isTrim(r.unit));
       const body = g === 'other' ? null : kg.reduce((best, r) => (!best || r.perPiece > best.perPiece || (r.perPiece === best.perPiece && r.material < best.material) ? r : best), null);

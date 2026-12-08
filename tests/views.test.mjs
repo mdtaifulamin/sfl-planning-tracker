@@ -214,3 +214,14 @@ test('fabric rows: SAP consumption sets each week\'s need and is shown next to t
   const plain = buildFabricRows((await so3525()).order).rows.find((r) => r.material === '000000001500090040');
   assert.equal(plain.sapCons, null);
 });
+
+test('fabric rows: leftover stock does not change which fabric is the Body (the need per piece decides, before leftover)', async () => {
+  const { miniOrder } = await import('./helpers.mjs');
+  const o = miniOrder();
+  const st = o.styles[0];
+  st.fabrics[0].leftover = st.fabrics[0].required;          // the body's whole need is covered by leftover: its Total is 0
+  st.fabrics.push({ id: 'F8', material: '000000000000000001', description: 'SD S/J 140 (001 BLACK)', unit: 'KG', required: 8, excess: 0, leftover: 0, color_code: '001', expected_delivery: null, fabric_receipts: [] });
+  st.color_links.push({ target_kind: 'fabric', sap_color_code: '001', target_ref: 'F8' });
+  const { rows } = buildFabricRows(o);
+  assert.deepEqual(rows.map((r) => [r.id, r.role]), [['F1', 'body'], ['F8', 'trimFabric']]);
+});
