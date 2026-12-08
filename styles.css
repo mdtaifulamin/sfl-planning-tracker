@@ -769,3 +769,7 @@ table.store-table tr.need { background: #fff8e6; }
 table.store-table select.store-remark { min-width: 190px; }
 table.store-table .auto-tag { margin-left: 6px; font-size: 10px; padding: 0 6px; border-radius: 8px; background: #eef2f7; color: #4b5565; }
 table.store-table tfoot td { font-weight: 600; background: #eef1f5; }
+/* the ▾ filter button stays clickable above the column-width grip on narrow headings */
+thead th .filter-btn { position: relative; z-index: 7; }
+thead th:has(.col-grip):has(.filter-btn) { padding-right: 24px; }
+thead th:has(.col-grip) .filter-btn { position: absolute; right: 9px; top: calc(50% - 7px); }

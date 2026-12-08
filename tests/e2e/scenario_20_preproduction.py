@@ -102,3 +102,24 @@ def check_preproduction_column_widths_drag_and_remember(page, base, fx):
     assert abs(width(12) - w1) < 2, 'remembered'
     g2 = page.locator('#pp-table thead th').nth(12).locator('.col-grip'); g2.scroll_into_view_if_needed(); g2.dblclick()
     assert abs(width(12) - w0) < 2, 'double-click: default width'
+
+def check_preproduction_column_filters(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/preproduction'); page.wait_for_selector('#pp-table')
+    heads = page.locator('#pp-table thead th')
+    assert heads.count() == page.locator('#pp-table thead th button.filter-btn').count(), 'every column has a filter'
+    rows = page.locator('#pp-table tbody tr[data-style]')
+    n = rows.count()
+    first = rows.first
+    first.locator('select[data-key="sample_approval"]').select_option('Approved'); page.wait_for_timeout(300)
+    # Sample Approval column: keep only "Approved"
+    names = [t.split('▾')[0].strip() for t in heads.all_inner_texts()]
+    col = names.index('Sample Approval')
+    page.click(f'#pp-table thead th >> nth={col} >> button.filter-btn')
+    page.wait_for_selector('.f-menu')
+    page.click('.f-menu .f-all input'); page.click('.f-menu input[data-key="Approved"]'); page.click('.f-menu .f-apply')
+    assert page.locator('#pp-table tbody tr[data-style]:visible').count() == 1
+    assert f'1 of {n} styles' in page.inner_text('#pp-filter-count')
+    assert page.locator('#pp-table tr.pp-so:visible').count() == 1, 'only the SO that still has a style shown'
+    page.click('#pp-filter-count button')
+    assert page.locator('#pp-table tbody tr[data-style]:visible').count() == n

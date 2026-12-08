@@ -10,6 +10,7 @@ import { ppRows, ppFlags, PP_FIELDS, SAMPLE_STATUS } from '../../lib/preproducti
 import { parsePpWorkbook, matchPpRecords } from '../../lib/ppImport.js';
 import { readWorkbookGrid } from '../files.js';
 import { enableGridNav } from '../gridNav.js';
+import { columnFilters } from '../columnFilter.js';
 
 const q = (n) => Number(n).toLocaleString('en-US');
 const todayIso = () => new Date().toLocaleDateString('en-CA');
@@ -18,6 +19,19 @@ const FLAG = { pp: 'PP meeting not done', sample: 'Sample not approved', pilot: 
 export async function render(el, _params, me) {
   const readOnly = !!me?.read_only && !me?.is_admin;
   let rows = [], so = 'all', flag = 'all', text = '';
+  // Excel-like ▾ filter on every column heading (owner, 8 Dec 2026); an SO heading row hides when none of its styles is shown
+  const colFilters = columnFilters({ onChange: ({ shown, total }) => {
+    const t = document.getElementById('pp-table');
+    if (!t) return;
+    for (const so of t.querySelectorAll('tr.pp-so')) {
+      let n = so.nextElementSibling, any = false;
+      while (n && !n.classList.contains('pp-so')) { if (!n.classList.contains('f-hidden')) any = true; n = n.nextElementSibling; }
+      so.classList.toggle('f-hidden', !any);
+    }
+    const c = document.getElementById('pp-filter-count');
+    if (c) c.textContent = shown === total ? '' : `${shown} of ${total} styles shown by the column filters · `;
+    if (c && shown !== total) c.append(h('button.link', { type: 'button', onclick: () => colFilters.clear() }, 'clear column filters'));
+  } });
   const msg = h('div');
   const tools = h('div.row.compact.pp-tools');
   const box = h('div.pp-box');
@@ -101,10 +115,11 @@ export async function render(el, _params, me) {
           ...PP_FIELDS.map((f) => field(r, f))));
       }
     }
-    clear(box).append(h('div.table-wrap.pp-wrap', h('table.pp-table.navgrid.navgrid-all', { id: 'pp-table', style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
+    clear(box).append(h('p.small.muted', { id: 'pp-filter-count' }), h('div.table-wrap.pp-wrap', h('table.pp-table.navgrid.navgrid-all', { id: 'pp-table', style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },
       h('colgroup', widths.map((w) => h('col', { style: { width: `${w}px` } }))),
       h('thead', h('tr', head.map((t, i) => h(i >= 6 ? 'th.pp-edit' : 'th', t)))), h('tbody', body))));
     list.forEach(markFlags);
+    colFilters.attach(document.getElementById('pp-table'), 'tbody tr[data-style]');
   }
 
   // ── import an old pre-production workbook: preview what matches, then fill (empty boxes only, or replace) ──
