@@ -1,0 +1,63 @@
+# Weekly backup of the whole planning database (owner, 9 Dec 2026).
+# Runs every Friday 18:00 Bangladesh time (12:00 UTC) and whenever "Run workflow" is pressed on GitHub (Actions › Weekly database backup).
+# It saves three files as one download ("artifact") kept for 90 days:
+#   planning-public.dump  all app tables with their data (pg_dump custom format; restore with pg_restore)
+#   planning-auth.dump    the login accounts (auth.users, auth.identities), data only
+#   row-counts.txt        how many rows each table had, to check the backup at a glance
+# Needs one repository secret, SUPABASE_DB_URL = the "Session pooler" connection string from Supabase (Connect button), with the
+# database password filled in. GitHub keeps it hidden; it is never printed. Not part of the website (.assetsignore skips .github).
+name: Weekly database backup
+
+on:
+  schedule:
+    - cron: '0 12 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the database address is set
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::The secret SUPABASE_DB_URL is missing. Add it in Settings › Secrets and variables › Actions (see docs/backup.md)."
+            exit 1
+          fi
+
+      - name: Install the PostgreSQL 17 tools (same version as Supabase)
+        run: |
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Note today's date
+        run: echo "DAY=$(date -u +%F)" >> "$GITHUB_ENV"
+
+      - name: Back up the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          BIN=/usr/lib/postgresql/17/bin
+          mkdir -p backup
+          "$BIN/pg_dump" "$SUPABASE_DB_URL" --format=custom --schema=public --no-owner --no-privileges --file=backup/planning-public.dump
+          "$BIN/pg_dump" "$SUPABASE_DB_URL" --format=custom --data-only --table=auth.users --table=auth.identities --file=backup/planning-auth.dump
+          "$BIN/psql" "$SUPABASE_DB_URL" -At -F ' ' -c "select relname, n_live_tup from pg_stat_user_tables where schemaname = 'public' order by relname" > backup/row-counts.txt
+          echo "Backup of $(date -u +%F)" >> backup/row-counts.txt
+          ls -l backup
+          test -s backup/planning-public.dump
+
+      - name: Keep the backup for 90 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: planning-db-${{ env.DAY }}-run${{ github.run_number }}
+          path: backup/
+          retention-days: 90
+          if-no-files-found: error
