@@ -11,6 +11,23 @@ import { styleFilter } from './styleFilter.js';
 import { styleFromHash } from '../layout.js';
 import { buildFabricRows } from '../../lib/views.js';
 import { ITEM_TYPES } from '../../lib/leadDays.js';
+import { posOf, poFabricGrid } from '../../lib/poFabric.js';
+import { poFabricLayout } from '../../lib/sheetLayout.js';
+import { styledWorkbookBlob } from '../styledExcel.js';
+import { downloadBlob } from '../files.js';
+
+/** pick a PO, download its fabric as Excel: items, colours, fabric need, received, balance (owner, 9 Dec 2026) */
+function poDownload() {
+  const sel = h('select', { id: 'po-fabric-pick', title: 'Choose a PO to download its fabric' }, h('option', { value: '' }, 'PO…'));
+  const btn = h('button', { type: 'button', id: 'po-fabric-download', 'data-icon': 'download', disabled: true, onclick: async () => {
+    if (!sel.value || !poDownload.order) return;
+    const g = poFabricGrid(poDownload.order, sel.value);
+    downloadBlob(`Fabric_SO${String(poDownload.order.so_no).replace(/^3000/, '')}_PO${sel.value}.xlsx`, await styledWorkbookBlob([poFabricLayout(g)]));
+  } }, 'PO fabric (Excel)');
+  sel.onchange = () => { btn.disabled = !sel.value; };
+  poDownload.fill = (order) => { poDownload.order = order; sel.replaceChildren(h('option', { value: '' }, 'PO…'), ...posOf(order).map((p) => h('option', { value: p }, p))); };
+  return h('span.po-download', sel, btn);
+}
 
 export async function render(el, { soNo }) {
   let order = await db.getOrder(soNo);
@@ -29,10 +46,12 @@ export async function render(el, { soNo }) {
     h('button', { type: 'button', id: 'expand-all', 'data-icon': 'expand', onclick: () => bulk(false) }, 'Expand'),
     h('button', { type: 'button', id: 'collapse-all', 'data-icon': 'collapse', onclick: () => bulk(true) }, 'Collapse'),
     h('button', { type: 'button', id: 'toggle-weeks', 'data-icon': 'columns', onclick: (e) => { showWeeks = !showWeeks; e.target.textContent = showWeeks ? 'Hide weeks' : 'Show weeks'; draw(); } }, 'Hide weeks'),
-    h('button', { type: 'button', id: 'fabric-help', title: 'How to read the week columns', onclick: () => { help.hidden = !help.hidden; } }, '?')),
+    h('button', { type: 'button', id: 'fabric-help', title: 'How to read the week columns', onclick: () => { help.hidden = !help.hidden; } }, '?'),
+    poDownload()),
     help,
     msg, tableBox, legendBox, removedBox, flagsPanel(order));
 
+  poDownload.fill(order);
   // Item type per style (lead days per item in Settings › Item types) and expected fabric delivery per fabric.
   const itemNames = ((await db.getItemTypes().catch(() => null)) ?? []).map((i) => i.name);
   const typesFor = (cur) => { const list = itemNames.length ? itemNames : ITEM_TYPES; return list.includes(cur) ? list : [...list, cur]; };   // a removed item still shows on styles that use it
@@ -46,7 +65,7 @@ export async function render(el, { soNo }) {
 
   // Remove a fabric line (kept for 15 days, so it can be undone) and the list of removed lines with Undo.
   const DAY = 86400000;
-  async function afterChange() { order = await db.getOrder(soNo); draw(); await drawRemoved(); }
+  async function afterChange() { order = await db.getOrder(soNo); poDownload.order = order; draw(); await drawRemoved(); }
   async function removeLine(r) {
     showError(msg, null);
     const recv = r.received ? ` Its ${fmt.dec(r.received)} ${r.unit} received are removed with it.` : '';

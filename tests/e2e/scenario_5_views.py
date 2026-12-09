@@ -349,3 +349,20 @@ def check_production_colour_hover_shows_fabric_required_and_balance(page, base, 
     assert 'Required' in t and 'Balance' in t, t
     assert tip.locator('.fab-row:not(.fab-th)').count() >= 1, t
     page.screenshot(path='/tmp/fab_hover.png')
+
+def check_fabric_tab_download_one_po(page, base, fx):
+    import os, tempfile
+    from openpyxl import load_workbook
+    save_so(page, base, fx)
+    page.goto(base + '#/so/30003525/fabric'); page.wait_for_selector('#po-fabric-pick')
+    assert page.locator('#po-fabric-download').is_disabled()
+    po = page.locator('#po-fabric-pick option').nth(1).get_attribute('value')
+    page.select_option('#po-fabric-pick', po)
+    with page.expect_download() as dl:
+        page.click('#po-fabric-download')
+    out = os.path.join(tempfile.mkdtemp(), dl.value.suggested_filename); dl.value.save_as(out)
+    assert dl.value.suggested_filename == f'Fabric_SO3525_PO{po}.xlsx', dl.value.suggested_filename
+    ws = load_workbook(out).active
+    assert [c.value for c in ws[2]][:3] == ['Style', 'PO', 'Item']
+    assert ws.cell(3, 2).value == po, [c.value for c in ws[3]]
+    assert ws.cell(ws.max_row, 1).value == 'Total'

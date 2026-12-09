@@ -793,3 +793,4 @@ thead th:has(.col-grip) .filter-btn { position: absolute; right: 9px; top: calc(
 .booking-card tr.bk-changed td { background: #fff2cc; }
 .booking-card tr.bk-changed td:last-child { color: #b42318; font-weight: 600; }
 .booking-card td.need select { border-color: #f0b429; }
+.po-download { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }

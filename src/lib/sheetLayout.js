@@ -119,3 +119,17 @@ export function bookingLayout(d) {
     print: { landscape: true, repeatRows: [1, 2], fitWidth: true },
   };
 }
+
+/** Excel look of the one-PO fabric sheet (Fabric tab download): title, header, rows (pieces in grey italics), total; open balance in red */
+export function poFabricLayout(d) {
+  const rows = d.grid.map((values, i) => {
+    const kind = d.meta[i].kind;
+    const tones = []; if ((kind === 'line' || kind === 'trim' || kind === 'total') && Number(values[11]) > 0.005) tones[11] = 'red';
+    return { kind, values: [...values], tones };
+  });
+  return {
+    name: d.name, rows, merges: [[0, 0, 0, d.grid[1].length - 1]], colFormats: ['', '', '', '', 'date', '', 'int', '', '', 'dec2', 'dec2', 'dec2'],
+    widths: [18, 12, 8, 14, 11, 7, 10, 6, 50, 12, 12, 12], freeze: { rows: 2, cols: 1 }, filterRow: 1, splitCol: 7, plain: true,
+    print: { landscape: true, repeatRows: [1, 2], fitWidth: true },
+  };
+}
