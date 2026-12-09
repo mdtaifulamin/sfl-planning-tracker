@@ -52,6 +52,7 @@ function paintSheet(ws, L) {
         cell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF7B8794' } };
       }
       if (row.zebra && row.kind === 'line') cell.fill = solid('FFF7F9FC');
+      if (row.fill && row.kind === 'line') cell.fill = solid(row.fill);   // a highlighted line (e.g. a style whose qty changed)
       if (groupEdge && row.kind !== 'title') cell.border = { ...cell.border, ...groupEdge };
       const tone = row.tones?.[c];
       if (tone) cell.font = { ...cell.font, bold: tone === 'red', color: { argb: tone === 'red' ? 'FFC00000' : 'FF2E7D32' } };
@@ -60,7 +61,7 @@ function paintSheet(ws, L) {
   // title / band merges only; SO + Style are written on every line (never merged), light grey and bold
   for (const [r1, c1, r2, c2] of L.merges) ws.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
   L.rows.forEach((row, r) => {
-    if (row.kind !== 'line' && row.kind !== 'trim') return;
+    if ((row.kind !== 'line' && row.kind !== 'trim') || L.plain) return;
     for (const c of [1, 2]) { const cell = ws.getCell(r + 1, c); cell.fill = solid(GREY); cell.font = { name: 'Calibri', size: 10, bold: true }; cell.alignment = { vertical: 'middle', horizontal: 'left' }; }
   });
   ws.views = [{ state: 'frozen', xSplit: L.freeze.cols, ySplit: L.freeze.rows, showGridLines: false }];

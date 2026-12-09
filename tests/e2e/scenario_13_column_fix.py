@@ -84,6 +84,11 @@ def check_update_tab_fabric_ship_and_wrong_file(page, base, fx):
     page.set_input_files('#upd-ship', [_edited(fx, 'ship.xlsx', 'Order Quantity', lambda v: 777 if not isinstance(v, str) else '777')])
     page.wait_for_selector('#upd-ship-save'); assert '1 changed lines' in page.inner_text('#upd-ship-out'), page.inner_text('#upd-ship-out')
     page.click('#upd-ship-save'); page.wait_for_selector('#upd-ship-out:has-text("Saved")')
+    # the New booking file: every style listed, the one whose qty changed highlighted with a remark
+    page.wait_for_selector('#booking-card')
+    ch = page.locator('#booking-card tr.bk-changed')
+    assert ch.count() == 1, page.inner_text('#booking-card')
+    assert 'pcs increased' in ch.inner_text() or 'pcs decreased' in ch.inner_text(), ch.inner_text()
     # new PO PDFs go to the PO PDFs tab and open for review
     page.set_input_files('#upd-po', os.path.join(fx, 'po-1183.pdf'))
     page.wait_for_selector('h1:has-text("PO PDFs")')

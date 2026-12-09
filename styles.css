@@ -784,3 +784,12 @@ thead th:has(.col-grip) .filter-btn { position: absolute; right: 9px; top: calc(
 .style-links.focusing .item.lit, .style-links.focusing .item.focus { opacity: 1; }
 .style-links .item.lit { outline: 2px solid #e8590c; outline-offset: 1px; background: #fff4e6; }
 .style-links .item.focus { outline: 3px solid #e8590c; background: #ffe8cc; }
+
+/* New booking file card (Import SO / Update SO) */
+.booking-card .bk-fields { gap: 14px; flex-wrap: wrap; margin: 8px 0; }
+.booking-card table.bk-table { border-collapse: collapse; font-size: 12.5px; }
+.booking-card table.bk-table th, .booking-card table.bk-table td { padding: 4px 10px; border-bottom: 1px solid #e6eaf0; text-align: left; }
+.booking-card table.bk-table td.num { text-align: right; }
+.booking-card tr.bk-changed td { background: #fff2cc; }
+.booking-card tr.bk-changed td:last-child { color: #b42318; font-weight: 600; }
+.booking-card td.need select { border-color: #f0b429; }

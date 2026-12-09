@@ -16,6 +16,7 @@ def save_so(page, base, fx):
     sign_in(page, base)
     import_excel(page, fx)
     page.click('button:has-text("Save SO")')
+    page.wait_for_selector('#booking-card'); page.click('#go-po')
     page.wait_for_selector('h1:has-text("PO PDFs")')
 
 def upload_pdfs(page, fx, names):

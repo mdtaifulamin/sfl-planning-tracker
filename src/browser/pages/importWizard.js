@@ -12,6 +12,7 @@ import { parsePrices } from '../../lib/parsePrices.js';
 import { parseFabricBooking } from '../../lib/parseFabricBooking.js';
 import { groupImport } from '../../lib/importRows.js';
 import { diffImport } from '../../lib/importDiff.js';
+import { bookingFileCard, orderSummary } from './bookingFileCard.js';
 import { findMismatches } from '../../lib/checks.js';
 import { orderToParsed } from '../../lib/orderData.js';
 
@@ -165,7 +166,9 @@ export async function render(el) {
           const soId = await db.saveImport(group);
           const order = await db.getOrder(group.so);
           await db.saveFlags(soId, findMismatches(orderToParsed(order)));
-          location.hash = `#/so/${encodeURIComponent(group.so)}/po`;
+          // the New booking file for the planning manager, then on to the PO PDFs (owner, 9 Dec 2026)
+          clear(result).append(h('div.notice.ok', `SO ${group.so} saved.`), bookingFileCard({ soNo: group.so, before: orderSummary(existing), order }),
+            h('div.row', h('button', { id: 'go-po', onclick: () => { location.hash = `#/so/${encodeURIComponent(group.so)}/po`; } }, 'Next: upload the PO PDFs ▸')));
         } catch (ex) { showError(err, ex); save.disabled = false; }
       },
     }, existing ? (changes ? 'Accept changes and save SO' : 'Save SO again') : 'Save SO');

@@ -108,3 +108,14 @@ export function deliveryBalanceLayout(d) {
     print: { landscape: false, repeatRows: [1, 2], fitWidth: true },
   };
 }
+
+/** Excel look of the New booking file: title, header, one row per style (changed qty highlighted yellow), total */
+export function bookingLayout(d) {
+  const rows = d.grid.map((values, i) => ({ kind: d.meta[i].kind, values: [...values], fill: d.meta[i].changed ? 'FFFFF2CC' : null, tones: d.meta[i].changed ? { 9: 'red', 13: 'red' } : [] }));
+  return {
+    name: d.name, rows, merges: [[0, 0, 0, d.grid[1].length - 1]],
+    colFormats: ['', '', '', '', '', '', 'date', '', '', 'int', '', 'date', 'dec2', ''], widths: [10, 8, 11, 20, 13, 11, 13, 10, 11, 10, 9, 11, 8, 32],
+    freeze: { rows: 2, cols: 0 }, filterRow: 1, splitCol: null, plain: true,
+    print: { landscape: true, repeatRows: [1, 2], fitWidth: true },
+  };
+}

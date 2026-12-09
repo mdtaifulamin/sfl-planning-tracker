@@ -17,6 +17,7 @@ import { diffImport } from '../../lib/importDiff.js';
 import { diffFabrics } from '../../lib/soUpdate.js';
 import { findMismatches } from '../../lib/checks.js';
 import { orderToParsed } from '../../lib/orderData.js';
+import { bookingFileCard, orderSummary } from './bookingFileCard.js';
 
 const LINE_FIELDS = ['color_code', 'size', 'po_no', 'qty', 'delivery_date', 'net_price'];
 const NAME = { ship: 'SAP ship-date file', price: 'SAP price file', fabric: 'fabric booking file' };
@@ -101,7 +102,12 @@ export async function render(el, { soNo }) {
         d.removed.length ? h('div.notice.bad', 'Lines that are no longer in the file are deleted from this SO when you save.') : '');
       if (n) { const go = h('button.primary', { id: 'upd-ship-save', onclick: async () => {
         go.disabled = true;
-        try { await db.saveImport(group); order = await db.getOrder(soNo); await db.saveFlags(order.id, findMismatches(orderToParsed(order))); clear(shipBox); shipBox.append(h('div.notice.ok', `Saved: ${d.added.length} new, ${d.removed.length} removed, ${d.changed.length} changed lines.`)); }
+        try {
+          const before = orderSummary(order);
+          await db.saveImport(group); order = await db.getOrder(soNo); await db.saveFlags(order.id, findMismatches(orderToParsed(order)));
+          clear(shipBox); shipBox.append(h('div.notice.ok', `Saved: ${d.added.length} new, ${d.removed.length} removed, ${d.changed.length} changed lines.`),
+            bookingFileCard({ soNo, before, order }));   // the New booking file with the changed styles highlighted (owner, 9 Dec 2026)
+        }
         catch (ex) { showError(err, ex); go.disabled = false; }
       } }, 'Accept changes and save'); shipBox.append(h('div.row', go)); }
     } catch (ex) { showError(err, ex); }
