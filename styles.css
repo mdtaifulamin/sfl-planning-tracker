@@ -290,9 +290,11 @@ main > .sticky-head nav.so-nav { margin-bottom: 4px; }
 #shipment td.mark-cell { text-align: center; }
 button.mark.part { background: #fff6dd; border-color: #e0c36a; color: #8a6a00; font-weight: 700; }
 /* Shipments sheet: typed Cut Qty and the fabric delivery range */
-table.sheet input.cut-input { width: 72px; text-align: right; }
-table.sheet td.cut-cell { white-space: nowrap; }
-table.sheet button.cut-use { font-size: 11px; padding: 1px 5px; margin-left: 3px; }
+table.sheet input.cut-input { width: 72px; text-align: right; box-sizing: border-box; vertical-align: middle; }
+table.sheet td.cut-cell { white-space: nowrap; text-align: left; }
+table.sheet button.cut-use, table.sheet .cut-use-slot { display: inline-block; box-sizing: border-box; width: 44px; height: 22px; margin-left: 4px; vertical-align: middle; }
+table.sheet button.cut-use { font-size: 11px; padding: 0 4px; }
+
 table.sheet td.exp-range { white-space: nowrap; }
 table.sheet td.exp-range input { width: 112px; font-size: 12px; box-sizing: border-box; }
 table.sheet td.exp-range .dash { color: #8a93a3; }

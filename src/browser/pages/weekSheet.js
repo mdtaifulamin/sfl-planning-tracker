@@ -113,7 +113,8 @@ function cutCell(row, handlers) {
       handlers.correct(row, { field: 'cutQty', value: v, reason: 'typed on the sheet' });
     } });
   return h(`td.num.cut-cell${typedHere ? '.corrected' : ''}`, { 'data-col': 'cutQty' }, input,
-    typedHere ? h('button.cut-use', { type: 'button', title: `Use the cutting report figure (${fmt.dec(row.corrected.appValue)})`, onclick: () => handlers.correct(row, null) }, 'Use ▸') : '');
+    // the "Use ▸" slot is always there (empty when not typed), so every Cut Qty box lines up (owner, 9 Dec 2026)
+    typedHere ? h('button.cut-use', { type: 'button', title: `Use the cutting report figure (${fmt.dec(row.corrected.appValue)})`, onclick: () => handlers.correct(row, null) }, 'Use ▸') : h('span.cut-use-slot'));
 }
 
 /** Fab. Del. Date: a from – to range typed in the cell (a single date = leave "from" empty). The "to" day is the one the risk rules use. */
