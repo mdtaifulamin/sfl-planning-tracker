@@ -29,6 +29,15 @@ jobs:
             echo "::error::The secret SUPABASE_DB_URL is missing. Add it in Settings › Secrets and variables › Actions (see docs/backup.md)."
             exit 1
           fi
+          # it must be the whole address, not only the password (the value itself is never printed)
+          URL="$(printf '%s' "$SUPABASE_DB_URL" | tr -d '[:space:]')"
+          case "$URL" in
+            postgres://*@*|postgresql://*@*) ;;
+            *) echo "::error::SUPABASE_DB_URL is not a full database address. It must start with postgresql:// and contain @ (copy it from Supabase › Connect › Session pooler, then put your password where [YOUR-PASSWORD] is)."; exit 1 ;;
+          esac
+          case "$URL" in
+            *'[YOUR-PASSWORD]'*|*'[YOUR_PASSWORD]'*) echo "::error::SUPABASE_DB_URL still contains [YOUR-PASSWORD]: replace it with your database password."; exit 1 ;;
+          esac
 
       - name: Install the PostgreSQL 17 tools (same version as Supabase)
         run: |
@@ -46,6 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           BIN=/usr/lib/postgresql/17/bin
+          SUPABASE_DB_URL="$(printf '%s' "$SUPABASE_DB_URL" | tr -d '[:space:]')"   # a stray space or line break in the secret breaks the address
           mkdir -p backup
           "$BIN/pg_dump" "$SUPABASE_DB_URL" --format=custom --schema=public --no-owner --no-privileges --file=backup/planning-public.dump
           "$BIN/pg_dump" "$SUPABASE_DB_URL" --format=custom --data-only --table=auth.users --table=auth.identities --file=backup/planning-auth.dump
