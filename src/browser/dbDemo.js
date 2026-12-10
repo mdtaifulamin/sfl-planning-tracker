@@ -564,6 +564,12 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       if (row) Object.assign(row, lineNoteValuesToRow(values)); else data.shipment_line_notes.push(row = { ...match, ...lineNoteValuesToRow(values) });
       save();
     },
+    async exportAllTables(tables, onTable) {
+      need();
+      const out = {};
+      for (const t of tables) { onTable?.(t); if (Array.isArray(data[t])) out[t] = JSON.parse(JSON.stringify(data[t])); }
+      return out;
+    },
     async getStoreStock() {
       need();
       const rows = [...(data.store_stock ?? [])].sort((a, b) => a.row_no - b.row_no);

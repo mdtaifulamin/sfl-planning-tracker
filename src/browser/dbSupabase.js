@@ -440,6 +440,16 @@ export function createSupabaseDb(url, key) {
       if (row && fabricRowIsEmpty(row)) ok(await sb.from('shipment_fabric_notes').delete().eq('po_no', poNo).eq('item_no', itemNo).eq('seq', seq).eq('fabric_id', fabricId));
     },
     async setMerchandiser(styleId, name) { ok(await sb.from('styles').update({ merchandiser: name || null }).eq('id', styleId)); },
+    /** every app table, all rows, for the "Download full backup" button in Settings (owner, 10 Dec 2026). Missing tables are skipped. */
+    async exportAllTables(tables, onTable) {
+      const out = {};
+      for (const t of tables) {
+        onTable?.(t);
+        try { out[t] = await selectAll(() => sb.from(t).select('*').order('id')); }
+        catch { try { out[t] = await selectAll(() => sb.from(t).select('*')); } catch { /* not there: skip */ } }
+      }
+      return out;
+    },
     // store stock (the store's daily running-stock file, Hugo Boss rows): the latest file only; remark = picked by hand (null = suggestion)
     async getStoreStock() {
       const rows = await selectAll(() => sb.from('store_stock').select('*').order('row_no'));

@@ -8,11 +8,13 @@ import { DEFAULT_ITEMS } from '../../lib/leadDays.js';
 import { h } from '../ui.js';
 import { DEFAULT_ADDRESS_MAP } from '../../lib/countries.js';
 import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../../lib/userRoles.js';
+import { BACKUP_TABLES, backupFile, backupSheets } from '../../lib/backup.js';
+import { downloadBlob, workbookBlob } from '../files.js';
 
 export async function render(el, _params, me) {
   const { buyers, profiles } = await db.getSettings();
   const countries = [...new Set([...Object.values(DEFAULT_ADDRESS_MAP), ...buyers.flatMap((b) => Object.values(b.address_map ?? {}))])].sort();
-  el.append(h('h1', 'Settings'), layoutCard(), await weekCard(me), await itemsCard(me));
+  el.append(h('h1', 'Settings'), backupCard(me), layoutCard(), await weekCard(me), await itemsCard(me));
   await db.trimLog();   // the change log keeps the last 90 days only
   const size = await db.getDatabaseSize();
   const pct = Math.min(100, (size.bytes / size.limitBytes) * 100);
@@ -164,4 +166,29 @@ async function itemsCard(me) {
     h('div.table-wrap', h('table', { id: 'item-types' }, h('thead', h('tr', h('th', 'Item'), h('th', 'Fabric in house before shipment'), h('th', ''))), body)),
     isAdmin ? h('div.row.compact', newName, newDays, h('span.muted', 'days'), h('button', { id: 'add-item', type: 'button', 'data-icon': 'plus', onclick: add }, 'Add item'), saveBtn) : '',
     note);
+}
+
+/** "Download full backup" (owner, 10 Dec 2026): every table with all its rows saved to this computer. JSON = the copy that can be put back;
+ *  Excel = the same, one sheet per table, to look at. Admins only (it holds every planner's data). Login passwords are not included. */
+function backupCard(me) {
+  const card = h('div.card', { id: 'backup-card' }, h('h2', 'Backup'));
+  if (!me?.is_admin) { card.append(h('p.muted.small', 'An admin downloads the weekly backup here.')); return card; }
+  const msg = h('div');
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const run = (kind) => async (e) => {
+    const btn = e.target; btn.disabled = true;
+    try {
+      const tables = await db.exportAllTables(BACKUP_TABLES, (t) => msg.replaceChildren(h('div.muted', `Reading ${t}…`)));
+      const rows = Object.values(tables).reduce((n, r) => n + r.length, 0);
+      if (kind === 'json') downloadBlob(`planning-backup-${today}.json`, new Blob([JSON.stringify(backupFile(tables, today))], { type: 'application/json' }));
+      else downloadBlob(`planning-backup-${today}.xlsx`, workbookBlob(backupSheets(tables)));
+      msg.replaceChildren(h('div.notice.ok', `Saved ${Object.keys(tables).length} tables, ${rows.toLocaleString('en-US')} rows. Keep the file in a safe folder (e.g. D:\\Backups).`));
+    } catch (ex) { msg.replaceChildren(h('div.notice.error', ex.message)); }
+    finally { btn.disabled = false; }
+  };
+  card.append(h('p', 'Saves the whole planning database to this computer: every SO, PO, fabric, receipt, cutting figure, note and setting. Do it once a week (for example every Friday). The login passwords are not in it.'),
+    h('div.row', h('button.primary', { id: 'backup-json', type: 'button', onclick: run('json') }, '⬇ Download full backup'),
+      h('button', { id: 'backup-xlsx', type: 'button', onclick: run('xlsx') }, '⬇ Same as Excel (to look at)')),
+    h('p.small.muted', 'Keep the .json file: that is the one that can be put back into the app if data is ever lost. The Excel copy is for reading only.'), msg);
+  return card;
 }
