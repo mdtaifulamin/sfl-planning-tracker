@@ -38,6 +38,10 @@ jobs:
           case "$URL" in
             *'[YOUR-PASSWORD]'*|*'[YOUR_PASSWORD]'*) echo "::error::SUPABASE_DB_URL still contains [YOUR-PASSWORD]: replace it with your database password."; exit 1 ;;
           esac
+          # the Session pooler needs the user name WITH the project id: postgres.<project id>, not just postgres
+          case "$URL" in
+            *://postgres:*@*pooler.supabase.com*) echo "::error::SUPABASE_DB_URL uses the user name 'postgres'. For the Session pooler it must be 'postgres.xqlzctewfakzrsbvshfo' (copy the address again from Supabase › Connect › Session pooler)."; exit 1 ;;
+          esac
 
       - name: Install the PostgreSQL 17 tools (same version as Supabase)
         run: |
