@@ -176,7 +176,8 @@ export async function render(el, { soNo }) {
     flagsPanel(order));
 }
 
-const SEW_COLS = [['Color', 170], ['Order qty', 80], ['Cutting', 80], ['Cutting report input', 110], ['', 56], ['Sewing input', 100], ['Source', 100], ['Input balance', 100], ['Remarks', 200]];
+// Print / Emb in & out come from the printing and embroidery reports (Daily uploads); the lowest part counts (owner, 11 Dec 2026)
+const SEW_COLS = [['Color', 170], ['Order qty', 80], ['Cutting', 80], ['Cutting report input', 110], ['', 56], ['Print in', 72], ['Print out', 72], ['Emb in', 72], ['Emb out', 72], ['Sewing input', 100], ['Source', 100], ['Input balance', 100], ['Remarks', 200]];
 const weekLabel = (w) => { const d = new Date(`${w}T00:00:00Z`); return `${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`; };
 
 function sewingPanel(order, getRows, notes, ctx) {
@@ -236,6 +237,16 @@ function sewingPanel(order, getRows, notes, ctx) {
       return h('td.mark-cell', b);
     };
     let totOrder = 0, totCut = 0, totIn = 0, totBal = 0;
+    const pe = { print_in: 0, print_out: 0, emb_in: 0, emb_out: 0 };
+    // one print / emb figure; hovering it lists each part (front, back, sleeve…) when the report had several
+    const peCell = (p, k) => {
+      const v = p[k];
+      if (v === undefined || v === null) return h('td.num.pe.muted', '–');
+      pe[k] += Number(v) || 0;
+      const t = k.startsWith('print') ? 'print' : 'emb', io = k.endsWith('_in') ? 'in' : 'out';
+      const parts = Object.entries(p.parts?.[t] ?? {}).filter(([, x]) => x && x[io] !== undefined);
+      return h('td.num.pe', parts.length > 1 ? { title: parts.map(([name, x]) => `${x.name ?? name}: ${fmt.qty(x[io])}`).join('\n') } : {}, fmt.qty(v));
+    };
     const sw = styleWeeks(s);
     const weekTot = Object.fromEntries(sw.map((w) => [w, 0]));
     const body = codes.map((code) => {
@@ -250,6 +261,7 @@ function sewingPanel(order, getRows, notes, ctx) {
       return h('tr', { 'data-code': code }, colorCell(s.sap_name, code, colLabel(code)), h('td.num', fmt.qty(qty)),
         h('td.num', fmt.qty(p.cut_total)), h('td.num', report === undefined ? '—' : fmt.qty(report)),
         h('td', report === undefined ? '' : h('button', { onclick: () => save(code, Number(report), `cutting report ${p.day}`, false) }, 'Use ▸')),
+        peCell(p, 'print_in'), peCell(p, 'print_out'), peCell(p, 'emb_in'), peCell(p, 'emb_out'),
         h('td.num', input), h('td.small.source', p.sew_source ?? ''),
         h(`td.num.bal${bal > 0.5 ? '' : '.done'}`, fmt.qty(Math.round(bal))), h('td', remarks),
         ...weeks.flatMap((i) => {
@@ -265,7 +277,8 @@ function sewingPanel(order, getRows, notes, ctx) {
           return q ? [cell, markCell(code, w)] : [h('td.num.wk-start.dash', '–'), h('td.mark-cell.dash', '–')];
         }));
     });
-    const total = h('tr.sew-total', h('td', 'Total'), h('td.num', fmt.qty(totOrder)), h('td.num', fmt.qty(totCut)), h('td'), h('td'), h('td.num', { 'data-t': 'in' }, fmt.qty(totIn)), h('td'),
+    const total = h('tr.sew-total', h('td', 'Total'), h('td.num', fmt.qty(totOrder)), h('td.num', fmt.qty(totCut)), h('td'), h('td'),
+      ...['print_in', 'print_out', 'emb_in', 'emb_out'].map((k) => h('td.num', pe[k] ? fmt.qty(pe[k]) : '')), h('td.num', { 'data-t': 'in' }, fmt.qty(totIn)), h('td'),
       h('td.num', { 'data-t': 'bal' }, fmt.qty(Math.round(totBal))), h('td'), ...weeks.flatMap((i) => [h('td.num.wk-start', sw[i] && weekTot[sw[i]] ? fmt.qty(weekTot[sw[i]]) : ''), h('td')]));
     const widths = [...SEW_COLS.map(([, w]) => w), ...weeks.flatMap(() => [78, 48])];
     const table = h('table.sewing.navgrid', { 'data-style': s.sap_name, style: { width: `${widths.reduce((a, b) => a + b, 0)}px` } },

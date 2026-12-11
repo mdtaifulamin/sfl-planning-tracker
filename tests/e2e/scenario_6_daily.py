@@ -216,3 +216,18 @@ def check_fabric_received_tab_lists_receipts_by_date(page, base, fx):
     page.set_viewport_size({'width': 1280, 'height': 900})
     page.fill('#rc-from', '2026-11-01'); page.fill('#rc-to', '2026-11-30'); page.dispatch_event('#rc-to', 'change'); page.wait_for_selector('#rc-table')
     page.screenshot(path='/tmp/received_tab.png', full_page=True)
+
+def check_sewing_table_shows_print_and_embroidery_in_out(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/daily'); page.wait_for_selector('h1:has-text("Daily uploads")')
+    _drop(page, fx)
+    page.locator('#daily-unknown .ask', has_text='Paddy Pro X').locator('select').select_option(label='PADDY PROX6736')
+    page.locator('#daily-unknown .ask', has_text='Paule X').locator('select').select_option(label='PAULE X(4210')
+    page.click('button:has-text("Save today")'); page.wait_for_selector('#daily-result .notice.ok')
+    page.goto(base + '#/so/30003525/shipment'); page.wait_for_selector('table.sewing')
+    heads = page.locator('table.sewing').first.locator('thead tr').first.locator('th').all_inner_texts()
+    i = heads.index('Print in')
+    assert heads[i:i + 4] == ['Print in', 'Print out', 'Emb in', 'Emb out'], heads
+    figures = [t for t in page.locator('table.sewing td.pe:not(.muted)').all_inner_texts() if t.strip()]
+    assert figures, 'print / embroidery figures from the reports are shown'
+    assert page.locator('table.sewing tr.sew-total').first.locator('td').count() == page.locator('table.sewing tbody tr').first.locator('td').count()
