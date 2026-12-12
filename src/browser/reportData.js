@@ -1,0 +1,93 @@
+// reportData.js — reads what a report data set needs from the database and builds its rows, once per browser session.
+// Each load (all orders, the buyer plan, typed notes, receipts of a range, progress, shipped file, week start, item types, today) is read
+// once and shared by every set that needs it; the built rows are kept per set + params. "Refresh" calls clearReportCache() and reads again.
+// "Today" is the local calendar day (Dhaka), never a UTC date. At most 50,000 rows are kept (`capped` says so).
+// Depends on: lib/customReports/datasets, allOrders. Used by: the report screens (browser/reports).
+
+import { DATASETS, paramsWithDefaults, receiptRange } from '../lib/customReports/datasets.js';
+import { readOrders } from './allOrders.js';
+
+export const ROW_CAP = 50000;
+
+/** local calendar day 'YYYY-MM-DD' (not toISOString: that is the UTC day, wrong in Dhaka before 6 am) */
+export const todayIso = () => new Date().toLocaleDateString('en-CA');
+
+const newCache = () => ({ loads: new Map(), rows: new Map() });
+let sessionCache = newCache();
+
+/** forget everything read so far (Refresh); with a cache object given, clears that one */
+export function clearReportCache(cache) {
+  const c = cache ?? sessionCache;
+  c.loads?.clear();
+  c.rows?.clear();
+}
+
+/** a promise kept in the cache under `key`; a failed read is not kept, so the next try reads again */
+function once(cache, key, read) {
+  if (!cache.loads.has(key)) cache.loads.set(key, read().catch((e) => { cache.loads.delete(key); throw e; }));
+  return cache.loads.get(key);
+}
+
+/** one entry of `loads` */
+async function loadOne(need, params, db, cache, today, warnings) {
+  switch (need) {
+    case 'today': return today;
+    case 'weekStart': return once(cache, 'weekStart', () => db.getWeekStart().catch(() => 1));
+    case 'items': return once(cache, 'items', () => (db.getItemTypes ? db.getItemTypes().catch(() => undefined) : Promise.resolve(undefined)));
+    case 'plan': return once(cache, 'plan', () => db.getShipmentPlan());
+    // typed values live in tables of the shipment-sheet SQL update; without them the plan still shows (as on the Shipments screen)
+    case 'notes': return once(cache, 'notes', () => db.getShipmentNotes().catch(() => ({ lines: [], fabrics: [] })));
+    case 'shipped': return once(cache, 'shipped', () => db.getShippedRows());
+    case 'receipts': {
+      const { from, to } = receiptRange(params, today);
+      return once(cache, `receipts|${from}|${to}`, () => db.listReceipts(from, to));
+    }
+    case 'orders': {
+      const read = await once(cache, 'orders', async () => {
+        const list = await db.listOrders();
+        return readOrders(db, list.map((so) => so.so_no));
+      });
+      for (const f of read.failed) warnings.push(`Could not read SO ${f.soNo} (${f.error?.message ?? 'error'}); its rows are missing. Refresh in a moment.`);
+      return new Map(read.orders.map((o) => [o.so_no, o]));
+    }
+    case 'progress': {
+      const orders = await loadOne('orders', params, db, cache, today, []);
+      const ids = [...orders.values()].flatMap((o) => o.styles.map((s) => s.id));
+      return once(cache, 'progress', () => db.listProgress(ids));
+    }
+    default: throw new Error(`Unknown data need: ${need}`);
+  }
+}
+
+/**
+ * @param {string} key data set key @param {object} params the block's params @param {object} db @param {object} [cache] defaults to the session cache
+ * @returns {Promise<{rows:object[], columns:object[], asOf:string, rowCount:number, capped:boolean, warnings:string[]}>}
+ *   asOf = the moment the data was read (an ISO date-time, shown in local time by the screen)
+ */
+export async function loadDataset(key, params, db, cache) {
+  const c = cache ?? sessionCache;
+  c.loads ??= new Map(); c.rows ??= new Map();
+  const set = DATASETS[key];
+  if (!set) throw new Error(`Unknown data set: ${key}`);
+  const p = paramsWithDefaults(key, params);
+  const rowKey = `${key}|${JSON.stringify(p)}`;
+  if (c.rows.has(rowKey)) return c.rows.get(rowKey);
+  const today = todayIso();
+  const warnings = [];
+  const loads = {};
+  await Promise.all(set.needs.map(async (n) => { loads[n] = await loadOne(n, p, db, c, today, warnings); }));
+  // the buyer plan can name SOs that are not in the order list (e.g. archived): read those too, as the Shipments screen does
+  if (loads.plan && loads.orders) {
+    const missing = [...new Set(loads.plan.lines.map((l) => l.soNo).filter((so) => so && !loads.orders.has(so)))];
+    if (missing.length) {
+      const extra = await once(c, `orders+${missing.join(',')}`, () => readOrders(db, missing));
+      loads.orders = new Map([...loads.orders, ...extra.orders.map((o) => [o.so_no, o])]);
+    }
+  }
+  const all = set.build(loads, p);
+  const capped = all.length > ROW_CAP;
+  if (capped) warnings.push(`Only the first ${ROW_CAP.toLocaleString('en-US')} of ${all.length.toLocaleString('en-US')} rows are used; filter the data set.`);
+  const result = { rows: capped ? all.slice(0, ROW_CAP) : all, columns: set.columns, asOf: new Date().toISOString(), rowCount: all.length, capped, warnings };
+  c.rows.set(rowKey, result);
+  return result;
+}

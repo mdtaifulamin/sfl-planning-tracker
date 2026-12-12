@@ -2,7 +2,7 @@
 // Fabric: per style + fabric → linked colors, order qty, total required, and per IHOD week the qty and
 //   fabric required, from the PDF-first ship lines (shipLines.js; SAP dates, marked, only for POs without a PDF).
 // Shipment: one row per shipment line + color with country, IHOD, price, qty, priority and production split in fill order.
-// Depends on: fabricCalc, orderData. Used by: fabricView.js, shipmentView.js.
+// Depends on: fabricCalc, orderData. Used by: fabricView.js, shipmentView.js, customReports/datasets.js.
 import { sapConsFor } from './sapBom.js';
 import { totalRequired, requiredForShipment, fabricNeed, weekStart } from './fabricCalc.js';
 import { shipLinesForColor } from './shipLines.js';
@@ -66,7 +66,10 @@ export function buildFabricRows(order) {
           alsoColors: group === 'other' ? [] : codes.filter((c) => c !== group), share,
           received, balance, id: f.id, styleName: s.sap_name, material: f.material, description: f.description, colorCode: f.color_code,
           linkedCodes: codes, unlinked: codes.length === 0, unit: f.unit, orderQty, required: Number(f.required) * share, excess: Number(f.excess),
-          leftover: Number(f.leftover), totalReq, weeks, sapCons, bookingCons, consDiffPct, consUsed });
+          // excess / leftover stay whole (the Fabric screen edits the fabric's own figure); excessShare / leftoverShare are this colour's
+          // part of them, so slices of a fabric add up to the fabric (custom reports sum these)
+          leftover: Number(f.leftover), excessShare: Number(f.excess) * share, leftoverShare: Number(f.leftover) * share,
+          totalReq, weeks, sapCons, bookingCons, consDiffPct, consUsed });
       };
       if (!codes.length) slice('other', [], 1);
       for (const g of codes) slice(g, [g], wholeQty > 0 ? qtyOf(g) / wholeQty : 1 / codes.length);
