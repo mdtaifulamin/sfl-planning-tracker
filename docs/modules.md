@@ -105,3 +105,14 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/classifyFile.js` | Says what a dropped file is (SAP files, daily reports, buyer plan, shipped-quantity file; PO number from a PDF's name) from headings only |
 | `src/browser/handoff.js` | Holds the files the Upload box sorted until the right screen opens and takes them |
 | `src/browser/pages/upload.js` | Upload screen: drop any mix of files, see what each is, and open the screen that handles them (opens by itself when all go to one screen) |
+
+## Custom reports
+
+| File | What it does |
+|---|---|
+| `src/lib/formula.js` | (extended) Report formulas: DIVIDE AND OR NOT IFBLANK ISBLANK TODAY DAYS WEEK MONTH and `&`; with `{div0: DIV0}` a ÷0 gives the "–" marker instead of blank (forecast unchanged) |
+| `src/lib/customReports/formulaText.js` | Calculated-column formulas saved by key `[k:qty]`, shown by label `[Order qty]`; "Unknown column [X] – did you mean [Y]?" |
+| `src/lib/customReports/engine.js` | Report block + data set rows → table model (calc columns, filters, sort, 2 group levels, subtotals, grand total, preview over 20,000 rows), chart (top 11 + Others), KPI, Flow, drill rows |
+| `src/lib/customReports/format.js` | How a report value reads: int / dec1 / dec2 / pct / date / text; blank empty, ÷0 "–", "mixed units" |
+| `src/lib/customReports/recipe.js` | Saved report shape: new recipe / block, upgrade old recipes, "Column missing: X – pick a replacement" check, the 6 starter templates |
+| `tests/customReports.engine.test.mjs`, `tests/customReports.recipe.test.mjs` | Engine golden totals (SO 30003525), DIV0, blank vs 0, filters, calc loops, preview, charts, KPI, flow; recipe migration, missing columns, templates |
