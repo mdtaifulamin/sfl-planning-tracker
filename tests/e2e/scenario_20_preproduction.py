@@ -123,3 +123,17 @@ def check_preproduction_column_filters(page, base, fx):
     assert page.locator('#pp-table tr.pp-so:visible').count() == 1, 'only the SO that still has a style shown'
     page.click('#pp-filter-count button')
     assert page.locator('#pp-table tbody tr[data-style]:visible').count() == n
+
+def check_preproduction_add_new_sample_status(page, base, fx):
+    save_so(page, base, fx)
+    page.goto(base + '#/preproduction'); page.wait_for_selector('#pp-table')
+    page.once('dialog', lambda d: d.accept('Lab dip pending'))
+    first = page.locator('#pp-table tbody tr[data-style]').first
+    first.locator('select[data-key="sample_approval"]').select_option('__add__')
+    page.wait_for_timeout(500)
+    assert page.locator('#pp-table tbody tr[data-style]').first.locator('select[data-key="sample_approval"]').input_value() == 'Lab dip pending'
+    # every style's list now offers it, and it is kept after a reload
+    others = page.locator('#pp-table tbody tr[data-style]').nth(1).locator('select[data-key="sample_approval"] option').all_inner_texts()
+    assert 'Lab dip pending' in others and '+ Add new…' in others, others
+    page.reload(); page.wait_for_selector('#pp-table')
+    assert page.locator('#pp-table tbody tr[data-style]').first.locator('select[data-key="sample_approval"]').input_value() == 'Lab dip pending'

@@ -80,8 +80,17 @@ export async function render(el, _params, me) {
     const v = row.pp[f.key];
     let input;
     if (f.kind === 'sample') {
-      input = h('select', { disabled: readOnly, 'data-key': f.key, onchange: (e) => save(row, f.key, e.target.value, input) },
-        [...SAMPLE_STATUS, ...(v && !SAMPLE_STATUS.includes(v) ? [v] : [])].map((s) => h('option', { value: s, selected: s === (v ?? '') }, s || '—')));
+      // the list = the usual statuses + any status already used on this page; "+ Add new…" types a new one (owner, 12 Dec 2026)
+      const used = [...new Set(rows.map((r) => r.pp.sample_approval).filter((x) => x && !SAMPLE_STATUS.includes(x)))].sort();
+      const ADD = '__add__';
+      input = h('select', { disabled: readOnly, 'data-key': f.key, onchange: (e) => {
+        if (e.target.value !== ADD) { save(row, f.key, e.target.value, input); return; }
+        const name = (prompt('New sample approval status (it is added to the list for every style):') ?? '').trim().slice(0, 40);
+        if (!name) { input.value = row.pp[f.key] ?? ''; return; }
+        save(row, f.key, name, input).then(() => draw());   // redraw so every list on the page has the new status
+      } },
+        [...SAMPLE_STATUS, ...used].map((s) => h('option', { value: s, selected: s === (v ?? '') }, s || '—')),
+        readOnly ? '' : h('option', { value: ADD }, '+ Add new…'));
     } else {
       input = h('input', { type: f.kind === 'date' ? 'date' : 'text', value: v ?? '', disabled: readOnly, 'data-key': f.key,
         onchange: (e) => save(row, f.key, f.kind === 'date' ? (e.target.value || null) : e.target.value, input) });
