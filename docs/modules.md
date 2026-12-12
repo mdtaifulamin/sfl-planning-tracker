@@ -105,3 +105,11 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/classifyFile.js` | Says what a dropped file is (SAP files, daily reports, buyer plan, shipped-quantity file; PO number from a PDF's name) from headings only |
 | `src/browser/handoff.js` | Holds the files the Upload box sorted until the right screen opens and takes them |
 | `src/browser/pages/upload.js` | Upload screen: drop any mix of files, see what each is, and open the screen that handles them (opens by itself when all go to one screen) |
+
+## Custom reports
+
+| File | What it does |
+|---|---|
+| `src/lib/customReports/chartMath.js` | Chart arithmetic as plain data: nice axis ticks, scales, number text (full / short), category label layout (flat, slanted, every n-th), the "Others" bucket (top 11 + Others), stacking, and the geometry of bar, stacked bar, line, donut (≤ 6 slices) and Flow charts; the six chart colours (≥ 4.5:1 on white) |
+| `src/browser/chartSvg.js` | Draws those charts as hand-made SVG in a `div.chart`: legend in text, values written on the chart, series told apart by pattern / marker shape as well as colour, a hidden `table.sr-only` of the same numbers; `mountChart` redraws at the box's width (readable on phones) |
+| `src/lib/customReports/excel.js` | Excel download of a report as layouts for `styledWorkbookBlob`: one sheet per table block (same cells as the screen, groups folded with outline levels, bold subtotals, grey "–" for divide by zero, frozen header) plus a Summary sheet (KPIs, chart data, Flow stages); report name, tab, filters in words, "Data as of", and the "Downloaded by" footer on every sheet |
