@@ -1,6 +1,7 @@
 // settings.js — buyers (which country is filled last when IHODs tie; extra address → country pairs)
-// and the users: an admin adds users, sets each one's role (admin / read & write / read only), sets or resets passwords and removes users.
-// Depends on: db, ui, lib/countries. Used by: app.js route #/settings.
+// and the users: an admin adds users, sets each one's role (admin / read & write / read only), ticks who can build custom reports
+// (hidden until the custom reports SQL update is run), sets or resets passwords and removes users.
+// Depends on: db, ui, lib/countries, lib/customReports/storeRules. Used by: app.js route #/settings.
 import { db } from '../db.js';
 import { newSoLayout, setNewSoLayout } from '../layout.js';
 import { WEEKDAYS } from '../../lib/shipmentWeeks.js';
@@ -10,6 +11,7 @@ import { DEFAULT_ADDRESS_MAP } from '../../lib/countries.js';
 import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../../lib/userRoles.js';
 import { BACKUP_TABLES, backupFile, backupSheets } from '../../lib/backup.js';
 import { downloadBlob, workbookBlob } from '../files.js';
+import { canBuild } from '../../lib/customReports/storeRules.js';
 
 export async function render(el, _params, me) {
   const { buyers, profiles } = await db.getSettings();
@@ -43,10 +45,12 @@ export async function render(el, _params, me) {
         msg.replaceChildren(h('div.notice.ok', 'Saved'));
       } }, 'Save'), msg)));
   }
-  el.append(box, usersCard(profiles, me));
+  // the "Can build reports" tick shows only once the custom reports table is in the database
+  const reportsReady = await db.listReports().then((r) => !r?.notReady).catch(() => false);
+  el.append(box, usersCard(profiles, me, reportsReady));
 }
 
-function usersCard(profiles, me) {
+function usersCard(profiles, me, reportsReady = false) {
   const isAdmin = !!me?.is_admin;
   const card = h('div.card', { id: 'users' }, h('h2', 'Users'));
   const msg = h('div', { id: 'users-msg' });
@@ -55,9 +59,19 @@ function usersCard(profiles, me) {
   const act = async (action, payload, done) => { try { await db.adminUser(action, payload); say(done); await reload(); } catch (ex) { say(ex.message, false); } };
   const roleName = (r) => ROLES.find(([k]) => k === r)[1];
   const table = h('div');
+  // "Can build reports": admins always can, read-only users never can (the box shows that and is locked); an admin ticks the rest
+  const buildTick = (p) => {
+    const locked = !!p.is_admin || !!p.read_only;
+    const box = h('input.can-build', { type: 'checkbox', 'data-user': p.user_id, checked: locked ? canBuild(p) : !!p.can_build_reports, disabled: !isAdmin || locked,
+      'aria-label': `Can build reports: ${p.name}`,
+      title: p.is_admin ? 'Admins can always build reports' : p.read_only ? 'Read-only users can view reports but not build them' : isAdmin ? '' : 'Only an admin can change this',
+      onchange: () => act('set-role', { userId: p.user_id, can_build: box.checked },
+        box.checked ? `${p.name} can now build reports.` : `${p.name} can no longer build reports (their reports stay; they can still view them).`) });
+    return box;
+  };
 
   function draw() {
-    table.replaceChildren(h('table', h('thead', h('tr', h('th', 'Name / email'), h('th', 'Role'), isAdmin ? h('th', 'Password') : null, isAdmin ? h('th', '') : null)),
+    table.replaceChildren(h('table', h('thead', h('tr', h('th', 'Name / email'), h('th', 'Role'), reportsReady ? h('th', 'Can build reports') : null, isAdmin ? h('th', 'Password') : null, isAdmin ? h('th', '') : null)),
       h('tbody', profiles.map((p) => {
         const self = p.user_id === me?.user_id;
         const role = h('select.role', { 'data-user': p.user_id, disabled: !isAdmin || self, title: self ? 'You cannot change your own role' : '',
@@ -81,7 +95,7 @@ function usersCard(profiles, me) {
           act('remove', { userId: p.user_id }, `${p.name} was removed.`);
         } }, 'Remove');
         return h('tr', { 'data-user': p.user_id }, h('td', p.name, self ? h('span.muted.small', ' (you)') : null),
-          h('td', isAdmin ? role : roleName(roleOf(p))), isAdmin ? h('td', pwBox) : null, isAdmin ? h('td', rm) : null);
+          h('td', isAdmin ? role : roleName(roleOf(p))), reportsReady ? h('td', buildTick(p)) : null, isAdmin ? h('td', pwBox) : null, isAdmin ? h('td', rm) : null);
       }))));
   }
   draw();
@@ -104,7 +118,8 @@ function usersCard(profiles, me) {
     } catch (ex) { say(ex.message, false); } finally { add.disabled = false; }
   } }, 'Add user');
   card.append(h('h3', 'Add a user'), h('div.row', email, name, role), h('div.row', pw, h('button', { type: 'button', id: 'nu-suggest', onclick: () => { pw.value = suggestPassword(); } }, 'Suggest a password'), add),
-    h('p.muted.small', 'Read only: can look at everything but cannot change anything. Read & write: the normal planner. Admin: also manages users, archives and deletes SOs.'));
+    h('p.muted.small', 'Read only: can look at everything but cannot change anything. Read & write: the normal planner. Admin: also manages users, archives and deletes SOs.',
+      reportsReady ? ' Can build reports: may add their own report sub-tabs and share them (admins always can).' : ''));
   return card;
 }
 

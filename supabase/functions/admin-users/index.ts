@@ -1,6 +1,6 @@
 // admin-users — lets an admin add users, set roles, set passwords and remove users from the Planning Tracker (Settings → Users).
 // Runs on Supabase (Edge Function) with the service key, which never reaches the browser. Every call first checks that the caller is signed in AND is an admin.
-// Body: { action: 'create' | 'setRole' | 'setPassword' | 'remove', ... }  Deploy: see docs/setup.md ("Adding users from the app").
+// Body: { action: 'create' | 'setRole' (or 'set-role': role and/or can_build = "Can build reports") | 'setPassword' | 'remove', ... }  Deploy: see docs/setup.md ("Adding users from the app").
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
@@ -41,10 +41,16 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.admin.updateUserById(b.userId, { password: b.password });
       return error ? reply(400, { error: error.message }) : reply(200, { ok: true });
     }
-    if (b.action === 'setRole') {
-      if (!ROLES.includes(b.role)) return reply(400, { error: 'Choose a role.' });
-      if (b.userId === who.user.id && b.role !== 'admin') return reply(400, { error: 'You cannot take your own admin rights away. Ask another admin.' });
-      const { error } = await admin.from('profiles').update(flagsOf(b.role)).eq('user_id', b.userId);
+    if (b.action === 'setRole' || b.action === 'set-role') {
+      // role (admin / editor / viewer) and/or can_build (the "Can build reports" tick, supabase/updates/2026-12-22-custom-reports.sql)
+      const hasRole = b.role !== undefined && b.role !== null;
+      if (hasRole && !ROLES.includes(b.role)) return reply(400, { error: 'Choose a role.' });
+      if (!hasRole && typeof b.can_build !== 'boolean') return reply(400, { error: 'Choose a role.' });
+      if (hasRole && b.userId === who.user.id && b.role !== 'admin') return reply(400, { error: 'You cannot take your own admin rights away. Ask another admin.' });
+      const patch: Record<string, boolean> = hasRole ? flagsOf(b.role) : {};
+      if (typeof b.can_build === 'boolean') patch.can_build_reports = b.can_build;
+      const { error } = await admin.from('profiles').update(patch).eq('user_id', b.userId);
+      if (error && /can_build_reports/.test(error.message)) return reply(400, { error: 'Run supabase/updates/2026-12-22-custom-reports.sql first (docs/setup.md, "Custom reports").' });
       return error ? reply(400, { error: error.message }) : reply(200, { ok: true });
     }
     if (b.action === 'remove') {

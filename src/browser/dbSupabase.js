@@ -1,6 +1,6 @@
 // dbSupabase.js — the real shared data store: same functions as dbDemo.js, backed by Supabase.
 // Every function maps to one or a few table calls; the database stamps who/when and logs changes.
-// Depends on: vendor/supabase.umd.js (loaded by index.html as window.supabase), lib/checks. Used by: db.js.
+// Depends on: vendor/supabase.umd.js (loaded by index.html as window.supabase), lib/checks, lib/customReports/storeRules. Used by: db.js.
 
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
 import { isCommonItem } from '../lib/commonItems.js';
@@ -12,11 +12,15 @@ import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
 import { cleanTask } from '../lib/routine.js';
 import { cleanPp } from '../lib/preproduction.js';
+import { cleanReport, rowToReport, byStripOrder, canBuild, changedError, duplicateTitleError, NOT_ALLOWED, NOT_BUILDER } from '../lib/customReports/storeRules.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(/row-level security/i.test(error.message) ? 'Read-only access: ask an admin to give you read/write access.' : error.message); return data; };
 const styleKey = (n) => String(n ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+// the custom reports SQL update (supabase/updates/2026-12-22-custom-reports.sql) is not run yet
+const reportsMissing = (e) => /custom_reports/.test(e?.message ?? '') || e?.code === '42P01' || e?.code === 'PGRST205';
+const REPORTS_NOT_READY = 'Reports are waiting for the database update: an admin runs supabase/updates/2026-12-22-custom-reports.sql (docs/setup.md, "Custom reports").';
 const chunks = (rows, n = 500) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
 
 export function createSupabaseDb(url, key) {
@@ -141,7 +145,8 @@ export function createSupabaseDb(url, key) {
     async setFlagsChecked(flagIds, checked, note) { ok(await sb.from('flags').update({ checked, note }).in('id', flagIds)); },
     async setFlagChecked(flagId, checked, note) { ok(await sb.from('flags').update({ checked, note }).eq('id', flagId)); },
 
-    /** admin only, through the admin-users function: 'create' {email,name,password,role} · 'setRole' {userId,role} · 'setPassword' {userId,password} · 'remove' {userId} */
+    /** admin only, through the admin-users function: 'create' {email,name,password,role} · 'setRole' (also 'set-role') {userId, role?, can_build?}
+     *  · 'setPassword' {userId,password} · 'remove' {userId}. can_build = the "Can build reports" tick. */
     async adminUser(action, payload) {
       const res = await sb.functions.invoke('admin-users', { body: { action, ...payload } });
       if (res.error) {
@@ -504,6 +509,57 @@ export function createSupabaseDb(url, key) {
       if (value === '' || value === null || value === undefined) ok(await sb.from('forecast_cells').delete().eq('column_id', columnId).eq('style_name', styleName));
       else ok(await sb.from('forecast_cells').upsert({ column_id: columnId, style_name: styleName, value: String(value) }, { onConflict: 'column_id,style_name' }));
     },
+
+    // ───────── Custom reports (supabase/updates/2026-12-22-custom-reports.sql): the database decides who sees and changes what ─────────
+    /** every report this user may see (own, shared with them, all for an admin); { notReady: true } until the SQL update is run */
+    async listReports() {
+      const res = await sb.from('custom_reports').select('*');
+      if (res.error) { if (reportsMissing(res.error)) return { notReady: true }; ok(res); }
+      const names = new Map(ok(await sb.from('profiles').select('user_id, name')).map((p) => [p.user_id, p.name]));
+      return { reports: [...res.data].sort(byStripOrder).map((r) => rowToReport(r, names)) };
+    },
+    /** new report (no id) or a change; with id + version, a report saved by someone else meanwhile throws code 'CHANGED' with .by = their name.
+     *  `owner` (optional) moves the report to another owner: admins only, the database refuses anyone else. */
+    async saveReport(input) {
+      const clean = cleanReport(input);
+      const names = async () => new Map(ok(await sb.from('profiles').select('user_id, name')).map((p) => [p.user_id, p.name]));
+      const write = async (query) => {
+        const res = await query;
+        if (res.error) {
+          if (res.error.code === '23505') throw duplicateTitleError(clean.title);
+          if (reportsMissing(res.error)) throw new Error(REPORTS_NOT_READY);
+          if (/row-level security/i.test(res.error.message)) throw new Error(input.id ? NOT_ALLOWED : NOT_BUILDER);
+          ok(res);
+        }
+        return res.data;
+      };
+      if (!input.id) {
+        if (!canBuild(await this.currentProfile())) throw new Error(NOT_BUILDER);
+        const [row] = await write(sb.from('custom_reports').insert(clean).select('*'));
+        return rowToReport(row, await names());
+      }
+      const patch = input.owner !== undefined ? { ...clean, owner: input.owner } : clean;
+      let query = sb.from('custom_reports').update(patch).eq('id', input.id);
+      if (input.version !== undefined && input.version !== null) query = query.eq('version', input.version);
+      const rows = await write(query.select('*'));
+      if (!rows.length) {   // nothing changed: someone saved it in between, it is gone, or this user may not change it
+        const now = ok(await sb.from('custom_reports').select('version, updated_by').eq('id', input.id).maybeSingle());
+        if (!now) throw new Error('This report no longer exists: it was deleted.');
+        if (input.version !== undefined && input.version !== null && now.version !== input.version) throw changedError((await names()).get(now.updated_by));
+        throw new Error(NOT_ALLOWED);
+      }
+      return rowToReport(rows[0], await names());
+    },
+    async deleteReport(id) {
+      const gone = ok(await sb.from('custom_reports').delete().eq('id', id).select('id'));
+      if (!gone.length && ok(await sb.from('custom_reports').select('id').eq('id', id)).length) throw new Error('Only the report\'s owner or an admin can delete it.');
+    },
+    /** everyone who can be picked in the Share box: [{ id, name }] by name */
+    async listUsersForSharing() {
+      return ok(await sb.from('profiles').select('user_id, name').order('name')).map((p) => ({ id: p.user_id, name: p.name }));
+    },
+    /** may the signed-in user build reports? (admin, or ticked "Can build reports" and not read-only) */
+    async canBuildReports() { return canBuild(await this.currentProfile()); },
 
     async getChangeLog(soNo) {
       const raw = await this.exportOrderRaw(soNo);

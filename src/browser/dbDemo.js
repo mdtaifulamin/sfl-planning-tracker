@@ -1,6 +1,7 @@
 // dbDemo.js — the "demo mode" data store: same functions as dbSupabase.js, kept in browser memory
 // (and in localStorage when available). Used when src/config.js has no Supabase URL, and by tests.
-// Anyone can sign in; data stays on this one computer. Depends on: lib/checks (flagKey).
+// Anyone can sign in; data stays on this one computer. Depends on: lib/checks (flagKey), lib/customReports/storeRules (custom reports,
+// with the same who-sees-what rules as the database).
 
 import { flagsOf, checkNewUser, checkPassword } from '../lib/userRoles.js';
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
@@ -15,6 +16,7 @@ import { cleanItems, DEFAULT_ITEMS } from '../lib/leadDays.js';
 import { unknownSoPos, fixSoNumbers } from '../lib/soFix.js';
 import { cleanTask } from '../lib/routine.js';
 import { cleanPp } from '../lib/preproduction.js';
+import { cleanReport, rowToReport, byStripOrder, canBuild, changedError, duplicateTitleError, NOT_ALLOWED, NOT_BUILDER } from '../lib/customReports/storeRules.js';
 import { lineToRow, rowToLine, rowToChange, byKey, noteRowToLine, noteRowToFabric, lineNoteValuesToRow, fabricNoteValuesToRow, fabricRowIsEmpty,
   shippedRowToDb, shippedRowFromDb, uploadFromDb, correctionFromDb, correctionToDb, columnFromDb } from '../lib/planRows.js';
 
@@ -27,6 +29,7 @@ function emptyData() {
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
     shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [], sewing_notes: [], sewing_line_notes: [],
     shipped_uploads: [], shipped_qty: [], shipped_column_maps: {}, shipped_style_aliases: {}, forecast_corrections: {}, forecast_columns: [], forecast_cells: [], removed_fabrics: [],
+    custom_reports: [],
   };
 }
 
@@ -203,9 +206,13 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       const target = data.profiles.find((p) => p.user_id === payload.userId);
       if (!target) throw new Error('User not found.');
       if (action === 'setPassword') { const bad = checkPassword(payload.password); if (bad) throw new Error(bad); target.password = payload.password; }
-      else if (action === 'setRole') {
-        if (target.user_id === user.user_id && payload.role !== 'admin') throw new Error('You cannot take your own admin rights away. Ask another admin.');
-        Object.assign(target, flagsOf(payload.role));
+      else if (action === 'setRole' || action === 'set-role') {   // role and/or can_build ("Can build reports"), like the admin-users function
+        const hasRole = payload.role !== undefined && payload.role !== null;
+        if (hasRole && !['admin', 'editor', 'viewer'].includes(payload.role)) throw new Error('Choose a role.');
+        if (!hasRole && typeof payload.can_build !== 'boolean') throw new Error('Choose a role.');
+        if (hasRole && target.user_id === user.user_id && payload.role !== 'admin') throw new Error('You cannot take your own admin rights away. Ask another admin.');
+        if (hasRole) Object.assign(target, flagsOf(payload.role));
+        if (typeof payload.can_build === 'boolean') target.can_build_reports = payload.can_build;
       } else if (action === 'remove') {
         if (target.user_id === user.user_id) throw new Error('You cannot remove yourself.');
         data.profiles = data.profiles.filter((p) => p !== target);
@@ -657,6 +664,53 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       if (value !== '' && value !== null && value !== undefined) data.forecast_cells.push({ column_id: columnId, style_name: styleName, value: String(value) });
       save();
     },
+
+    // ───────── Custom reports: same rules as supabase/updates/2026-12-22-custom-reports.sql (owner, shared with ≤ 50, admins) ─────────
+    async listReports() {
+      need();
+      const names = new Map(data.profiles.map((p) => [p.user_id, p.name]));
+      const mine = (data.custom_reports ?? []).filter((r) => r.owner === user.user_id || (r.shared_with ?? []).includes(user.user_id) || user.is_admin);
+      return JSON.parse(JSON.stringify({ reports: [...mine].sort(byStripOrder).map((r) => rowToReport(r, names)) }));
+    },
+    async saveReport(input) {
+      need();
+      const clean = JSON.parse(JSON.stringify(cleanReport(input)));
+      const list = (data.custom_reports ??= []);
+      const names = () => new Map(data.profiles.map((p) => [p.user_id, p.name]));
+      const at = new Date().toISOString();
+      const clash = (owner, id) => list.some((r) => r.id !== id && r.tab === clean.tab && r.owner === owner && r.title === clean.title);
+      if (!input.id) {
+        if (!canBuild(user)) throw new Error(NOT_BUILDER);
+        if (clash(user.user_id, null)) throw duplicateTitleError(clean.title);
+        const row = { id: uid(), owner: user.user_id, sort: 0, ...clean, version: 1, updated_by: user.user_id, updated_at: at, created_at: at };
+        list.push(row); save();
+        return JSON.parse(JSON.stringify(rowToReport(row, names())));
+      }
+      const row = list.find((r) => r.id === input.id);
+      const visible = row && (row.owner === user.user_id || (row.shared_with ?? []).includes(user.user_id) || user.is_admin);
+      if (!visible) throw new Error('This report no longer exists: it was deleted.');
+      if (input.version !== undefined && input.version !== null && row.version !== input.version) throw changedError(names().get(row.updated_by));
+      if (!((row.owner === user.user_id && canBuild(user)) || user.is_admin)) throw new Error(NOT_ALLOWED);
+      const owner = input.owner !== undefined ? input.owner : row.owner;
+      if (owner !== row.owner && !user.is_admin) throw new Error('Only an admin can give a report to another owner.');
+      if (clash(owner, row.id)) throw duplicateTitleError(clean.title);
+      Object.assign(row, clean, { owner, version: row.version + 1, updated_by: user.user_id, updated_at: at });
+      save();
+      return JSON.parse(JSON.stringify(rowToReport(row, names())));
+    },
+    async deleteReport(id) {
+      need();
+      const row = (data.custom_reports ?? []).find((r) => r.id === id);
+      if (!row) return;
+      if (row.owner !== user.user_id && !user.is_admin) throw new Error('Only the report\'s owner or an admin can delete it.');
+      data.custom_reports = data.custom_reports.filter((r) => r.id !== id);
+      save();
+    },
+    async listUsersForSharing() {
+      need();
+      return data.profiles.map((p) => ({ id: p.user_id, name: p.name })).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    },
+    async canBuildReports() { need(); return canBuild(user); },
 
     async saveLineEdit(styleId, { poNo, colorLabel, field, value, reason }) {
       need();

@@ -6,7 +6,7 @@ export const BACKUP_TABLES = ['buyers', 'sales_orders', 'styles', 'sap_lines', '
   'color_links', 'style_aliases', 'sap_consumption', 'daily_progress', 'flags', 'line_edits', 'forecast_columns', 'forecast_cells', 'forecast_corrections',
   'shipment_uploads', 'shipment_plan_lines', 'shipment_changes', 'shipment_line_notes', 'shipment_fabric_notes', 'sewing_notes', 'sewing_line_notes',
   'shipped_uploads', 'shipped_qty', 'shipped_column_maps', 'shipped_style_aliases', 'archive_log', 'app_settings', 'routine_tasks', 'routine_ticks',
-  'preproduction', 'store_stock', 'profiles', 'activity_log'];
+  'preproduction', 'store_stock', 'custom_reports', 'profiles', 'activity_log'];
 
 /** @param {Record<string, object[]>} tables @param {string} today YYYY-MM-DD */
 export function backupFile(tables, today) {

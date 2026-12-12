@@ -105,3 +105,13 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/classifyFile.js` | Says what a dropped file is (SAP files, daily reports, buyer plan, shipped-quantity file; PO number from a PDF's name) from headings only |
 | `src/browser/handoff.js` | Holds the files the Upload box sorted until the right screen opens and takes them |
 | `src/browser/pages/upload.js` | Upload screen: drop any mix of files, see what each is, and open the screen that handles them (opens by itself when all go to one screen) |
+
+## Custom reports
+
+| File | What it does |
+|---|---|
+| `supabase/updates/2026-12-22-custom-reports.sql` | The `custom_reports` table (one row per report recipe, never figures), `profiles.can_build_reports`, `can_build()`, who-sees/changes rules, `cr_guard` (owner change admin-only, version +1, who/when); also at the end of `supabase/schema.sql` |
+| `src/lib/customReports/storeRules.js` | Save rules shared by both stores: report tabs, name ≤ 40, shared with ≤ 50, recipe has a version and is < 64 KB, who may build, row → report, the "changed by X" error (`code 'CHANGED'`) |
+| `src/browser/dbSupabase.js`, `src/browser/dbDemo.js` (report part) | `listReports` (`{notReady:true}` before the SQL), `saveReport` (version check), `deleteReport`, `listUsersForSharing`, `canBuildReports`; `adminUser('set-role', { userId, can_build })` |
+| `src/browser/pages/settings.js` (Users) | "Can build reports" tick per user, hidden until the SQL update is run |
+| `tests/customReports.store.test.mjs` | Save rules and the demo store's report functions (who builds, sees, changes; version conflict; persistence) |

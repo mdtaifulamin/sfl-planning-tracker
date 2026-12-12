@@ -320,6 +320,88 @@ do $$ begin
   exception when others then if sqlerrm = 'restored after 15 days' then raise; end if; end;
 end $$;
 
+-- Custom reports: only ticked (or admin) users build; a report is seen by its owner, the people it is shared with (≤ 50) and admins;
+-- only an admin moves a report to another owner; every save bumps the version. A = admin, B = ticked planner, C = ticked planner, D = read-only (ticked).
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-00000000000c', 'c@sfl'), ('00000000-0000-0000-0000-00000000000d', 'viewer@sfl');
+update profiles set can_build_reports = true where user_id in ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-00000000000d');
+update profiles set read_only = true where user_id = '00000000-0000-0000-0000-00000000000d';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ declare r uuid; v int; begin
+  if not can_build() then raise exception 'a ticked planner cannot build'; end if;
+  begin update profiles set can_build_reports = false where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a planner changed their own build tick';
+  exception when insufficient_privilege then null; end;
+  insert into custom_reports (tab, title, recipe) values ('shipments', 'Open qty by week', '{"v":1,"blocks":[]}') returning id, version into r, v;
+  if v <> 1 or (select owner from custom_reports where id = r) <> '00000000-0000-0000-0000-00000000000b' then raise exception 'new report: owner or version wrong'; end if;
+  update custom_reports set title = 'Open qty by ship week' where id = r;
+  if (select version from custom_reports where id = r) <> 2 then raise exception 'version did not bump on update'; end if;
+  update custom_reports set version = 1, recipe = '{"v":1,"blocks":[{"id":"b1"}]}' where id = r;
+  if (select version from custom_reports where id = r) <> 3 then raise exception 'a client could set the version'; end if;
+  if (select updated_by from custom_reports where id = r) <> '00000000-0000-0000-0000-00000000000b' then raise exception 'updated_by not stamped'; end if;
+  begin update custom_reports set owner = '00000000-0000-0000-0000-00000000000c' where id = r; raise exception 'a non-admin changed the owner';
+  exception when insufficient_privilege then null; end;
+  if (select owner from custom_reports where id = r) <> '00000000-0000-0000-0000-00000000000b' then raise exception 'owner changed'; end if;
+  begin insert into custom_reports (tab, title, recipe, shared_with) select 'orders', 'Too wide', '{"v":1}', array_agg(gen_random_uuid()) from generate_series(1, 51); raise exception '51 shared ids accepted';
+  exception when check_violation then null; end;
+  insert into custom_reports (tab, title, recipe, shared_with) select 'orders', 'Fifty', '{"v":1}', array_agg(gen_random_uuid()) from generate_series(1, 50);
+  begin insert into custom_reports (tab, title, recipe) values ('orders', 'Fifty', '{"v":1}'); raise exception 'same name twice on one tab';
+  exception when unique_violation then null; end;
+  begin insert into custom_reports (tab, title, recipe) values ('nowhere', 'X', '{"v":1}'); raise exception 'unknown tab accepted';
+  exception when check_violation then null; end;
+  begin insert into custom_reports (tab, title, recipe) values ('orders', '   ', '{"v":1}'); raise exception 'blank title accepted';
+  exception when check_violation then null; end;
+  begin insert into custom_reports (tab, title, recipe) values ('orders', repeat('x', 41), '{"v":1}'); raise exception '41-letter title accepted';
+  exception when check_violation then null; end;
+  begin insert into custom_reports (tab, title, recipe) values ('orders', 'No v', '{"blocks":[]}'); raise exception 'recipe without v accepted';
+  exception when check_violation then null; end;
+  begin insert into custom_reports (tab, title, recipe) values ('orders', 'List', '[1]'); raise exception 'recipe that is not an object accepted';
+  exception when check_violation then null; end;
+  begin insert into custom_reports (owner, tab, title, recipe) values ('00000000-0000-0000-0000-00000000000c', 'orders', 'For C', '{"v":1}'); raise exception 'a report was made for someone else';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+do $$ declare n int; begin   -- C is not in shared_with: sees nothing, changes nothing
+  if (select count(*) from custom_reports) <> 0 then raise exception 'a non-shared user sees a report'; end if;
+  update custom_reports set title = 'Hijack'; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'a non-shared user changed a report'; end if;
+  delete from custom_reports; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'a non-shared user deleted a report'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+update custom_reports set shared_with = array['00000000-0000-0000-0000-00000000000c'::uuid, '00000000-0000-0000-0000-00000000000d'::uuid] where title = 'Open qty by ship week';
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+do $$ declare n int; begin   -- shared with C: C reads it but cannot change or delete it
+  if (select count(*) from custom_reports) <> 1 then raise exception 'a shared user does not see the report'; end if;
+  update custom_reports set title = 'Hijack'; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'a shared user changed the report'; end if;
+  delete from custom_reports; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'a shared user deleted the report'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+do $$ begin   -- read-only (even when ticked): reads what is shared, cannot build
+  if can_build() then raise exception 'a read-only user can build'; end if;
+  if (select count(*) from custom_reports) <> 1 then raise exception 'a read-only user does not see a shared report'; end if;
+  begin insert into custom_reports (tab, title, recipe) values ('orders', 'RO', '{"v":1}'); raise exception 'a read-only user inserted a report';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role; update profiles set can_build_reports = false where user_id = '00000000-0000-0000-0000-00000000000c'; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+do $$ begin   -- unticked: cannot build
+  if can_build() then raise exception 'an unticked user can build'; end if;
+  begin insert into custom_reports (tab, title, recipe) values ('orders', 'Unticked', '{"v":1}'); raise exception 'an unticked user inserted a report';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ declare r uuid; v int; begin   -- the admin sees every report and may move one to another owner; the version bumps
+  if (select count(*) from custom_reports) <> 2 then raise exception 'admin does not see every report'; end if;
+  select id, version into r, v from custom_reports where title = 'Open qty by ship week';
+  update custom_reports set owner = '00000000-0000-0000-0000-00000000000c' where id = r;
+  if (select owner from custom_reports where id = r) <> '00000000-0000-0000-0000-00000000000c' then raise exception 'admin could not change the owner'; end if;
+  if (select version from custom_reports where id = r) <> v + 1 then raise exception 'version did not bump on the admin update'; end if;
+  delete from custom_reports;
+  if exists (select 1 from custom_reports) then raise exception 'admin could not delete reports'; end if;
+end $$;
 delete from sales_orders where so_no = '30003525';
 do $$ begin if (select count(*) from sewing_notes) <> 0 then raise exception 'sewing notes stayed behind after the style was deleted'; end if; end $$;
 do $$ begin if (select count(*) from sewing_line_notes) <> 0 then raise exception 'sewing line notes stayed behind after the style was deleted'; end if; end $$;
