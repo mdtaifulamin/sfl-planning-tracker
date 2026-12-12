@@ -115,3 +115,14 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/dbSupabase.js`, `src/browser/dbDemo.js` (report part) | `listReports` (`{notReady:true}` before the SQL), `saveReport` (version check), `deleteReport`, `listUsersForSharing`, `canBuildReports`; `adminUser('set-role', { userId, can_build })` |
 | `src/browser/pages/settings.js` (Users) | "Can build reports" tick per user, hidden until the SQL update is run |
 | `tests/customReports.store.test.mjs` | Save rules and the demo store's report functions (who builds, sees, changes; version conflict; persistence) |
+| File | Job |
+| `src/lib/customReports/datasets.js` | The 7 ready-made report data sets (registry): grain, needs, params, column meta, `build(loads, params)`; `ready` only when its golden test passes |
+| `src/lib/customReports/sets/columns.js` | Column-meta helpers (text / date / number / allocated), blank rule, colour names |
+| `src/lib/customReports/sets/orderLines.js` | Order lines: the Shipment screen rows (ship line × colour) + ship week, cut % |
+| `src/lib/customReports/sets/fabricBooking.js` | Fabric booking: the Fabric screen rows (style × fabric × colour slice) with Excess / Leftover as the slice's share |
+| `src/lib/customReports/sets/fabricByLine.js` | Fabric by ship line: the week-sheet fabric facts per PO item × fabric × colour, balance = need − received |
+| `src/lib/customReports/sets/fabricReceived.js` | Fabric received: SAP postings of a date range (default last 90 days) |
+| `src/lib/customReports/sets/shipmentLines.js` | Shipment lines: buyer-plan lines with the Shipments screen risk, ship week and month |
+| `src/lib/customReports/sets/progress.js` | Production progress: latest totals per style × colour, or day output (`dayDeltas`: change of the running totals) |
+| `src/lib/customReports/sets/shipped.js` | Shipped: shipped-file rows with ship week |
+| `src/browser/reportData.js` | Loads what a data set needs once per session (shared between sets), builds its rows, 50k cap, local "today", `clearReportCache()` for Refresh |

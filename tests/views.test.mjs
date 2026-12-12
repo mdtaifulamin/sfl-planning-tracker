@@ -225,3 +225,21 @@ test('fabric rows: leftover stock does not change which fabric is the Body (the 
   const { rows } = buildFabricRows(o);
   assert.deepEqual(rows.map((r) => [r.id, r.role]), [['F1', 'body'], ['F8', 'trimFabric']]);
 });
+
+test('fabric rows: a fabric linked to 2 colours keeps excess / leftover whole; the shares and totalReq of its slices add up to the fabric', async () => {
+  const { db, order } = await so3525();
+  const s = order.styles.find((x) => x.fabrics.some((f) => f.material === '000000001500090040'));
+  const f = s.fabrics.find((x) => x.material === '000000001500090040');
+  await db.updateFabric(f.id, { excess: 20, leftover: 10 });
+  const links = s.color_links.map((l) => ({ sapColorCode: l.sap_color_code, targetKind: l.target_kind, targetId: l.target_ref, auto: l.auto }));
+  await db.saveColorLinks(s.id, [...links, { sapColorCode: '100', targetKind: 'fabric', targetId: f.id, auto: false }]);
+  const slices = buildFabricRows(await db.getOrder('30003525')).rows.filter((r) => r.id === f.id);
+  assert.equal(slices.length, 2);
+  assert.ok(slices.every((r) => r.excess === 20 && r.leftover === 10), 'the whole figures stay (the Fabric screen edits them)');
+  assert.ok(slices.every((r) => r.share > 0 && r.share < 1));
+  const sum = (k) => slices.reduce((t, r) => t + r[k], 0);
+  assert.ok(Math.abs(sum('excessShare') - 20) < 1e-9);
+  assert.ok(Math.abs(sum('leftoverShare') - 10) < 1e-9);
+  assert.ok(Math.abs(sum('totalReq') - (759.26 + 20 - 10)) < 1e-9);
+  for (const r of slices) assert.ok(Math.abs(r.excessShare - 20 * r.share) < 1e-9 && Math.abs(r.leftoverShare - 10 * r.share) < 1e-9);
+});
