@@ -19,7 +19,7 @@ import { weekOf, monthOf, weekBasisDate, WEEKDAYS } from '../../lib/shipmentWeek
 import { weekSheetGrid, pendingFabricGrid, deliveryBalanceGrid } from '../../lib/weekSheetGrid.js';
 import { weekSheetLayout, pendingLayout, deliveryBalanceLayout } from '../../lib/sheetLayout.js';
 import { styledWorkbookBlob } from '../styledExcel.js';
-import { drawSheet, replaceBlock, patchTotals, blockKey, filterBlock, lineTexts, fabricTexts, HEAD, LEFT_COLS } from './weekSheet.js';
+import { drawSheet, replaceBlock, markTyping, patchTotals, blockKey, filterBlock, lineTexts, fabricTexts, HEAD, LEFT_COLS } from './weekSheet.js';
 import { columnFilters, openFilterMenu } from '../columnFilter.js';
 import { enableGridNav } from '../gridNav.js';
 
@@ -376,6 +376,7 @@ export async function render(el) {
   const input = h('input', { type: 'file', id: 'plan-file', accept: '.xls,.xlsx', onchange: () => input.files[0] && onFile(input.files[0]) });
   const select = (id, opts, key) => h('select', { id, onchange: (e) => { state[key] = e.target.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, selected: state[key] === v }, t)));
   enableGridNav(el);
+  markTyping(el);       // a cell saved while the planner already typed in the next one: the cursor and the typing stay there
   el.append(h('h1', 'Shipments file'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
     h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), h('span.tool-sep'), summaryBtn, riskBtn, missing.button, fresh.button, h('span.tool-sep'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', 'data-icon': 'refresh', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), h('span.tool-sep'),

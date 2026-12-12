@@ -248,7 +248,51 @@ export function drawSheet(box, sheet, handlers, emptyText, f = {}) {
 export function replaceBlock(box, block, handlers, filters) {
   const old = [...box.querySelectorAll('tbody[data-style]')].find((t) => t.dataset.style === blockKey(block));
   const shown = filterBlock(block, filters);
-  if (old) shown ? old.replaceWith(drawBlock(shown, handlers)) : old.remove();
+  if (!old) return;
+  if (!shown) { old.remove(); return; }
+  const spot = focusSpot(old);
+  const fresh = drawBlock(shown, handlers);
+  old.replaceWith(fresh);
+  if (spot) putFocusBack(fresh, spot);
+}
+
+/** Where the cursor is inside a style's rows (row, cell, box) and what has been typed there but not saved yet. */
+function focusSpot(tbody) {
+  const a = document.activeElement;
+  if (!a || !tbody.contains(a)) return null;
+  const td = a.closest('td'), tr = td?.parentElement;
+  if (!td || !tr) return null;
+  const boxes = [...td.querySelectorAll('input, select, button')];
+  const isText = a.tagName === 'INPUT' && (a.type === 'text' || a.type === 'search');
+  return { row: [...tbody.rows].indexOf(tr), cell: td.cellIndex, box: boxes.indexOf(a), value: a.value, typed: a.dataset.typed === '1',
+    sel: isText ? [a.selectionStart, a.selectionEnd] : null };
+}
+
+/** After a style is redrawn (a cell was saved while the planner already moved on): the cursor goes back to the same cell of the new rows
+ *  and what was typed there is kept, so the next keys land where the planner is (owner, 13 Dec 2026). */
+function putFocusBack(tbody, spot) {
+  const td = tbody.rows[spot.row]?.cells[spot.cell];
+  if (!td) return;
+  const target = spot.box >= 0 ? td.querySelectorAll('input, select, button')[spot.box] : td;
+  if (!target) return;
+  if (target === td && !td.hasAttribute('tabindex')) td.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  if (spot.typed && target.tagName === 'INPUT' && target.value !== spot.value) {
+    target.value = spot.value; target.dataset.typed = '1';           // the typing goes on; leaving the box saves it (see markTyping)
+  }
+  if (spot.sel && target.tagName === 'INPUT' && target.type === 'text') target.setSelectionRange(...spot.sel);
+}
+
+/** Marks a box as typed-in (so a redraw keeps its text) and makes sure leaving a box whose text was put back still saves it. */
+export function markTyping(root) {
+  root.addEventListener('input', (e) => { if (e.target.matches?.('table.sheet input')) e.target.dataset.typed = '1'; });
+  root.addEventListener('change', (e) => { if (e.target.matches?.('table.sheet input')) delete e.target.dataset.typed; }, true);
+  root.addEventListener('focusout', (e) => {
+    const t = e.target;
+    if (!t.matches?.('table.sheet input') || t.dataset.typed !== '1' || !t.isConnected) return;
+    // a box whose text was put back after a redraw: the browser does not count that as a change, so it is sent here
+    queueMicrotask(() => { if (t.isConnected && t.dataset.typed === '1') t.dispatchEvent(new Event('change', { bubbles: true })); });
+  });
 }
 
 /** Updates only the totals cells in place (typing in a box keeps its focus). */

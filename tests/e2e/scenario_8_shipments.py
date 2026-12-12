@@ -168,3 +168,23 @@ def check_sheet_cut_qty_typed_with_use_and_fill_and_delivery_range(page, base, f
     assert (r.locator('input.exp-from').input_value(), r.locator('input.exp-to').input_value()) == ('2026-12-10', '2026-12-15')
     r.locator('input.exp-from').fill('2026-12-20'); r.locator('input.exp-from').dispatch_event('change')
     page.wait_for_selector('.error:has-text("cannot be after")')
+
+def check_sheet_typing_continues_in_the_next_cell_while_the_last_one_saves(page, base, fx):
+    # owner, 13 Dec 2026: type a Cut Qty, move straight down and keep typing; the letters stay in the new cell, the cursor stays there
+    _open_week(page, base, fx)
+    page.on('dialog', lambda d: d.accept())
+    boxes = page.locator('#sheet tr.fabric-row input.cut-input')
+    assert boxes.count() >= 2, 'the fixture has two Cut Qty boxes'
+    page.evaluate("document.querySelectorAll('#sheet tr.fabric-row input.cut-input').forEach((b, i) => b.dataset.n = i)")
+    boxes.nth(0).click(); page.keyboard.type('77')
+    page.keyboard.press('Enter'); page.keyboard.type('45')       # no pause: the first box is still saving
+    page.wait_for_timeout(400)
+    info = page.evaluate("""() => { const a = document.activeElement, all = [...document.querySelectorAll('#sheet tr.fabric-row input.cut-input')];
+      return { idx: all.indexOf(a), value: a?.value ?? null, tag: a?.tagName }; }""")
+    assert info['tag'] == 'INPUT' and info['idx'] >= 1, f'the cursor stays in the cell it moved to: {info}'
+    assert info['value'] == '45', f'what was typed is in the new cell: {info}'
+    assert boxes.nth(0).input_value() == '77', 'the first cell kept 77'
+    page.keyboard.press('Enter'); page.wait_for_timeout(400)
+    page.reload(); page.wait_for_selector('#sheet table.sheet')
+    vals = page.locator('#sheet tr.fabric-row input.cut-input').evaluate_all('els => els.map((e) => e.value)')
+    assert vals[0] == '77' and '45' in vals[1:], f'both typed numbers are saved: {vals}'
