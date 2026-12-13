@@ -3,8 +3,10 @@
 // behind any figure ("How was this made?"). Pure: no screen, no database, never reads the clock when opts.today is given.
 // Rules: blank (null, '') is skipped by Count/Avg/Min/Max and shown empty; 0 is a number. DIV0 ("–") is skipped by every total and counted.
 // Totals always come from the raw rows (Avg too), so the grand total equals the sum of the groups. A measure with a count-once key counts once
-// per key in each total. A Sum over a measure whose unit comes from the row (unit: null) says "mixed units" when the rows' units differ.
-// A calculated number column with a division totals as the formula over the totals (Σ cut / Σ qty); any other calculated number adds up.
+// per key in each total; when groups split such a key, they overlap: the column and its totals are flagged onceSplit and a note says so.
+// A Sum over a measure whose unit comes from the row (unit: null) says "mixed units" when the rows' units differ.
+// A calculated number column with a division totals as the formula over the totals (Σ cut / Σ qty), leaving out its rows divided by zero, when
+// every column it uses can be summed; any other calculated number adds up its row values.
 // Depends on: formula, customReports/formulaText, customReports/format. Used by: report viewer, builder, drill drawer, customReports/excel.
 import { parseFormula, evaluateFormula, formulaNames, DIV0, localTodayIso } from '../formula.js';
 import { resolveColumn, unknownColumnError } from './formulaText.js';
@@ -106,11 +108,13 @@ export function applyCalc(rows, columns, calc = [], opts = {}) {
     const meta = { key: c.id, label: c.label || c.id, type, calc: true, formula: c.formula };
     if (c.fmt) meta.fmt = c.fmt;
     if (type === 'N') {
-      meta.ratio = hasDivision(tree) && refs.length > 0 && refs.every((x) => x.type === 'N');
+      // formula over the totals only when every column it uses can be summed: [Order qty]*[Price]/12 (Price is Avg/Min/Max only) adds
+      // up its row values instead (review C2)
+      meta.ratio = hasDivision(tree) && refs.length > 0 && refs.every((x) => x.type === 'N' && (!x.aggs?.length || x.aggs.includes('sum')));
       meta.tree = tree; meta.keyOf = keyOf;
       // made only from count-once measures with the same key → counted once too
       const once = refs[0]?.onceKey;
-      if (once && refs.every((x) => x.onceKey === once)) meta.onceKey = once;
+      if (once && refs.every((x) => x.onceKey === once)) { meta.onceKey = once; if (refs[0].onceLabel) meta.onceLabel = refs[0].onceLabel; }
     }
     metas.push(meta);
     cmap.set(c.id, meta);
@@ -275,14 +279,35 @@ function totalOf(rows, col, block, cmap, warnings, seen = new Set()) {
   if (!agg) return null;
   if (agg !== 'ratio') return aggregate(rows, col, agg);
   if (seen.has(col.key)) return null;
+  // rows divided by zero are left out of the totals (footer: "left out of totals"), so they leave both sides of the ratio (review I4)
+  const used = rows.filter((r) => r[col.key] !== DIV0);
+  if (rows.length && !used.length) return DIV0;
   let mixed = false;
   const v = evaluateFormula(col.tree, (name) => {
     const ref = cmap.get(col.keyOf.get(name));
-    const t = ref ? (ref.calc && ref.ratio ? totalOf(rows, ref, {}, cmap, null, new Set([...seen, col.key])) : aggregate(rows, ref, ref.aggs?.[0] && !ref.aggs.includes('sum') ? ref.aggs[0] : 'sum')) : null;
+    const t = ref ? (ref.calc && ref.ratio ? totalOf(used, ref, {}, cmap, null, new Set([...seen, col.key])) : aggregate(used, ref, 'sum')) : null;
     if (t === MIXED) { mixed = true; return null; }
     return t;
   }, { div0: DIV0 });
   return mixed ? MIXED : v;
+}
+
+/** true when a count-once key of `col` shows up in two groups of the same level (the groups then share that measure) */
+function onceSplitBy(rows, col, groupKeys, agg) {
+  if (!col.onceKey || !groupKeys.length || !agg || agg === 'countDistinct' || agg === 'ratio') return false;
+  for (let depth = 1; depth <= groupKeys.length; depth++) {
+    const groupOf = new Map();
+    for (const r of rows) {
+      const v = val(r, col.key);
+      if (v === null || v === DIV0) continue;
+      const k = col.onceKey(r);
+      if (k === null || k === undefined) continue;
+      const g = groupKeys.slice(0, depth).map((gk) => groupId(val(r, gk))).join('\u0001');
+      if (!groupOf.has(k)) groupOf.set(k, g);
+      else if (groupOf.get(k) !== g) return true;
+    }
+  }
+  return false;
 }
 
 // ---------- shared preparation ----------
@@ -379,17 +404,26 @@ export function runTable(block, rows, columns, opts = {}) {
   for (const { col, over } of shown) {
     if (body.some((b) => b.kind !== 'row' && b.values[col.key] === MIXED)) warnings.push(`${over.label ?? col.label}: mixed units – group by Unit to see its totals`);
   }
+  // a count-once measure whose key falls in more than one group: each group counts it, so the group totals overlap (review I1)
+  const notes = [];
+  const split = preview ? [] : shown.filter(({ col }) => !groupKeys.includes(col.key) && onceSplitBy(sorted, col, groupKeys, aggFor(block, col, null)));
+  for (const { col, over } of split) {
+    for (const b of body) if (b.kind !== 'row') b.onceSplit = { ...b.onceSplit, [col.key]: true };
+    notes.push(`${over.label ?? col.label}: counted once per ${col.onceLabel ?? 'key'}, so groups overlap (the group totals add up to more than the grand total)`);
+  }
   const modelCols = shown.map(({ col, over }) => {
     const m = { key: col.key, label: over.label ?? col.label, type: col.type, fmt: over.fmt ?? defaultFmt(col, sorted) };
     if (col.unit) m.unit = col.unit;
     const agg = aggFor(block, col, null);
     if (agg) m.agg = agg;
     if (col.allocated) m.allocated = true;
+    if (col.onceKey) m.once = true;   // counted once per key: its totals are not the sum of its rows (Excel keeps them as values)
     if (col.calc) m.calc = true;
     if (over.width) m.width = over.width;
+    if (split.some((x) => x.col.key === col.key)) { m.onceSplit = true; m.onceLabel = col.onceLabel ?? 'key'; }
     return m;
   });
-  return { columns: modelCols, body, rowCount, div0Rows, truncated: body.filter((b) => b.kind === 'row').length < rowCount, preview, warnings: uniq(warnings) };
+  return { columns: modelCols, body, rowCount, div0Rows, truncated: body.filter((b) => b.kind === 'row').length < rowCount, preview, warnings: uniq(warnings), notes };
 }
 
 // ---------- charts ----------

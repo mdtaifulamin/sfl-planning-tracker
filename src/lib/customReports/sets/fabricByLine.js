@@ -22,11 +22,11 @@ export const fabricByLine = {
   columns: [
     text('soNo', 'SO'), text('styleName', 'Style'), text('poNo', 'PO'), text('itemNo', 'Item'), text('colour', 'Colour'),
     text('material', 'Material'), text('description', 'Description'), text('unit', 'Unit'), text('role', 'Role'),
-    num('colorQty', 'Colour qty', { unit: 'pcs', onceKey: lineKey }),
-    num('fabricQty', 'Fabric need', { onceKey: (r) => `${lineKey(r)}|${r.fabricId}` }),
-    num('received', 'Received', { onceKey: (r) => `${lineKey(r)}|${r.fabricId}` }),
-    num('balance', 'Balance', { onceKey: (r) => `${lineKey(r)}|${r.fabricId}` }),
-    num('cutQty', 'Cut qty', { unit: 'pcs', onceKey: lineKey }),
+    num('colorQty', 'Colour qty', { unit: 'pcs', onceKey: lineKey, onceLabel: 'ship line/colour' }),
+    num('fabricQty', 'Fabric need', { onceKey: (r) => `${lineKey(r)}|${r.fabricId}`, onceLabel: 'ship line/colour/fabric' }),
+    num('received', 'Received', { onceKey: (r) => `${lineKey(r)}|${r.fabricId}`, onceLabel: 'ship line/colour/fabric' }),
+    num('balance', 'Balance', { onceKey: (r) => `${lineKey(r)}|${r.fabricId}`, onceLabel: 'ship line/colour/fabric' }),
+    num('cutQty', 'Cut qty', { unit: 'pcs', onceKey: lineKey, onceLabel: 'ship line/colour' }),
     date('ihod', 'App IHOD'), date('expected', 'Expected delivery'), date('shipWeek', 'Ship week'),
   ],
   build(loads) {

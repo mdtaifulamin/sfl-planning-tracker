@@ -18,7 +18,7 @@ export const fabricBooking = {
   columns: [
     text('soNo', 'SO'), text('styleName', 'Style'), text('colour', 'Colour'), text('role', 'Role'), text('material', 'Material'),
     text('description', 'Description'), text('unit', 'Unit'),
-    num('orderQty', 'Order qty', { unit: 'pcs', onceKey: (r) => `${r.styleId}|${r.colorGroup}` }),
+    num('orderQty', 'Order qty', { unit: 'pcs', onceKey: (r) => `${r.styleId}|${r.colorGroup}`, onceLabel: 'style/colour' }),
     num('required', 'Required'),
     num('excessShare', 'Excess (allocated)', { allocated: true }),
     num('leftoverShare', 'Leftover (allocated)', { allocated: true }),

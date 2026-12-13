@@ -79,3 +79,16 @@ test('leftover in stock covers shipment lines like received fabric, and does not
   const [g] = lineFabricFacts(s, null).get('P1|00010');
   assert.deepEqual([g.fabricQty, g.received], [1000, 500], 'with SAP consumption too: nothing received, the 500 kg leftover covers part');
 });
+
+test('SAP delivery-date lines of one PO (no PDF) each keep their own cut qty (review C3: the later date overwrote the earlier)', () => {
+  const o = miniOrder({ cutDay: cut(500) });
+  o.styles[0].pos = [];
+  o.styles[0].color_links = [{ target_kind: 'fabric', sap_color_code: '001', target_ref: 'F1' }];
+  o.styles[0].sap_lines = [
+    { po_no: 'P1', color_code: '001', color_label: '001-BLACK', qty: 461, delivery_date: '2026-12-29' },
+    { po_no: 'P1', color_code: '001', color_label: '001-BLACK', qty: 723, delivery_date: '2027-01-05' },
+  ];
+  const facts = lineFabricFacts(o, null).get('P1|');
+  assert.deepEqual(facts.map((f) => [f.colorQty, f.cutQty]), [[461, 461], [723, 39]], 'cut split in fill order: 461 + 39 = 500');
+  assert.equal(lineCutFacts(o, null).get('P1|').cut, 500, 'the per-PO cut total was already right');
+});

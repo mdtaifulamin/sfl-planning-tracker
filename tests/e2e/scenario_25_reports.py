@@ -2,8 +2,8 @@
 # shared with is refused by its address; two editors → "Changed by X" banner; read-only user sees "View only – not saved"; ÷0 shows "–";
 # the grey "waiting for database update" pill before the SQL; charts, KPI, Flow and the "How was this made?" drawer. Screenshots of the builder,
 # a table report and a chart report go to /home/claude/meeting/shots/ (when that folder exists).
-import os, tempfile, json
-from openpyxl import load_workbook
+import os, tempfile, json, datetime
+from openpyxl import load_workbook, Workbook
 from common import save_so, sign_in
 
 SHOTS = '/home/claude/meeting/shots'
@@ -36,10 +36,24 @@ def _report(page, title, blocks, shared=(), tab='shipments'):
 def _num(text):
     return float(text.replace(',', '').strip())
 
+PLAN_HEAD = ['SEASON', 'SO NO', 'PO No', 'Destination', 'Style No', 'Material description', 'Style Name', 'Order Qty', 'Actual IHOD', 'Proposed IHOD', 'Ex-factory date', 'TR & SHO NO', 'Remarks', 'Comments']
+
+def _plan_file():
+    """a small buyer plan for SO-3525: two weeks, three destinations (the "Open qty by country × ship week" template reads it)"""
+    wb = Workbook(); ws = wb.active; ws.title = 'Ex-factory for all SFL'; ws.append(PLAN_HEAD)
+    d = datetime.datetime
+    for po, dest, qty, ihod in [(4901977291, 'CAN Sea 40', 45, d(2026, 12, 29)), (4901977291, 'USA Sea 50', 2139, d(2026, 12, 29)),
+                                (4901977291, 'AG Sea 20', 2969, d(2027, 1, 5)), (4901977292, 'AG Sea 10', 7440, d(2027, 1, 5))]:
+        ws.append(['S27SU', 'SO-3525', po, dest, 50566736, 1, 'Paddy Pro X', qty, ihod, ihod, None, None, None, None])
+    path = os.path.join(tempfile.mkdtemp(), 'Ex-factory plan.xlsx'); wb.save(path)
+    return path
+
 def check_reports_template_calc_group_rename_share_excel(page, base, fx):
     save_so(page, base, fx)
     _users(page)
-    page.goto(base + '#/shipments'); page.wait_for_selector('.rep-strip .rep-new')
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', _plan_file()); page.wait_for_selector('#plan-result:has-text("Saved 4 lines")')
+    page.wait_for_selector('.rep-strip .rep-new')
     assert page.inner_text('.rep-strip .rep-tab.on') == 'Shipments file', 'built-in view first and selected'
     page.click('.rep-strip .rep-new')
     page.wait_for_selector('.rep-template[data-template="blank"]')
@@ -50,13 +64,13 @@ def check_reports_template_calc_group_rename_share_excel(page, base, fx):
     page.click('details.rep-sec[data-sec="calc"] > summary')
     page.click('#rep-add-calc')
     box = page.locator('textarea.rep-calc-formula').last
-    box.fill('DIVIDE([Cut (allocated)],[Order qtx])')
+    box.fill('DIVIDE([Order qty],[Order qtx])')
     assert 'did you mean [Order qty]' in page.inner_text('.rep-calc-err'), page.inner_text('.rep-calc-err')
     box.fill('')
     page.click('.rep-chips .rep-chip-btn:text-is("Order qty")')
     assert box.input_value() == '[Order qty]'
-    box.fill('[Order qty]-[Sewing input (allocated)]')
-    page.locator('input.rep-calc-label').last.fill('Left to sew')
+    box.fill('[Order qty]*2')
+    page.locator('input.rep-calc-label').last.fill('Double qty')
     page.wait_for_selector('.rep-calc-result li')
     assert page.locator('.rep-calc-result li').count() == 3, 'result on 3 rows'
     page.wait_for_selector('.rep-preview th[data-key="c1"]')
@@ -94,7 +108,7 @@ def check_reports_template_calc_group_rename_share_excel(page, base, fx):
     # Excel: the grand total of Order qty equals the screen
     page.click('.rep-strip a.rep-tab:text-is("Open qty by week")'); page.wait_for_selector('.rep-view tr.grand')
     cols = page.locator('.rep-view table.rep-table thead th').evaluate_all('ths => ths.map((t) => t.dataset.key)')
-    qi = cols.index('qty')
+    qi = cols.index('orderQty')
     screen = _num(page.locator('.rep-view tr.grand > *').nth(qi).inner_text())
     assert 'Data as of' in page.inner_text('.rep-stamp') and 'rows' in page.inner_text('.rep-stamp')
     rows_before = page.locator('.rep-view tr.r:visible').count()
@@ -108,14 +122,23 @@ def check_reports_template_calc_group_rename_share_excel(page, base, fx):
         page.click('.rep-excel')
     out = os.path.join(tempfile.mkdtemp(), dl.value.suggested_filename); dl.value.save_as(out)
     assert dl.value.suggested_filename == 'Open qty by week.xlsx', dl.value.suggested_filename
-    ws = load_workbook(out).worksheets[0]
+    ws = load_workbook(out, data_only=True).worksheets[0]   # the cached results of the SUBTOTAL formulas
     rows = list(ws.iter_rows(values_only=True))
     head = next(i for i, r in enumerate(rows) if 'Order qty' in r)
-    grand = next(r for r in rows[head:] if r[0] == 'Grand total')
-    assert abs(grand[rows[head].index('Order qty')] - screen) < 1e-6, (grand, screen)
+    gi = next(i for i in range(head, len(rows)) if rows[i][0] == 'Grand total')
+    grand = rows[gi]
+    qc = rows[head].index('Order qty')
+    assert abs(grand[qc] - screen) < 1e-6, (grand, screen)
+    # subtotals are SUBTOTAL formulas: the detail rows alone add up to the grand total
+    fx_ws = load_workbook(out).worksheets[0]
+    kinds = [str(r[0].value or '') for r in fx_ws.iter_rows(min_row=head + 2, max_row=gi + 1)]
+    detail = sum(rows[head + 1 + k][qc] or 0 for k, label in enumerate(kinds) if not label.startswith('Total') and label != 'Grand total')
+    assert abs(detail - screen) < 1e-6, (detail, screen)
+    assert str(fx_ws.cell(gi + 1, qc + 1).value).startswith('=SUBTOTAL(9,'), fx_ws.cell(gi + 1, qc + 1).value
     assert any(str(r[0]).startswith('Data as of') for r in rows if r[0]), 'stamp'
     assert any(str(r[0]).startswith('Downloaded by planner@sfl.com') for r in rows if r[0]), 'footer'
-    assert 'Left to sew' in rows[head]
+    assert 'Double qty' in rows[head]
+    assert abs(screen - (45 + 2139 + 2969 + 7440)) < 1e-6, screen
 
 def check_reports_refused_by_url_and_view_only_for_read_only(page, base, fx):
     save_so(page, base, fx)

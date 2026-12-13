@@ -73,7 +73,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/shipmentDiff.js` | What the buyer changed between two uploads (moved dates, qty, added, removed) |
 | `src/lib/planRows.js` | Buyer-plan line ⇄ database row, shared by both data stores |
 | `src/lib/shipmentRisk.js` | At-risk rules per shipment line (fabric open, fabric late, cut behind), as of a day |
-| `src/lib/lineFacts.js` | Fabric and cut facts per shipment line (PO + item) as of a day; `applyOverrides` puts the planner's corrections on them |
+| `src/lib/lineFacts.js` | Fabric and cut facts per shipment line (PO + item) as of a day; each SAP delivery-date line of a PO without PDF keeps its own cut qty; `applyOverrides` puts the planner's corrections on them |
 | `src/lib/shipmentSheet.js` | Builds one week (or month) as the owner's sheet: styles, their lines, ONE cumulative fabric row per fabric + color for the whole style (all countries added up), Total per style; `correctionWrites` shares a typed correction between the PO items behind a row; `periodsOf` lists the weeks that have lines |
 | `src/lib/weekSheetGrid.js` | Rows for the Excel download: main sheet in the owner's layout (named by the Monday) and the pending-fabric sheet |
 | `src/lib/units.js` | Which fabric lines are counted in pieces (trims) |
@@ -84,7 +84,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/orderList.js` | Sort (default SO number), search and neighbours for the Orders list and the SO switcher |
 | `src/lib/fabricPart.js` | Garment part from the letters after the bracketed colour in a fabric description (CO collar, CU cuff, BO bottom, PL placket, NE neck) |
 | `src/lib/sheetLayout.js` | The Excel look of the week sheet as plain data: row kinds, number formats, widths, SO + Style merges, frozen panes, filter, print setup |
-| `src/browser/styledExcel.js` | Paints that layout into a formatted .xlsx with ExcelJS (vendor/exceljs.min.js, loaded only at download time) |
+| `src/browser/styledExcel.js` | Paints that layout into a formatted .xlsx with ExcelJS (vendor/exceljs.min.js, loaded only at download time); live formulas with cached results; report formats `dateLong` / `pct0` / `pct1` |
 | `src/browser/pages/weekSheet.js` | Draws that sheet (lines down the left, cumulative fabric down the right of the same rows): typed boxes (scan, short, TR, line no, remarks, cutting status, merchandiser) and the Correct form |
 | `src/browser/pages/shipments.js` | Shipments screen: upload, week picker, At risk and Moved by buyer for that week, the week sheet, as-of date |
 | `src/lib/shippedFile.js` | Reads the shipped-quantity Excel file: finds the heading row, guesses which column is date / PO / SO / style / shipped / excess / short from common spellings, remembers nothing itself (signature of the headings), parses rows |
@@ -118,20 +118,20 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | File | Job |
 | `src/lib/customReports/datasets.js` | The 7 ready-made report data sets (registry): grain, needs, params, column meta, `build(loads, params)`; `ready` only when its golden test passes |
 | `src/lib/customReports/sets/columns.js` | Column-meta helpers (text / date / number / allocated), blank rule, colour names |
-| `src/lib/customReports/sets/orderLines.js` | Order lines: the Shipment screen rows (ship line × colour) + ship week, cut % |
+| `src/lib/customReports/sets/orderLines.js` | Order lines: the Shipment screen rows (ship line × colour) + ship week, cut %; country of a SAP-built line from the buyer plan Destination of its PO, else "No PDF" |
 | `src/lib/customReports/sets/fabricBooking.js` | Fabric booking: the Fabric screen rows (style × fabric × colour slice) with Excess / Leftover as the slice's share |
 | `src/lib/customReports/sets/fabricByLine.js` | Fabric by ship line: the week-sheet fabric facts per PO item × fabric × colour, balance = need − received |
 | `src/lib/customReports/sets/fabricReceived.js` | Fabric received: SAP postings of a date range (default last 90 days) |
-| `src/lib/customReports/sets/shipmentLines.js` | Shipment lines: buyer-plan lines with the Shipments screen risk, ship week and month |
+| `src/lib/customReports/sets/shipmentLines.js` | Shipment lines: buyer-plan lines with the Shipments screen risk, ship week and month (Week by Proposed IHOD / Actual IHOD / Ex-factory date), country = Destination without item no |
 | `src/lib/customReports/sets/progress.js` | Production progress: latest totals per style × colour, or day output (`dayDeltas`: change of the running totals) |
 | `src/lib/customReports/sets/shipped.js` | Shipped: shipped-file rows with ship week |
-| `src/browser/reportData.js` | Loads what a data set needs once per session (shared between sets), builds its rows, 50k cap, local "today", `clearReportCache()` for Refresh |
+| `src/browser/reportData.js` | Loads what a data set needs once per session (shared between sets), builds its rows, 50k cap, local "today", `clearReportCache()` for Refresh; "Data as of" = the oldest read time of the loads used |
 | `src/lib/customReports/chartMath.js` | Chart arithmetic as plain data: nice axis ticks, scales, number text (full / short), category label layout (flat, slanted, every n-th), the "Others" bucket (top 11 + Others), stacking, and the geometry of bar, stacked bar, line, donut (≤ 6 slices) and Flow charts; the six chart colours (≥ 4.5:1 on white) |
 | `src/browser/chartSvg.js` | Draws those charts as hand-made SVG in a `div.chart`: legend in text, values written on the chart, series told apart by pattern / marker shape as well as colour, a hidden `table.sr-only` of the same numbers; `mountChart` redraws at the box's width (readable on phones) |
-| `src/lib/customReports/excel.js` | Excel download of a report as layouts for `styledWorkbookBlob`: one sheet per table block (same cells as the screen, groups folded with outline levels, bold subtotals, grey "–" for divide by zero, frozen header) plus a Summary sheet (KPIs, chart data, Flow stages); report name, tab, filters in words, "Data as of", and the "Downloaded by" footer on every sheet |
+| `src/lib/customReports/excel.js` | Excel download of a report as layouts for `styledWorkbookBlob`: one sheet per table block (same cells as the screen, groups folded with outline levels, bold subtotals and grand total as SUBTOTAL formulas, grey "–" for divide by zero, screen formats, "groups overlap" notes, frozen header) plus a Summary sheet (KPIs, chart data, Flow stages); report name, tab, filters in words, "Data as of", and the "Downloaded by" footer on every sheet |
 | `src/lib/formula.js` | (extended) Report formulas: DIVIDE AND OR NOT IFBLANK ISBLANK TODAY DAYS WEEK MONTH and `&`; with `{div0: DIV0}` a ÷0 gives the "–" marker instead of blank (forecast unchanged) |
 | `src/lib/customReports/formulaText.js` | Calculated-column formulas saved by key `[k:qty]`, shown by label `[Order qty]`; "Unknown column [X] – did you mean [Y]?" |
-| `src/lib/customReports/engine.js` | Report block + data set rows → table model (calc columns, filters, sort, 2 group levels, subtotals, grand total, preview over 20,000 rows), chart (top 11 + Others), KPI, Flow, drill rows |
+| `src/lib/customReports/engine.js` | Report block + data set rows → table model (calc columns, filters, sort, 2 group levels, subtotals, grand total, preview over 20,000 rows; ratio totals only over summable columns, without ÷0 rows; `onceSplit` when groups split a count-once key), chart (top 11 + Others), KPI, Flow, drill rows |
 | `src/lib/customReports/format.js` | How a report value reads: int / dec1 / dec2 / pct / date / text; blank empty, ÷0 "–", "mixed units" |
 | `src/lib/customReports/recipe.js` | Saved report shape: new recipe / block, upgrade old recipes, "Column missing: X – pick a replacement" check, the 6 starter templates |
 | `tests/customReports.engine.test.mjs`, `tests/customReports.recipe.test.mjs` | Engine golden totals (SO 30003525), DIV0, blank vs 0, filters, calc loops, preview, charts, KPI, flow; recipe migration, missing columns, templates |
@@ -139,7 +139,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/reports/host.js` | Puts reports into the 9 host tabs (called by `app.js`): `#/<tab>` = the tab's own page with the strip under its heading, `#/<tab>?r=<id>` a report, `?r=<id>&edit=1` / `?r=new` the builder; a report not shared with you is refused |
 | `src/browser/reports/strip.js` | The sub-tab strip (`role=tablist`): built-in view, the reports you may see, "+ New report" for builders; ⋯ menu (Edit, Duplicate, Share, Rename, Move ←/→, Delete, owner + last edit); one grey "Reports – waiting for database update" pill before the SQL |
 | `src/browser/reports/viewer.js` | A saved report: title, "View only – not saved" chip, "Data as of … · N rows · N filters" + Refresh, 12-column block grid, ▾ column filters never saved, "Download Excel" (`excel.reportLayouts` + `styledWorkbookBlob`) |
-| `src/browser/reports/blocks.js` | One block from its model: table (folding groups, bold subtotals, grand total, ▾ filters, resizable columns), KPI card, bar / stacked / line / donut ("Show as table", bars clickable), Flow, Note; ⓘ on every total, bar and KPI; "–" for ÷0, "mixed units" |
+| `src/browser/reports/blocks.js` | One block from its model: table (folding groups, bold subtotals, grand total, ▾ filters, resizable columns), KPI card, bar / stacked / line / donut ("Show as table", bars clickable), Flow, Note; ⓘ on every total, bar and KPI; "–" for ÷0, "mixed units", ⓘ "counted once …, so groups overlap" |
 | `src/browser/reports/run.js` | Works out every block of a report (data set rows via `reportData.js`, then the engine); used by viewer, builder preview, drill drawer and Excel so all show the same figures |
 | `src/browser/reports/builder.js` | The builder: template picker (6 templates + Blank), 360px side panel beside the live preview, name with near-duplicate warning, Save with the "Changed by X – Reload / Save as copy" banner; desktop only |
 | `src/browser/reports/sections.js` | The builder's folding sections: Data (set, grain, options, "Search first") → Columns (or chart axis / figures, KPI, Flow stages, Note text) → Calculated (chips, examples, result on 3 rows, plain errors) → Filters → Group & totals → Blocks (add, S/M/L, ↑↓) → Look |

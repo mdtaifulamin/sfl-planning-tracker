@@ -36,7 +36,10 @@ export function orderAsOf(order, asOf) {
 export function lineFabricFacts(order, asOf) {
   const o = orderAsOf(order, asOf);
   const lastCountry = o.buyer?.last_country ?? null;
-  const cutOf = new Map(buildShipmentRows(o).map((r) => [`${r.styleId}|${r.poNo}|${r.itemNo ?? ''}|${r.colorCode}`, r.cut]));
+  // one ship line = PO + item, or PO + SAP delivery date when the PO has no PDF (itemNo null): the IHOD is part of the key, else the
+  // date lines of one PO overwrite each other's cut (review C3, 13 Dec 2026)
+  const lineId = (styleId, l, color) => `${styleId}|${l.poNo}|${l.itemNo ?? ''}|${l.itemNo ? '' : l.ihod ?? ''}|${color}`;
+  const cutOf = new Map(buildShipmentRows(o).map((r) => [lineId(r.styleId, r, r.colorCode), r.cut]));
   const out = new Map();
   for (const r of buildFabricRows(o).rows) {
     if (r.group === 'other') continue;
@@ -55,7 +58,7 @@ export function lineFabricFacts(order, asOf) {
       const k = `${l.poNo}|${l.itemNo ?? ''}`;
       if (!out.has(k)) out.set(k, []);
       out.get(k).push({ fabricId: r.id, material: r.material, description: r.description, unit: r.unit ?? '', isTrim: isTrim(r.unit), color: r.group, role: r.role ?? '',
-        colorQty: l.qty, fabricQty, received: covered, cutQty: cutOf.get(`${style.id}|${l.poNo}|${l.itemNo ?? ''}|${r.group}`) ?? 0,
+        colorQty: l.qty, fabricQty, received: covered, cutQty: cutOf.get(lineId(style.id, l, r.group)) ?? 0,
         expected: fabric.expected_delivery ?? null, expectedFrom: fabric.expected_from ?? null, itemType: style.item_type ?? 'Polo', sapCons, bookingCons: r.bookingCons ?? null, consUsed: need.used });
     }
   }

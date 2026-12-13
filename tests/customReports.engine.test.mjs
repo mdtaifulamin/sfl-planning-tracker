@@ -106,6 +106,33 @@ test('count-once keys: a colour quantity repeated on each fabric row is counted 
   assert.equal(aggregate(c.rows, c.columns.find((x) => x.key === 'c1'), 'sum'), 2000);
 });
 
+test('count-once split by a group: the column totals are flagged onceSplit with a note, as group totals overlap (review I1)', () => {
+  const cols = [
+    { key: 'styleName', label: 'Style', type: 'T' }, { key: 'colour', label: 'Colour', type: 'T' }, { key: 'material', label: 'Material', type: 'T' },
+    { key: 'unit', label: 'Unit', type: 'T' },
+    { key: 'orderQty', label: 'Order qty', type: 'N', unit: 'pcs', onceKey: (r) => `${r.styleName}|${r.colour}`, onceLabel: 'style/colour' },
+    { key: 'required', label: 'Required', type: 'N', unit: null },
+  ];
+  const rows = [
+    { styleName: 'S', colour: '001', material: 'M1', unit: 'kg', orderQty: 500, required: 100 },
+    { styleName: 'S', colour: '001', material: 'M2', unit: 'kg', orderQty: 500, required: 20 },
+    { styleName: 'S', colour: '002', material: 'M1', unit: 'kg', orderQty: 300, required: 60 },
+  ];
+  const byMaterial = runTable({ group: ['material'], grandTotal: true, columns: [{ key: 'material' }, { key: 'orderQty' }, { key: 'required' }] }, rows, cols, OPTS);
+  assert.deepEqual(subs(byMaterial, 1).map((x) => x.values.orderQty), [800, 500]);
+  assert.equal(grand(byMaterial).values.orderQty, 800, 'the grand total still counts each style/colour once');
+  const oq = byMaterial.columns.find((c) => c.key === 'orderQty');
+  assert.equal(oq.onceSplit, true);
+  assert.equal(byMaterial.columns.find((c) => c.key === 'required').onceSplit, undefined, 'a plain measure is never flagged');
+  for (const b of byMaterial.body.filter((x) => x.kind !== 'row')) assert.equal(b.onceSplit?.orderQty, true, b.label);
+  assert.ok(byMaterial.notes.some((n) => n === 'Order qty: counted once per style/colour, so groups overlap (the group totals add up to more than the grand total)'), byMaterial.notes);
+  // grouped by colour, no style/colour is split: no flag, no note, and grand = Σ groups
+  const byColour = runTable({ group: ['colour'], grandTotal: true, columns: [{ key: 'colour' }, { key: 'orderQty' }] }, rows, cols, OPTS);
+  assert.equal(byColour.columns.find((c) => c.key === 'orderQty').onceSplit, undefined);
+  assert.deepEqual(byColour.notes, []);
+  assert.equal(subs(byColour, 1).reduce((t, x) => t + x.values.orderQty, 0), grand(byColour).values.orderQty);
+});
+
 test('countDistinct counts different values, ignoring blanks', () => {
   assert.equal(aggregate(ROWS, COLS[2], 'countDistinct'), 3);
   assert.equal(aggregate(ROWS, COLS[1], 'countDistinct'), 2); // '' is blank
@@ -153,6 +180,27 @@ test('DIV0: shown "–", skipped by every total and counted in div0Rows', () => 
   // a ratio of a group whose order qty totals 0 is itself DIV0
   const z = runTable({ ...block, group: ['poNo'], filters: [{ key: 'poNo', op: '=', value: 'P3' }, { key: 'qty', op: '=', value: 0 }] }, ROWS, COLS, OPTS);
   assert.equal(grand(z).values.c1, DIV0);
+});
+
+test('a formula with a division over a column that cannot be summed (Price: Avg/Min/Max) adds up its row values (review C2)', () => {
+  const rows = [{ poNo: 'A', qty: 100, price: 10 }, { poNo: 'B', qty: 500, price: 2 }];
+  const block = { columns: [{ key: 'poNo' }, { key: 'qty' }], calc: [{ id: 'c1', label: 'Value / dz', formula: '[k:qty]*[k:price]/12' }], grandTotal: true };
+  const m = runTable(block, rows, COLS, OPTS);
+  close(grand(m).values.c1, 1000 / 12 + 1000 / 12);   // 166.67, not Σqty × Avg price / 12 = 300
+  assert.equal(m.columns.find((c) => c.key === 'c1').agg, 'sum');
+  // every column summable: still the formula over the totals
+  const r = runTable({ ...block, calc: [{ id: 'c1', label: 'Sewn per cut', formula: '[k:sew]/[k:cut]' }] }, ROWS, COLS, OPTS);
+  assert.equal(r.columns.find((c) => c.key === 'c1').agg, 'ratio');
+});
+
+test('a ratio total leaves out the rows divided by zero on both sides, as the footer says (review I4)', () => {
+  const rows = [{ poNo: 'A', qty: 0, cut: 5 }, { poNo: 'B', qty: 100, cut: 50 }];
+  const m = runTable({ columns: [{ key: 'poNo' }, { key: 'qty' }, { key: 'cut' }], calc: [{ id: 'c1', label: 'Cut %', formula: 'DIVIDE([k:cut],[k:qty])', fmt: 'pct' }], grandTotal: true }, rows, COLS, OPTS);
+  assert.equal(m.div0Rows, 1);
+  close(grand(m).values.c1, 0.5);   // 50 / 100, not 55 / 100
+  assert.equal(grand(m).values.cut, 55, 'the plain Cut column still counts every row');
+  const k = runKpi({ kind: 'kpi', calc: [{ id: 'c1', label: 'Cut %', formula: 'DIVIDE([k:cut],[k:qty])' }], kpi: { measure: 'c1' } }, rows, COLS, OPTS);
+  close(k.value, 0.5);
 });
 
 test('blank and 0 differ: blank is skipped by count/avg/min/max and shown empty, 0 is a number shown "0"', () => {

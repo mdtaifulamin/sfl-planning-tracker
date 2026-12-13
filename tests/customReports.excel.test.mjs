@@ -15,9 +15,9 @@ const info = { userName: 'Rahim', now: NOW, asOf: AS_OF };
 const columns = [
   { key: 'shipWeek', label: 'Ship week', type: 'D', fmt: 'date' },
   { key: 'country', label: 'Country', type: 'T', fmt: 'text' },
-  { key: 'poNo', label: 'PO', type: 'T', fmt: 'text' },
-  { key: 'qty', label: 'Order qty', type: 'N', fmt: 'int' },
-  { key: 'cutPct', label: 'Cut %', type: 'N', fmt: 'pct' },
+  { key: 'poNo', label: 'PO', type: 'T', fmt: 'text', agg: 'countDistinct' },
+  { key: 'qty', label: 'Order qty', type: 'N', fmt: 'int', agg: 'sum' },
+  { key: 'cutPct', label: 'Cut %', type: 'N', fmt: 'pct', agg: 'ratio' },
 ];
 const row = (shipWeek, country, poNo, qty, cutPct) => ({ kind: 'row', level: 2, groupPath: [shipWeek, country], values: { shipWeek, country, poNo, qty, cutPct }, count: 1 });
 const sub = (path, label, values, count) => ({ kind: 'sub', level: path.length, groupPath: path, label, values, count });
@@ -121,7 +121,8 @@ test('table sheet read back equals the screen model cell by cell, with "–" in 
     columns.forEach((c, i) => {
       let want = entry.values[c.key];
       if (i === 0 && entry.kind !== 'row' && (want === null || want === undefined)) want = entry.label;
-      const got = ws.getCell(r, i + 1).value;
+      const raw = ws.getCell(r, i + 1).value;
+      const got = raw && typeof raw === 'object' && 'formula' in raw ? raw.result : raw;   // a SUBTOTAL cell shows the app's figure
       if (want === DIV0) {
         assert.equal(got, '–', `row ${r} col ${i + 1}`);
         assert.equal(ws.getCell(r, i + 1).font.color.argb, 'FF7B8794', 'DIV0 is grey');
@@ -134,12 +135,12 @@ test('table sheet read back equals the screen model cell by cell, with "–" in 
     if (entry.kind !== 'row') assert.equal(ws.getCell(r, 4).font.bold, true, 'subtotals and grand total are bold');
   });
   assert.equal(ws.getCell(H + 1, 4).numFmt, '#,##0');
-  assert.equal(ws.getCell(H + 1, 5).numFmt, '0.0%');
-  assert.equal(ws.getCell(H + 1, 1).numFmt, 'dd-mmm-yy');
+  assert.equal(ws.getCell(H + 1, 5).numFmt, '0%', '50% on screen: no forced .0');
+  assert.equal(ws.getCell(H + 1, 1).numFmt, 'dd mmm yyyy', '07 Dec 2026 as on screen');
   assert.equal(ws.getCell(H + 3, 3).numFmt, '#,##0', 'a count in a text column is a whole number');
   // column sums of the detail rows equal the grand total (as on screen)
   const detail = tableModel.body.map((e, k) => (e.kind === 'row' ? ws.getCell(H + 1 + k, 4).value : 0));
-  assert.equal(detail.reduce((t, v) => t + v, 0), ws.getCell(H + tableModel.body.length, 4).value);
+  assert.equal(detail.reduce((t, v) => t + v, 0), ws.getCell(H + tableModel.body.length, 4).value.result);
   const n = lastRow(ws);
   assert.equal(text(ws, n), 'Downloaded by Rahim, 13-Dec-2026 14:20 · Square Fashions planning tracker');
   assert.equal(text(ws, n - 1), '1 row divided by zero (shown as –, left out of totals)');
@@ -197,4 +198,51 @@ test('a block that failed to build says so instead of breaking the download; pre
   const empty = reportLayouts({ title: 'Notes', tab: 'today', recipe: { blocks: [{ id: 'n', kind: 'note', text: 'x' }] } }, {}, info);
   assert.equal(empty.length, 1);
   assert.ok(empty[0].rows.some((r) => /no tables, KPIs or charts/.test(r.values[0])));
+});
+
+test('subtotals and the grand total are SUBTOTAL formulas over their rows (cached = the screen), so a column sum does not double (review I2)', async () => {
+  const wb = await readBack(reportLayouts(report, results, info));
+  const ws = wb.getWorksheet('Table 1');
+  const H = 6, at = (k) => H + 1 + k;   // body entry k → sheet row
+  const cell = (k, c) => ws.getCell(at(k), c).value;
+  assert.deepEqual(cell(2, 4), { formula: `SUBTOTAL(9,D${at(0)}:D${at(1)})`, result: 1500 }, 'Total UK');
+  assert.deepEqual(cell(4, 4), { formula: `SUBTOTAL(9,D${at(3)}:D${at(3)})`, result: 250 }, 'Total PK');
+  assert.deepEqual(cell(5, 4), { formula: `SUBTOTAL(9,D${at(0)}:D${at(4)})`, result: 1750 }, 'week total: SUBTOTAL skips the inner subtotals');
+  assert.deepEqual(cell(6, 4), { formula: `SUBTOTAL(9,D${at(0)}:D${at(5)})`, result: 1750 }, 'grand total over all detail rows');
+  // Σ of the detail rows = the grand total
+  const detail = tableModel.body.map((e, k) => (e.kind === 'row' ? cell(k, 4) : 0)).reduce((t, v) => t + v, 0);
+  assert.equal(detail, cell(6, 4).result);
+  // count distinct and ratio totals cannot be a SUBTOTAL: plain values
+  assert.equal(cell(2, 3), 2);
+  assert.equal(cell(2, 5), 0.5);
+  // avg / count / min / max use the matching SUBTOTAL function
+  const m = { columns: [{ key: 'g', label: 'G', type: 'T', fmt: 'text' }, { key: 'a', label: 'A', type: 'N', fmt: 'dec2', agg: 'avg' }, { key: 'n', label: 'N', type: 'N', fmt: 'int', agg: 'count' },
+    { key: 'lo', label: 'Lo', type: 'N', fmt: 'int', agg: 'min' }, { key: 'hi', label: 'Hi', type: 'N', fmt: 'int', agg: 'max' }, { key: 'o', label: 'Once', type: 'N', fmt: 'int', agg: 'sum', once: true }],
+    body: [{ kind: 'row', level: 1, groupPath: ['x'], values: { g: 'x', a: 1, n: 1, lo: 1, hi: 1, o: 5 } }, { kind: 'row', level: 1, groupPath: ['x'], values: { g: 'x', a: 3, n: 3, lo: 3, hi: 3, o: 5 } },
+      { kind: 'sub', level: 1, groupPath: ['x'], label: 'Total x', values: { g: null, a: 2, n: 2, lo: 1, hi: 3, o: 5 } }],
+    rowCount: 2, div0Rows: 0, warnings: [], notes: [] };
+  const L = tableLayout({ title: 'T', tab: 'orders' }, { id: 'b', kind: 'table', group: ['g'], filters: [] }, m, info, 'T');
+  const w2 = (await readBack([L])).getWorksheet('T');
+  const s = (c) => w2.getCell(H + 3, c).value;
+  assert.deepEqual([s(2).formula, s(3).formula, s(4).formula, s(5).formula], [`SUBTOTAL(1,B${H + 1}:B${H + 2})`, `SUBTOTAL(2,C${H + 1}:C${H + 2})`, `SUBTOTAL(5,D${H + 1}:D${H + 2})`, `SUBTOTAL(4,E${H + 1}:E${H + 2})`]);
+  assert.deepEqual([s(2).result, s(3).result, s(4).result, s(5).result], [2, 2, 1, 3]);
+  assert.equal(s(6), 5, 'a count-once measure stays the app figure (a SUBTOTAL would count it twice)');
+});
+
+test('Excel formats match the screen: per cent without a forced .0, dates "05 Dec 2026" (review M2)', async () => {
+  const m = { columns: [{ key: 'd', label: 'Day', type: 'D', fmt: 'date' }, { key: 'p', label: 'Cut %', type: 'N', fmt: 'pct' }],
+    body: [{ kind: 'row', level: 0, values: { d: '2026-12-05', p: 0.5 } }, { kind: 'row', level: 0, values: { d: '2026-12-06', p: 0.555 } }, { kind: 'row', level: 0, values: { d: null, p: 0.9999 } }],
+    rowCount: 3, div0Rows: 0, warnings: [], notes: [] };
+  const ws = (await readBack([tableLayout({ title: 'T', tab: 'orders' }, { id: 'b', kind: 'table', filters: [] }, m, info, 'T')])).getWorksheet('T');
+  assert.equal(ws.getCell(7, 1).numFmt, 'dd mmm yyyy');
+  assert.equal(ws.getCell(7, 2).numFmt, '0%');      // screen: 50%
+  assert.equal(ws.getCell(8, 2).numFmt, '0.0%');    // screen: 55.5%
+  assert.equal(ws.getCell(9, 2).numFmt, '0%');      // screen: 100%
+});
+
+test('a count-once total split by the groups carries the "groups overlap" note in Excel too (review I1)', async () => {
+  const m = { ...tableModel, notes: ['Order qty: counted once per style/colour, so groups overlap (the group totals add up to more than the grand total)'] };
+  const ws = (await readBack([tableLayout(report, report.recipe.blocks[0], { model: m, columns }, info, 'T')])).getWorksheet('T');
+  const lines = []; ws.eachRow((r) => lines.push(String(r.getCell(1).value ?? '')));
+  assert.ok(lines.includes('ⓘ Order qty: counted once per style/colour, so groups overlap (the group totals add up to more than the grand total)'), lines.slice(-4));
 });

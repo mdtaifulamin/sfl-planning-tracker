@@ -1,6 +1,7 @@
 // reports/blocks.js — draws one block of a custom report from its worked-out model: Table (groups fold with ▸/▾, bold subtotals, grand total,
 // ▾ column filters, resizable columns), KPI card, Bar / Stacked / Line / Donut chart ("Show as table"), Flow, Note. Every total, bar and KPI
-// has an ⓘ that opens "How was this made?". Divided by zero shows "–" (tooltip "divided by zero"), a sum over different units "mixed units".
+// has an ⓘ that opens "How was this made?". Divided by zero shows "–" (tooltip "divided by zero"), a sum over different units "mixed units",
+// a count-once total that groups split gets a small ⓘ "counted once per …, so groups overlap" and the same note under the table.
 // Blocks sit on a 12-column grid: S / M / L = 3 / 6 / 12 columns (one column on phones).
 // Depends on: ui, columnFilter (the ▾ pop-up), chartSvg, reports/drill, lib/customReports/{format, chartMath, screen, engine}.
 // Used by: reports/viewer.js (viewer and the builder's live preview).
@@ -99,6 +100,10 @@ function tableBody(sec, tools, block, eff, result, ctx) {
         td.append(h('span', b.label ?? ''));
         td.append(infoBtn(b.label ?? '', () => drillTotal(b)));
       } else td = valueCell('td', b.values[c.key], c.fmt, c.type);
+      if (b.onceSplit?.[c.key]) {   // count-once measure split by the groups: say why the groups add up to more than the grand total
+        const why = `counted once per ${c.onceLabel ?? 'key'}, so groups overlap`;
+        td.append(h('span.rep-once', { title: why, 'aria-label': why }, ' ⓘ'));
+      }
       tr.append(td);
     });
     if (b.kind !== 'row' && !(cols[0] && (b.values[cols[0].key] === null || b.values[cols[0].key] === undefined))) {
@@ -141,6 +146,7 @@ function tableBody(sec, tools, block, eff, result, ctx) {
   if (m.preview) foot.push(`Preview: first ${m.body.length.toLocaleString('en-US')} rows – totals hidden (over 20,000 rows: add a filter)`);
   if (m.div0Rows) foot.push(`${m.div0Rows} ${m.div0Rows === 1 ? 'row' : 'rows'} divided by zero (shown as –, left out of totals)`);
   sec.append(h('p.rep-foot.muted', foot.join(' · ')));
+  for (const n of m.notes ?? []) sec.append(h('p.rep-foot.muted.rep-once-note', `ⓘ ${n}`));
   for (const w of m.warnings) sec.append(h('p.rep-foot.rep-warn', w));
   if (ctx.extra?.length) sec.append(h('p.rep-foot.muted', h('button.link.rep-clear-cf', { type: 'button', onclick: () => ctx.onFilter?.(null) }, 'Clear column filters')));
 }

@@ -1,7 +1,9 @@
 // excel.js — the Excel download of a custom report, as plain layouts for styledWorkbookBlob (src/browser/styledExcel.js; layout shape as in
 // src/lib/sheetLayout.js). One sheet per table block — the same cells as the screen model (group rows folded with outline levels, subtotals
 // bold, grand total, the screen's number formats, DIV0 written as a grey '–', header row frozen) — plus a "Summary" sheet with the KPI values,
-// each chart's numbers and each Flow's stages. Every sheet starts with the report name, the tab, the filters in words and "Data as of …",
+// each chart's numbers and each Flow's stages. Subtotals and the grand total of Sum / Avg / Count / Min / Max columns are SUBTOTAL formulas over
+// their own rows (cached result = the screen figure), so SUBTOTAL skips the inner subtotals and a column sum never doubles; count-once,
+// count-distinct and ratio totals stay values. Formats match the screen: "05 Dec 2026", "50%" / "55.5%". Every sheet starts with the report name, the tab, the filters in words and "Data as of …",
 // and ends with "Downloaded by <name>, <date time> · Square Fashions planning tracker".
 // Depends on: src/lib/customReports/chartMath.js (category / number text). Used by: the report viewer's Excel button (src/browser/reports/).
 
@@ -15,7 +17,30 @@ const isDiv0 = (v) => v !== null && typeof v === 'object' && String(v) === '–'
 const isMixed = (v) => v !== null && typeof v === 'object' && v.mixed === true;
 const pad = (n) => String(n).padStart(2, '0');
 const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
-const XL_FMT = { int: 'int', dec1: 'dec1', dec2: 'dec2', pct: 'pct', date: 'date', text: '' };
+const XL_FMT = { int: 'int', dec1: 'dec1', dec2: 'dec2', pct: 'pct', date: 'dateLong', text: '' };
+/** the screen shows a per cent with 0 or 1 decimal ("50%", "55.5%"): the Excel format of one value follows it */
+const pctFmt = (v) => (typeof v === 'number' && Number.isFinite(v) && Math.round(v * 1000) % 10 !== 0 ? 'pct1' : 'pct0');
+/** SUBTOTAL function numbers of the engine's totals (they skip text such as '–', blanks and other SUBTOTAL cells, as the engine does) */
+const SUBTOTAL_FN = { sum: 9, avg: 1, min: 5, max: 4 };
+const colLetter = (i) => { let n = i + 1, t = ''; while (n) { const m = (n - 1) % 26; t = String.fromCharCode(65 + m) + t; n = Math.floor((n - 1) / 26); } return t; };
+/** the SUBTOTAL function of a model column, or null when its total must stay a value (count distinct, ratio, counted once, calc text) */
+function subtotalFn(c) {
+  if (c.once || !c.agg) return null;
+  if (c.agg === 'count') return c.type === 'N' ? 2 : 3;
+  return c.type === 'N' ? SUBTOTAL_FN[c.agg] ?? null : null;
+}
+/** for each body entry that is a total: the first and last body index of the rows it adds up (its group, or everything for the grand total) */
+function totalRanges(body) {
+  const out = new Map();
+  const first = new Map();   // group path (and each of its prefixes) → the body index where that group starts
+  body.forEach((e, i) => {
+    const p = e.groupPath ?? [];
+    for (let d = 1; d <= p.length; d++) { const k = p.slice(0, d).join('\u0001'); if (!first.has(k)) first.set(k, i); }
+    if (e.kind === 'sub') out.set(i, [first.get(p.join('\u0001')), i - 1]);
+    if (e.kind === 'grand') out.set(i, [0, i - 1]);
+  });
+  return out;
+}
 
 /** '13-Dec 14:20' (local time) — the stamp under the report title */
 export function stampTime(when) {
@@ -85,7 +110,7 @@ export function cellValue(v) {
   if (typeof v === 'boolean') return { value: v ? 'Yes' : 'No' };
   return { value: String(v) };
 }
-const fmtOfColumn = (c) => (c.fmt ? XL_FMT[c.fmt] ?? '' : c.type === 'N' ? 'dec2' : c.type === 'D' ? 'date' : '');
+const fmtOfColumn = (c) => (c.fmt ? XL_FMT[c.fmt] ?? '' : c.type === 'N' ? 'dec2' : c.type === 'D' ? 'dateLong' : '');
 const widthOf = (c) => (c.width ? Math.max(6, Math.min(60, Math.round(c.width / 7))) : c.type === 'T' ? 18 : c.type === 'D' ? 11 : 12);
 
 /** the Excel row kind of a model body row */
@@ -134,7 +159,11 @@ export function tableLayout(report, block, result, info = {}, name = 'Table') {
   rows.push({ kind: 'header', values: cols.length ? cols.map((c) => c.label ?? c.key) : [''] });
   const colFormats = cols.map(fmtOfColumn);
   const groups = Math.min(2, block.group?.length ?? 0);
-  for (const entry of model?.body ?? []) {
+  const body = model?.body ?? [];
+  const firstBodyRow = rows.length + 1;   // 1-based sheet row of body[0]
+  const ranges = totalRanges(body);
+  const fns = cols.map(subtotalFn);
+  body.forEach((entry, k) => {
     const fmts = [];
     const tones = [];
     const values = cols.map((c, i) => {
@@ -142,18 +171,28 @@ export function tableLayout(report, block, result, info = {}, name = 'Table') {
       if (i === 0 && entry.kind !== 'row' && (v === null || v === undefined || v === '') && entry.label) v = entry.label;
       const cell = cellValue(v);
       if (cell.tone) tones[i] = cell.tone;
-      if (typeof cell.value === 'number' && (colFormats[i] === 'date' || colFormats[i] === '')) fmts[i] = 'int';   // a count of a text / date column
-      if (typeof cell.value === 'string' && colFormats[i] === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(cell.value)) fmts[i] = '';  // a label in a date column
+      if (typeof cell.value === 'number' && (colFormats[i] === 'dateLong' || colFormats[i] === '')) fmts[i] = 'int';   // a count of a text / date column
+      if (typeof cell.value === 'string' && colFormats[i] === 'dateLong' && !/^\d{4}-\d{2}-\d{2}$/.test(cell.value)) fmts[i] = '';  // a label in a date column
+      if (colFormats[i] === 'pct' && typeof cell.value === 'number') fmts[i] = pctFmt(cell.value);
       return cell.value;
     });
     const row = { kind: KIND[entry.kind] ?? 'line', values, tones };
+    const range = ranges.get(k);
+    if (range && range[1] >= range[0]) {
+      cols.forEach((c, i) => {
+        if (!fns[i] || typeof values[i] !== 'number' || (i === 0 && entry.label && values[i] === entry.label)) return;
+        const L = colLetter(i);
+        (row.formulas ??= {})[i] = { formula: `SUBTOTAL(${fns[i]},${L}${firstBodyRow + range[0]}:${L}${firstBodyRow + range[1]})`, result: values[i] };
+      });
+    }
     if (fmts.length) row.fmts = fmts;
     const outline = outlineOf(entry, groups);
     if (outline) row.outline = outline;
     rows.push(row);
-  }
+  });
   rows.push({ kind: 'gap', values: H.blank() });
   if (model?.div0Rows) rows.push(H.line('info', `${fmtInt(model.div0Rows)} ${model.div0Rows === 1 ? 'row' : 'rows'} divided by zero (shown as –, left out of totals)`));
+  for (const n of model?.notes ?? []) rows.push(H.line('info', `ⓘ ${n}`));
   for (const w of model?.warnings ?? []) rows.push(H.line('info', w));
   rows.push(H.line('info', footerText(info.userName, info.now)));
   const firstW = Math.max(widthOf(cols[0] ?? { type: 'T' }), ...(model?.body ?? []).filter((b) => b.kind !== 'row' && b.label).map((b) => Math.min(40, String(b.label).length + 2)));
@@ -193,7 +232,7 @@ export function summaryLayout(report, items, info = {}) {
       const { model, error } = unwrap(it.result);
       if (error || !model) { row('line', [blockTitle(it.block, it.n), 'not built'], [], [, 'grey']); continue; }
       const c = cellValue(model.value);
-      row('line', [it.block.title?.trim() || model.label || blockTitle(it.block, it.n), c.value, model.count ?? ''], ['', XL_FMT[model.fmt] ?? guessFmt([model.value]), 'int'], [, c.tone]);
+      row('line', [it.block.title?.trim() || model.label || blockTitle(it.block, it.n), c.value, model.count ?? ''], ['', model.fmt === 'pct' ? pctFmt(model.value) : XL_FMT[model.fmt] ?? guessFmt([model.value]), 'int'], [, c.tone]);
     }
   }
   for (const it of items) {
@@ -210,7 +249,7 @@ export function summaryLayout(report, items, info = {}) {
       model.categories.forEach((cat, i) => {
         const cells = model.series.map((s) => cellValue(s.values[i]));
         const isDate = typeof cat === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cat);
-        row('line', [isDate ? cat : cat === null || cat === undefined || cat === '' ? '(blank)' : String(cat), ...cells.map((c) => c.value)], [isDate ? 'date' : '', ...sFmts], [, ...cells.map((c) => c.tone)]);
+        row('line', [isDate ? cat : cat === null || cat === undefined || cat === '' ? '(blank)' : String(cat), ...cells.map((c) => c.value)], [isDate ? 'dateLong' : '', ...sFmts.map((f, j) => (f === 'pct' ? pctFmt(model.series[j].values[i]) : f))], [, ...cells.map((c) => c.tone)]);
       });
       if (model.others) rows.push(H.line('info', 'Others = the smaller categories added together.'));
     } else if (block.kind === 'flow') {
@@ -222,7 +261,7 @@ export function summaryLayout(report, items, info = {}) {
       const f = guessFmt(model.map((s) => s.value));
       for (const s of model) {
         const v = cellValue(s.value), p = cellValue(s.pctOfFirst);
-        row('line', [s.label, v.value, p.value], ['', f, 'pct'], [, v.tone, p.tone]);
+        row('line', [s.label, v.value, p.value], ['', f, pctFmt(s.pctOfFirst)], [, v.tone, p.tone]);
       }
     }
   }

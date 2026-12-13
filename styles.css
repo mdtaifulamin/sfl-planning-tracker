@@ -884,7 +884,7 @@ table.rep-table tr.grand > * { background: #dfe7f1; font-weight: 800; border-top
 table.rep-table th.rep-label { font-weight: inherit; white-space: nowrap; }
 table.rep-table td.div0 { color: #8a92a0; }
 table.rep-table td.mixed { color: #8a92a0; font-style: italic; font-weight: 500; }
-.rep-alloc { color: var(--muted); cursor: help; } .rep-unit { color: var(--muted); font-weight: 400; font-size: 11px; }
+.rep-alloc { color: var(--muted); cursor: help; } .rep-once { color: var(--muted); cursor: help; font-weight: 400; font-size: 11px; } .rep-unit { color: var(--muted); font-weight: 400; font-size: 11px; }
 button.rep-fold { border: 0; background: none; box-shadow: none; padding: 0 4px 0 0; font-size: 12px; color: var(--brand); }
 button.rep-fold:hover { transform: none; box-shadow: none; }
 button.rep-i { border: 0; background: none; box-shadow: none; padding: 0 4px; margin-left: 4px; color: #2c6aa3; font-size: 13px; line-height: 1; border-radius: 6px; }
@@ -906,7 +906,7 @@ dialog.rep-dialog .rep-x { border: 1px solid rgba(255, 255, 255, .5); background
 dialog.rep-dialog .rep-dlg-actions { display: flex; gap: 8px; margin-top: 14px; }
 dialog.rep-dialog .rep-dlg-label { display: grid; gap: 4px; font-weight: 600; }
 dialog.rep-dialog .rep-dlg-err { color: var(--bad); font-size: 13px; min-height: 1em; margin-top: 6px; }
-button.danger { background: linear-gradient(#d92d20, #b42318); border-color: #912018; color: #fff; }
+dialog.rep-dialog button.danger { background: linear-gradient(#d92d20, #b42318); border-color: #912018; color: #fff; }   /* reports only: other Delete buttons keep their colour */
 dialog.rep-drawer { width: min(760px, 100vw); height: 100vh; max-height: 100vh; margin: 0 0 0 auto; border-radius: 18px 0 0 18px; }
 dialog.rep-drawer .rep-drill-what { font-size: 15px; margin: 4px 0 8px; }
 dl.rep-drill-def { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0; font-size: 13px; }

@@ -1,4 +1,5 @@
-// columns.js — small helpers that write the column meta of the report data sets ({key, label, type, unit, aggs, onceKey, allocated}).
+// columns.js — small helpers that write the column meta of the report data sets ({key, label, type, unit, aggs, onceKey, onceLabel, allocated}).
+// onceLabel names what a count-once key counts once per ("style/colour"), for the "groups overlap" note.
 // Text columns can be counted, dates can be counted and min/max'd, numbers can do everything unless a set narrows it.
 // A number's `unit` is a fixed unit ('pcs', '%') or null when the unit lives in the row's own `unit` column (fabric kg / m / pcs);
 // the engine's mixed-unit guard reads the row's `unit` for those.

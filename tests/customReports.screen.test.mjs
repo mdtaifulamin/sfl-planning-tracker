@@ -93,3 +93,11 @@ test('stamp numbers: oldest data time, rows and filters of the main (first table
   assert.deepEqual(stampNumbers([blocks[0]], results), { asOf: '2026-12-13T08:00:00Z', rows: 7, filters: 0 });
   assert.deepEqual(stampNumbers([], {}), { asOf: null, rows: null, filters: 0 });
 });
+
+test('styles: the reports red Delete button is scoped to the report screens, other Delete buttons keep their colour (review M5)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const bare = css.split('\n').filter((l) => /^button\.danger\s*\{/.test(l.trim()) && /#d92d20/.test(l));
+  assert.deepEqual(bare, [], 'no app-wide button.danger rule from the reports');
+  assert.match(css, /dialog\.rep-dialog button\.danger\s*\{[^}]*#d92d20/);
+});

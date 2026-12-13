@@ -5,7 +5,9 @@
 // Depends on: vendor/exceljs.min.js (window.ExcelJS). Used by: Shipments page (download), custom reports (src/lib/customReports/excel.js).
 
 const NAVY = 'FF1F4E79', BLUE = 'FF2E75B6', GREEN = 'FF548235', LIGHT_BLUE = 'FFDDEBF7', LIGHT_GREEN = 'FFE2EFDA', GREY = 'FFF2F2F2', LINE = 'FFC9CCD1';
-const FORMATS = { int: '#,##0', dec1: '#,##0.0', dec2: '#,##0.00', date: 'dd-mmm-yy', pct: '0.0%' };
+// dateLong / pct0 / pct1: the custom reports' screen formats ("05 Dec 2026", "50%", "55.5%"); the others are the Shipments file's
+const FORMATS = { int: '#,##0', dec1: '#,##0.0', dec2: '#,##0.00', date: 'dd-mmm-yy', pct: '0.0%', dateLong: 'dd mmm yyyy', pct0: '0%', pct1: '0.0%' };
+const DATE_FMTS = new Set(['date', 'dateLong']);
 const PLAIN_KINDS = new Set(['info', 'section']);   // text lines above / below a table: no border, no number format
 const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 const thin = { style: 'thin', color: { argb: LINE } };
@@ -28,7 +30,7 @@ function paintSheet(ws, L) {
   ws.columns = L.widths.map((w) => ({ width: w }));
   L.rows.forEach((row, ri) => {
     const fmtOf = (c) => row.fmts?.[c] ?? L.colFormats[c];
-    const r = ws.addRow(row.values.map((v, c) => (row.kind === 'gap' ? null : fmtOf(c) === 'date' ? toDate(v) : (v === '' ? null : v))));
+    const r = ws.addRow(row.values.map((v, c) => (row.kind === 'gap' ? null : DATE_FMTS.has(fmtOf(c)) ? toDate(v) : (v === '' ? null : v))));
     if (row.outline) r.outlineLevel = row.outline;
     for (const [c, fx] of Object.entries(row.formulas ?? {})) r.getCell(Number(c) + 1).value = { formula: fx.formula, result: fx.result };   // live formulas, with the app's figure as the shown result
     if (row.kind === 'gap') { r.height = 7; return; }

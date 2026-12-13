@@ -172,13 +172,14 @@ export function templates() {
       block('bar', 'orderLines', { id: 'b2', size: 'L', chart: { x: 'styleName', series: ['qty', 'cut'] } }),
     ] },
     { id: 'open-qty-country-week', title: 'Open qty by country × ship week', tab: 'shipments', blocks: [
-      block('table', 'orderLines', {
-        id: 'b1', size: 'L',
-        columns: ['shipWeek', 'country', 'poNo', 'itemNo', 'styleName', 'colorDesc', 'ihod', 'qty', 'sew', 'sewBalance'].map((k) => col(k)),
-        sort: [{ key: 'shipWeek', dir: 'asc' }, { key: 'country', dir: 'asc' }, { key: 'ihod', dir: 'asc' }],
-        group: ['shipWeek', 'country'], agg: { qty: 'sum', sew: 'sum', sewBalance: 'sum', poNo: 'countDistinct' }, grandTotal: true,
+      // on the buyer plan lines, so every week equals the Shipments file (owner check 1): Destination country × ship week (Proposed IHOD)
+      block('table', 'shipmentLines', {
+        id: 'b1', size: 'L', params: { basis: 'proposed' },
+        columns: ['shipWeek', 'country', 'poNo', 'itemNo', 'seq', 'soNo', 'styleName', 'destination', 'proposedIhod', 'orderQty', 'risk'].map((k) => col(k)),
+        sort: [{ key: 'shipWeek', dir: 'asc' }, { key: 'country', dir: 'asc' }, { key: 'proposedIhod', dir: 'asc' }],
+        group: ['shipWeek', 'country'], agg: { orderQty: 'sum', poNo: 'countDistinct' }, grandTotal: true,
       }),
-      block('bar', 'orderLines', { id: 'b2', size: 'L', chart: { x: 'shipWeek', series: ['qty'] } }),
+      block('bar', 'shipmentLines', { id: 'b2', size: 'L', params: { basis: 'proposed' }, chart: { x: 'shipWeek', series: ['orderQty'] } }),
     ] },
     { id: 'shipment-risk-this-next-week', title: 'Shipment risk this/next week', tab: 'shipments', blocks: [
       block('kpi', 'shipmentLines', {

@@ -64,6 +64,37 @@ test('orderLines: one row per ship line × colour; Σ qty = the Shipment screen 
   assert.deepEqual(DATASETS.orderLines.columns.find((c) => c.key === 'price').aggs, ['avg', 'min', 'max']);
 });
 
+test('orderLines: a SAP-built line (PO without PDF) takes its country from the buyer plan Destination of the same PO (review C1)', async () => {
+  const { order } = await so3525({ pdfs: ['po-94.pdf'] });
+  const plan = { lines: [
+    { soNo: '30003525', poNo: '4901977291', itemNo: '00040', seq: 1, destination: 'CAN Sea 40', actualIhod: '2026-12-29', proposedIhod: '2027-01-01', orderQty: 45 },
+    { soNo: '30003525', poNo: '4901977291', itemNo: '00050', seq: 1, destination: 'USA Sea 50', actualIhod: '2026-12-29', proposedIhod: '2027-01-01', orderQty: 2139 },
+    { soNo: '30003525', poNo: '4901977291', itemNo: '00030', seq: 1, destination: 'United Kingdom Sea 30', actualIhod: '2027-01-05', proposedIhod: '2027-01-05', orderQty: 906 },
+    { soNo: '30003525', poNo: '4901977293', itemNo: '00010', seq: 1, destination: 'AG Sea 10', actualIhod: '2027-01-07', proposedIhod: '2027-01-07', orderQty: 7513 },
+  ] };
+  assert.ok(DATASETS.orderLines.needs.includes('plan'));
+  const rows = DATASETS.orderLines.build(loadsOf(order, { plan }));
+  const sap = rows.filter((r) => r.itemNo === null);
+  assert.ok(sap.length > 0);
+  assert.ok(rows.every((r) => r.country !== null), 'no blank country');
+  // the plan lines of the PO with the same date (SAP delivery date = plan Actual IHOD), item number dropped
+  assert.ok(sap.filter((r) => r.poNo === '4901977291' && r.ihod === '2026-12-29').every((r) => r.country === 'CAN Sea / USA Sea'));
+  assert.ok(sap.filter((r) => r.poNo === '4901977291' && r.ihod === '2027-01-05').every((r) => r.country === 'United Kingdom Sea'));
+  assert.ok(sap.filter((r) => r.poNo === '4901977293').every((r) => r.country === 'AG Sea'));
+  // a PO the plan does not list: "No PDF"
+  assert.ok(sap.filter((r) => r.poNo === '4901977292').every((r) => r.country === 'No PDF'));
+  // PDF lines keep the PDF country
+  assert.ok(rows.filter((r) => r.poNo === '4901977294').every((r) => r.itemNo && ['Germany', 'UK', 'Canada', 'USA', 'China', 'Hong Kong'].includes(r.country)));
+  // without a plan: every SAP line says "No PDF"
+  assert.ok(DATASETS.orderLines.build(loadsOf(order)).filter((r) => r.itemNo === null).every((r) => r.country === 'No PDF'));
+});
+
+test('orderLines: reading the buyer plan does not add plan-only SOs to the order lines', async () => {
+  const { db } = await so3525({ pdfs: PDFS });
+  const r = await loadDataset('orderLines', {}, { ...db, getShipmentPlan: async () => ({ lines: [{ soNo: '39999999', poNo: 'PX', itemNo: '00010', seq: 1, destination: 'AG Sea 10', orderQty: 5 }] }), getOrder: db.getOrder, listOrders: db.listOrders }, {});
+  assert.equal(r.rowCount, 78);
+});
+
 test('orderLines: cut / sew are the colour totals split over its lines (Σ = the latest total)', async () => {
   const { db, order } = await so3525({ pdfs: PDFS });
   const s = order.styles[0];
@@ -133,6 +164,22 @@ test('fabricByLine: SAP lines (no PDF) get each delivery date as its own row', (
   assert.equal(new Set(rows.map(DATASETS.fabricByLine.columns.find((c) => c.key === 'colorQty').onceKey)).size, 2);
 });
 
+test('fabricByLine: SAP-date lines of SO 30003525 keep their own cut; Σ cut qty (once per line) = the cut of the linked colours (review C3)', async () => {
+  const { db, order: o0 } = await so3525({ pdfs: ['po-94.pdf'] });
+  for (const s of o0.styles) for (const c of new Set(s.sap_lines.map((l) => l.color_code))) {
+    await db.saveProgress([{ style_id: s.id, color_code: c, day: '2026-11-29', cut_total: 500, parts: {} }]);
+  }
+  const order = await db.getOrder('30003525');
+  const rows = DATASETS.fabricByLine.build(loadsOf(order));
+  const one = rows.find((r) => r.poNo === '4901977291' && r.colour.startsWith('100') && r.ihod === '2026-12-29');
+  const two = rows.find((r) => r.poNo === '4901977291' && r.colour.startsWith('100') && r.ihod === '2027-01-05' && r.material === one.material);
+  assert.deepEqual([one.colorQty, one.cutQty, two.colorQty, two.cutQty], [461, 461, 723, 39], 'the real split 461 + 39, not 39 + 39');
+  const cutCol = DATASETS.fabricByLine.columns.find((c) => c.key === 'cutQty');
+  const once = new Map(rows.map((r) => [cutCol.onceKey(r), r.cutQty]));
+  const linked = buildShipmentRows(order).filter((r) => rows.some((x) => x.styleId === r.styleId && x.colour.startsWith(r.colorCode)));
+  assert.equal([...once.values()].reduce((t, v) => t + v, 0), total(linked, 'cut'));
+});
+
 test('fabricReceived: one row per posting in the range; default = 90 days up to today', () => {
   const receipts = [
     { date: '2026-09-13', soNo: '1', style: 'A', material: 'M', description: 'D', color: '001', unit: 'KG', batch: 'B1', movement: '101', qty: 5 },
@@ -172,6 +219,17 @@ test('shipmentLines: one row per buyer-plan line with the Shipments screen risk,
   // all fabric received, far from the IHOD: OK
   const ok = DATASETS.shipmentLines.build({ ...loads, today: '2026-11-01', orders: new Map([['30003525', miniOrder({ received: [{ qty: 1000, posting_date: '2026-11-20' }] })]]) });
   assert.equal(ok[0].risk, 'OK');
+});
+
+test('shipmentLines: Week by Proposed IHOD (default), Actual IHOD or Ex-factory date, as on the Shipments screen (review M1)', () => {
+  const plan = { lines: [{ soNo: '1', poNo: 'P1', itemNo: '00010', seq: 1, destination: 'AG Sea 10', orderQty: 10, proposedIhod: '2026-12-22', actualIhod: '2026-12-15', exfactoryDate: '2026-12-01' }] };
+  const loads = { orders: new Map(), plan, notes: { lines: [], fabrics: [] }, weekStart: 1, today: '2026-12-13' };
+  assert.deepEqual(DATASETS.shipmentLines.params.map((p) => [p.key, p.default]), [['basis', 'proposed']]);
+  assert.deepEqual(paramsWithDefaults('shipmentLines', {}), { basis: 'proposed' });
+  assert.equal(DATASETS.shipmentLines.build(loads, {})[0].shipWeek, '2026-12-21');
+  assert.equal(DATASETS.shipmentLines.build(loads, { basis: 'actual' })[0].shipWeek, '2026-12-14');
+  assert.equal(DATASETS.shipmentLines.build(loads, { basis: 'exfactory' })[0].shipWeek, '2026-11-30');
+  assert.equal(DATASETS.shipmentLines.build(loads, { basis: 'exfactory' })[0].country, 'AG Sea', 'country = Destination without the item number');
 });
 
 test('progress: latest = latestByColor; day output = change of the running totals, Σ days = latest, totals never shown', () => {
@@ -240,6 +298,21 @@ test('loader: reads each load once per session, shares orders between sets, Refr
   clearReportCache(cache);
   await loadDataset('orderLines', {}, spy, cache);
   assert.equal(calls.getOrder, 2, 'Refresh reads again');
+});
+
+test('loader: "Data as of" is the oldest read time of the loads used, not the moment the rows were built (review I3)', async () => {
+  const { db } = await so3525({ pdfs: PDFS });
+  const cache = {};
+  const a = await loadDataset('orderLines', {}, db, cache);
+  await new Promise((r) => setTimeout(r, 25));
+  const b = await loadDataset('fabricBooking', {}, db, cache);   // built now, from the orders read before
+  assert.equal(b.asOf, a.asOf);
+  await new Promise((r) => setTimeout(r, 25));
+  const p = await loadDataset('progress', { mode: 'day' }, db, cache);   // progress read now, orders earlier: the older one
+  assert.equal(p.asOf, a.asOf);
+  clearReportCache(cache);
+  const c = await loadDataset('orderLines', {}, db, cache);
+  assert.ok(c.asOf > a.asOf, 'Refresh reads again: a new stamp');
 });
 
 test('loader: receipts range, shipped rows and shipment plan from the demo store', async () => {

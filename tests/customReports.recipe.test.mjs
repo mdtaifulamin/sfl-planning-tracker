@@ -1,6 +1,10 @@
 // customReports.recipe.test.mjs — report recipes: new blocks, migration of old / partial recipes, missing-column problems, starter templates.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { so3525 } from './so3525.mjs';
+import { loadSheetRows } from './helpers.mjs';
+import { parseBuyerPlan } from '../src/lib/parseBuyerPlan.js';
+import { buildWeekSheet, periodsOf } from '../src/lib/shipmentSheet.js';
 import { RECIPE_V, newRecipe, newBlock, migrateRecipe, checkRecipe, templates, BLOCK_KINDS } from '../src/lib/customReports/recipe.js';
 import { runTable, runChart, runKpi, runFlow } from '../src/lib/customReports/engine.js';
 
@@ -15,7 +19,7 @@ const SPEC = {
   fabricByLine: [...'soNo styleName poNo itemNo colour material description unit role'.split(' ').map(T), N('colorQty'), N('cutQty'),
     ...'fabricQty received balance'.split(' ').map((k) => N(k, null)), D('ihod'), D('expected'), D('shipWeek')],
   fabricReceived: [D('date'), ...'soNo style material description colour unit batch movement'.split(' ').map(T), N('qty', null)],
-  shipmentLines: [...'soNo styleName poNo itemNo seq destination trShoNo buyerRemarks risk shipMonth'.split(' ').map(T), N('orderQty'),
+  shipmentLines: [...'soNo styleName poNo itemNo seq destination country trShoNo buyerRemarks risk shipMonth'.split(' ').map(T), N('orderQty'),
     ...'actualIhod proposedIhod exfactoryDate shipWeek'.split(' ').map(D)],
   progress: [...'soNo styleName colour'.split(' ').map(T), D('day'), ...'cut printIn printOut embIn embOut sewInput'.split(' ').map((k) => N(k))],
   shipped: [D('shipDate'), D('shipWeek'), ...'poNo soNo fileStyle'.split(' ').map(T), ...'shipped excess short'.split(' ').map((k) => N(k))],
@@ -114,10 +118,38 @@ test('the 6 starter templates: valid against the data sets, and they run on empt
 
 test('the "Open qty by country × ship week" template: week subtotals add up to the grand total', () => {
   const b = templates().find((t) => t.templateId === 'open-qty-country-week').blocks[0];
+  assert.equal(b.dataset, 'shipmentLines');
   const rows = [['2026-12-14', 'UK', 100], ['2026-12-14', 'USA', 50], ['2026-12-21', 'UK', 25], [null, 'DE', 5]]
-    .map(([shipWeek, country, qty], i) => ({ shipWeek, country, qty, poNo: `P${i}`, sew: 0, sewBalance: qty }));
-  const m = runTable(b, rows, DATASETS.orderLines.columns, { today: '2026-12-13' });
+    .map(([shipWeek, country, orderQty], i) => ({ shipWeek, country, orderQty, poNo: `P${i}` }));
+  const m = runTable(b, rows, DATASETS.shipmentLines.columns, { today: '2026-12-13' });
   const weeks = m.body.filter((x) => x.kind === 'sub' && x.level === 1);
-  assert.deepEqual(weeks.map((w) => w.values.qty), [150, 25, 5]);
-  assert.equal(m.body.at(-1).values.qty, 180);
+  assert.deepEqual(weeks.map((w) => w.values.orderQty), [150, 25, 5]);
+  assert.equal(m.body.at(-1).values.orderQty, 180);
+});
+
+test('the "Open qty by country × ship week" template: every week total equals the Shipments file (week sheet) for the same plan (owner check 1)', async () => {
+  const { order } = await so3525({ pdfs: ['po-91.pdf', 'po-94.pdf'] });
+  const orders = new Map([[order.so_no, order]]);
+  const t = templates().find((x) => x.templateId === 'open-qty-country-week');
+  const b = t.blocks[0];
+  for (const [file, sheet] of [['ex-factory-plan.xls'], ['shipment-file-24nov.xls', 'Data']]) {
+    const plan = parseBuyerPlan(loadSheetRows(file, sheet));
+    const notes = { lines: [], fabrics: [] };
+    const rows = DATASETS.shipmentLines.build({ plan, orders, notes, weekStart: 1, today: '2026-12-13' }, b.params ?? {});
+    const m = runTable(b, rows, DATASETS.shipmentLines.columns, { today: '2026-12-13' });
+    const weekSubs = new Map(m.body.filter((x) => x.kind === 'sub' && x.level === 1 && x.groupPath[0] !== '').map((x) => [x.groupPath[0], x]));
+    const periods = periodsOf(plan.lines, 'week', 'proposed', 1);
+    assert.deepEqual([...weekSubs.keys()], periods, `${file}: the same weeks`);
+    for (const p of periods) {
+      const sh = buildWeekSheet({ lines: plan.lines, orders, notes, period: p, mode: 'week', basis: 'proposed', weekStart: 1 });
+      assert.equal(weekSubs.get(p).values.orderQty, sh.totals.orderQty, `${file} week ${p}: order qty`);
+      const pos = new Set(sh.blocks.flatMap((bl) => bl.lines.map((l) => l.line.poNo)));
+      assert.equal(weekSubs.get(p).values.poNo, pos.size, `${file} week ${p}: POs`);
+    }
+    // the country groups inside a week add up to the week
+    for (const [p, w] of weekSubs) {
+      const countries = m.body.filter((x) => x.kind === 'sub' && x.level === 2 && x.groupPath[0] === p);
+      assert.equal(countries.reduce((s, c) => s + c.values.orderQty, 0), w.values.orderQty);
+    }
+  }
 });
