@@ -1,7 +1,7 @@
 // customReports/recipe.js — the saved shape of a custom report ("recipe", spec §4): a version number and a list of blocks (table, KPI, bar,
 // stacked bar, line, donut, flow, note), each naming its data set, columns, calculated columns (formulas saved by key, [k:qty]), filters,
 // sort, groups, totals, chart, KPI and flow settings. Makes new recipes and blocks, upgrades old ones (migrateRecipe), lists what no longer
-// fits the data sets ("Column missing: X – pick a replacement", never a crash) and holds the 6 starter templates.
+// fits the data sets ("Column missing: X – pick a replacement", never a crash) and holds the 7 starter templates.
 // Depends on: formula (parse check), customReports/formulaText. Used by: report builder and viewer, storage (recipe saved as JSON).
 import { parseFormula } from '../formula.js';
 import { formulaKeys } from './formulaText.js';
@@ -145,9 +145,14 @@ export function checkRecipe(r, datasets = {}) {
 
 const col = (key, label, more = {}) => ({ key, ...(label ? { label } : {}), ...more });
 const block = (kind, dataset, more) => ({ ...newBlock(kind, dataset), ...more });
+/** Achievement % = shipped ÷ due, a ratio column (its totals are the formula over the totals). In the table a style with nothing due shows "–"
+ * and, by the ÷0 rule, stays out of the totals. The KPI must equal "Shipped till today" ÷ "Due till today" beside it, so there IF() turns a
+ * style's ÷0 into 0 and the KPI is Σ shipped ÷ Σ due over every row (early shipments and "Not in app" included). */
+const achieved = () => ({ id: 'c1', label: 'Achievement %', formula: 'DIVIDE([k:shippedTillToday],[k:dueTillToday])', fmt: 'pct' });
+const achievedAll = () => ({ id: 'c1', label: 'Achievement %', formula: 'IF([k:dueTillToday],DIVIDE([k:shippedTillToday],[k:dueTillToday]),0)', fmt: 'pct' });
 
 /**
- * The 6 starter templates as recipes, each with its template id, a suggested title and host tab. Fresh copies on every call
+ * The 7 starter templates as recipes, each with its template id, a suggested title and host tab. Fresh copies on every call
  * (block ids b1…, calc ids c1…, so a copy is ready to save).
  */
 export function templates() {
@@ -215,6 +220,23 @@ export function templates() {
         group: ['styleName'], agg: { printIn: 'sum', printOut: 'sum', embIn: 'sum', embOut: 'sum' }, grandTotal: true,
       }),
       block('bar', 'progress', { id: 'b2', size: 'L', params: { mode: 'latest' }, chart: { x: 'styleName', series: ['printIn', 'printOut', 'embIn', 'embOut'] } }),
+    ] },
+    // the owner's "this month shipment forecast vs actual shipment till today": on the Forecast tab, whose screen holds the same plan and shipped
+    // figures by month; no month param, so it is always the month of today
+    { id: 'month-forecast-vs-shipped', title: 'This month: forecast vs shipped', tab: 'forecast', blocks: [
+      ...[['forecastQty', 'Forecast this month'], ['dueTillToday', 'Due till today'], ['shippedTillToday', 'Shipped till today']]
+        .map(([measure, label], i) => block('kpi', 'forecastVsShipped', { id: `b${i + 1}`, size: 'S', kpi: { measure, agg: 'sum', label, fmt: 'int' } })),
+      block('kpi', 'forecastVsShipped', { id: 'b4', size: 'S', calc: [achievedAll()], kpi: { measure: 'c1', agg: null, label: 'Achievement % (shipped ÷ due)', fmt: 'pct' } }),
+      block('kpi', 'forecastVsShipped', { id: 'b5', size: 'S', kpi: { measure: 'behindToday', agg: 'sum', label: 'Behind today', fmt: 'int' } }),
+      block('bar', 'forecastVsShipped', { id: 'b6', size: 'L', title: 'Due till today vs shipped, by style', chart: { x: 'styleName', series: ['dueTillToday', 'shippedTillToday'] } }),
+      block('table', 'forecastVsShipped', {
+        id: 'b7', size: 'L', calc: [achieved()],
+        columns: [col('soNo'), col('styleName'), col('poNos'),
+          ...['forecastQty', 'dueTillToday', 'shippedTillToday', 'excess', 'short', 'balanceMonth', 'behindToday'].map((k) => col(k, null, { fmt: 'int' })),
+          col('c1', null, { fmt: 'pct' }), col('pricePcs', null, { fmt: 'dec2' }), col('forecastValue', null, { fmt: 'int' }), col('shippedValue', null, { fmt: 'int' })],
+        sort: [{ key: 'soNo', dir: 'asc' }, { key: 'styleName', dir: 'asc' }],
+        group: ['soNo'], agg: { pricePcs: 'avg' }, grandTotal: true,
+      }),
     ] },
   ];
   return list.map(({ id, title, tab, blocks }) => ({ v: RECIPE_V, templateId: id, title, tab, blocks }));

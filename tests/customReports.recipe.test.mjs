@@ -23,6 +23,9 @@ const SPEC = {
     ...'actualIhod proposedIhod exfactoryDate shipWeek'.split(' ').map(D)],
   progress: [...'soNo styleName colour'.split(' ').map(T), D('day'), ...'cut printIn printOut embIn embOut sewInput'.split(' ').map((k) => N(k))],
   shipped: [D('shipDate'), D('shipWeek'), ...'poNo soNo fileStyle'.split(' ').map(T), ...'shipped excess short'.split(' ').map((k) => N(k))],
+  forecastVsShipped: [...'soNo styleName inApp poNos'.split(' ').map(T),
+    ...'forecastQty dueTillToday shippedTillToday excess short balanceMonth behindToday'.split(' ').map((k) => N(k)), N('achievementPct', '%'),
+    ...'pricePcs forecastValue shippedValue'.split(' ').map((k) => N(k, 'USD'))],
 };
 let DATASETS = Object.fromEntries(Object.entries(SPEC).map(([key, columns]) => [key, { key, label: key, ready: true, columns }]));
 try { DATASETS = (await import('../src/lib/customReports/datasets.js')).DATASETS; } catch { /* not merged yet: spec keys */ }
@@ -96,9 +99,10 @@ test('checkRecipe: a missing column says "Column missing: X – pick a replaceme
   assert.deepEqual(checkRecipe(null, DATASETS).length, 1);
 });
 
-test('the 6 starter templates: valid against the data sets, and they run on empty data without a warning', () => {
+test('the 7 starter templates: valid against the data sets, and they run on empty data without a warning', () => {
   const list = templates();
-  assert.deepEqual(list.map((t) => t.title), ['Fabric short by ship week', 'Cut vs order', 'Open qty by country × ship week', 'Shipment risk this/next week', 'Weekly KPI', 'Print/Emb out vs in']);
+  assert.deepEqual(list.map((t) => t.title), ['Fabric short by ship week', 'Cut vs order', 'Open qty by country × ship week', 'Shipment risk this/next week', 'Weekly KPI', 'Print/Emb out vs in',
+    'This month: forecast vs shipped']);
   const tabs = ['today', 'orders', 'preproduction', 'received', 'store', 'shipments', 'forecast', 'shipped', 'daily'];
   for (const t of list) {
     assert.equal(t.v, RECIPE_V); assert.ok(tabs.includes(t.tab), t.tab); assert.ok(t.title.length <= 40);
@@ -152,4 +156,45 @@ test('the "Open qty by country × ship week" template: every week total equals t
       assert.equal(countries.reduce((s, c) => s + c.values.orderQty, 0), w.values.orderQty);
     }
   }
+});
+
+test('the "This month: forecast vs shipped" template: KPIs, bar by style (top 11 + Others) and the SO › style table agree with the data set', async () => {
+  const { DATASETS: REAL } = await import('../src/lib/customReports/datasets.js');
+  const { DIV0 } = await import('../src/lib/formula.js');
+  const t = templates().find((x) => x.templateId === 'month-forecast-vs-shipped');
+  assert.equal(t.title, 'This month: forecast vs shipped');
+  assert.equal(t.tab, 'forecast');
+  assert.deepEqual(checkRecipe(t, REAL), [], 'valid against the real data sets');
+  assert.ok(t.blocks.every((b) => b.kind === 'note' || b.dataset === 'forecastVsShipped'));
+  assert.ok(t.blocks.every((b) => !b.params?.month), 'no fixed month: always this month');
+  const cols = REAL.forecastVsShipped.columns;
+  // 13 styles of 2 SOs + "Not in app"
+  const rows = Array.from({ length: 13 }, (_, i) => ({ soNo: i < 7 ? '1' : '2', styleName: `S${String(i).padStart(2, '0')}`, inApp: 'In app', poNos: `P${i}`,
+    forecastQty: 100 + i, dueTillToday: 50 + i, shippedTillToday: 40 + i, excess: 0, short: 0, pricePcs: 2, forecastValue: (100 + i) * 2, shippedValue: (40 + i) * 2 }))
+    .concat({ soNo: null, styleName: 'Not in app', inApp: 'Not in app', poNos: null, forecastQty: 0, dueTillToday: 0, shippedTillToday: 9, excess: 0, short: 0, pricePcs: null, forecastValue: null, shippedValue: null })
+    .map((r) => ({ ...r, balanceMonth: r.forecastQty - r.shippedTillToday, behindToday: r.dueTillToday - r.shippedTillToday, achievementPct: r.dueTillToday ? r.shippedTillToday / r.dueTillToday : DIV0 }));
+  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+  const kpis = t.blocks.filter((b) => b.kind === 'kpi').map((b) => runKpi(b, rows, cols, { today: '2026-12-14' }));
+  assert.deepEqual(kpis.map((k) => k.label), ['Forecast this month', 'Due till today', 'Shipped till today', 'Achievement % (shipped ÷ due)', 'Behind today']);
+  assert.deepEqual(kpis.map((k) => k.fmt), ['int', 'int', 'int', 'pct', 'int']);
+  assert.deepEqual([kpis[0].value, kpis[1].value, kpis[2].value, kpis[4].value], [sum('forecastQty'), sum('dueTillToday'), sum('shippedTillToday'), sum('dueTillToday') - sum('shippedTillToday')]);
+  assert.ok(Math.abs(kpis[3].value - sum('shippedTillToday') / sum('dueTillToday')) < 1e-12, 'achievement = Σ shipped ÷ Σ due, not an average of %');
+  const bar = runChart(t.blocks.find((b) => b.kind === 'bar'), rows, cols, { today: '2026-12-14' });
+  assert.deepEqual(bar.series.map((s) => s.key), ['dueTillToday', 'shippedTillToday']);
+  assert.equal(bar.categories.length, 12); assert.equal(bar.categories.at(-1), 'Others');
+  assert.equal(bar.series[1].values.reduce((s, v) => s + v, 0), sum('shippedTillToday'), 'the bars (with Others) add up to the total');
+  const tbl = runTable(t.blocks.find((b) => b.kind === 'table'), rows, cols, { today: '2026-12-14' });
+  assert.deepEqual(tbl.warnings, []);
+  const grand = tbl.body.at(-1);
+  assert.equal(grand.kind, 'grand');
+  for (const k of ['forecastQty', 'dueTillToday', 'shippedTillToday', 'balanceMonth', 'behindToday', 'forecastValue', 'shippedValue']) assert.equal(grand.values[k], rows.reduce((s, r) => s + (r[k] ?? 0), 0), k);
+  const ach = tbl.columns.find((c) => c.label === 'Achievement %');
+  assert.equal(ach.fmt, 'pct'); assert.equal(ach.agg, 'ratio');
+  // the table: "–" where nothing is due, and those rows stay out of its ratio totals (÷0 rule, footer says so)
+  assert.equal(tbl.body.find((x) => x.kind === 'row' && x.values.styleName === 'Not in app').values[ach.key], DIV0);
+  assert.equal(tbl.div0Rows, 1);
+  assert.ok(Math.abs(grand.values[ach.key] - (sum('shippedTillToday') - 9) / sum('dueTillToday')) < 1e-12);
+  const so1 = tbl.body.find((x) => x.kind === 'sub' && x.groupPath[0] === '1');
+  assert.equal(so1.values.shippedTillToday, rows.filter((r) => r.soNo === '1').reduce((s, r) => s + r.shippedTillToday, 0), 'SO subtotal');
+  for (const k of ['forecastQty', 'dueTillToday', 'shippedTillToday']) assert.equal(tbl.columns.find((c) => c.key === k).fmt, 'int');
 });

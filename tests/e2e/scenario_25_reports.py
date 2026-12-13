@@ -1,8 +1,10 @@
 # Custom reports (sub-tabs): template → calculated column → group → rename → share → Excel (read back, total = screen); a user the report is not
 # shared with is refused by its address; two editors → "Changed by X" banner; read-only user sees "View only – not saved"; ÷0 shows "–";
 # the grey "waiting for database update" pill before the SQL; charts, KPI, Flow and the "How was this made?" drawer. Screenshots of the builder,
-# a table report and a chart report go to /home/claude/meeting/shots/ (when that folder exists).
-import os, tempfile, json, datetime
+# a table report and a chart report go to /home/claude/meeting/shots/ (when that folder exists). "This month: forecast vs shipped" on the Forecast
+# tab: KPI cards equal hand-worked figures of a plan + shipped file dated around today (Dhaka day), and its Excel Summary holds the same.
+import os, tempfile, json, datetime, calendar
+from zoneinfo import ZoneInfo
 from openpyxl import load_workbook, Workbook
 from common import save_so, sign_in
 
@@ -57,7 +59,7 @@ def check_reports_template_calc_group_rename_share_excel(page, base, fx):
     assert page.inner_text('.rep-strip .rep-tab.on') == 'Shipments file', 'built-in view first and selected'
     page.click('.rep-strip .rep-new')
     page.wait_for_selector('.rep-template[data-template="blank"]')
-    assert page.locator('.rep-template').count() == 7, 'the 6 templates + Blank'
+    assert page.locator('.rep-template').count() == 8, 'the 7 templates + Blank'
     page.click('[data-template="open-qty-country-week"]')
     page.wait_for_selector('.rep-preview table.rep-table tr.grand')
     # calculated column: chips, live result on 3 rows, plain error with "did you mean"
@@ -269,3 +271,76 @@ def check_reports_charts_kpi_flow_and_drill_drawer(page, base, fx):
     xs = page.locator('.rep-view .rep-block').evaluate_all('bs => bs.map((b) => Math.round(b.getBoundingClientRect().left))')
     assert len(set(xs)) == 1, xs
     assert page.locator('.rep-strip').evaluate("e => getComputedStyle(e).overflowX") == 'auto'
+
+
+def _month_files(today):
+    """a buyer plan and a shipped file for SO-3525 (PO 4901977291) dated around `today` (the Dhaka day): in the month on the 1st, today and
+    the last day; out of it the day before the 1st and the day after the last. Returns (plan path, shipped path, expected KPI figures)."""
+    D = datetime.datetime
+    first = today.replace(day=1)
+    last = today.replace(day=calendar.monthrange(today.year, today.month)[1])
+    before, after = first - datetime.timedelta(days=1), last + datetime.timedelta(days=1)
+    plan = [('AG Sea 10', 300, first), ('AG Sea 20', 200, today), ('AG Sea 30', 500, last), ('AG Sea 40', 888, before), ('AG Sea 50', 999, after)]
+    wb = Workbook(); ws = wb.active; ws.title = 'Ex-factory for all SFL'; ws.append(PLAN_HEAD)
+    for dest, qty, day in plan:
+        dt = D(day.year, day.month, day.day)
+        ws.append(['S27SU', 'SO-3525', 4901977291, dest, 50566736, 1, 'Paddy Pro 9102', qty, dt, dt, None, None, None, None])
+    plan_path = os.path.join(tempfile.mkdtemp(), 'Ex-factory plan.xlsx'); wb.save(plan_path)
+    shipped = [(first, 4901977291, 'Paddy Pro 9102', 120), (today, 4901977291, 'Paddy Pro 9102', 80), (before, 4901977291, 'Paddy Pro 9102', 444),
+               (first, 'ZZ99', 'Mystery', 7)]
+    if today < last: shipped.append((today + datetime.timedelta(days=1), 4901977291, 'Paddy Pro 9102', 555))   # after today: not counted
+    wb = Workbook(); ws = wb.active; ws.title = 'Sheet1'
+    ws.append(['Daily shipped report']); ws.append([]); ws.append(['Dispatch Date', 'Buyer PO', 'Article', 'Qty Shipped', 'Extra Qty', 'Short Shipment'])
+    for day, po, style, qty in shipped: ws.append([D(day.year, day.month, day.day), po, style, qty, 0, 0])
+    ship_path = os.path.join(tempfile.mkdtemp(), 'Shipped daily.xlsx'); wb.save(ship_path)
+    forecast = sum(q for _, q, d in plan if (d.year, d.month) == (today.year, today.month))
+    due = sum(q for _, q, d in plan if (d.year, d.month) == (today.year, today.month) and d <= today)
+    done = sum(q for d, _, _, q in shipped if (d.year, d.month) == (today.year, today.month) and d <= today)
+    return plan_path, ship_path, {'forecast': forecast, 'due': due, 'shipped': done, 'pct': done / due, 'behind': due - done}
+
+def check_reports_this_month_forecast_vs_shipped(page, base, fx):
+    today = datetime.datetime.now(ZoneInfo('Asia/Dhaka')).date()   # the browser runs in Dhaka time; the report's "today" is that day
+    plan_path, ship_path, want = _month_files(today)
+    assert want['forecast'] == 1000 and want['shipped'] == 207, want   # 300 + 200 + 500; 120 + 80 + 7 (Not in app)
+    save_so(page, base, fx)
+    page.goto(base + '#/shipments'); page.wait_for_selector('#plan-file')
+    page.set_input_files('#plan-file', plan_path); page.wait_for_selector('#plan-result:has-text("Saved 5 lines")')
+    page.goto(base + '#/shipped'); page.wait_for_selector('#shipped-file', state='attached')
+    page.set_input_files('#shipped-file', ship_path)
+    page.wait_for_selector('#mapping'); page.click('#map-apply'); page.wait_for_selector('#check')
+    page.click('#save-shipped'); page.wait_for_selector('#shipped-result:has-text("Saved")')
+    # the template, on the Forecast tab
+    page.goto(base + '#/forecast'); page.wait_for_selector('.rep-strip .rep-new')
+    page.click('.rep-strip .rep-new'); page.wait_for_selector('[data-template="month-forecast-vs-shipped"]')
+    page.click('[data-template="month-forecast-vs-shipped"]')
+    page.wait_for_selector('.rep-preview table.rep-table tr.grand')
+    assert page.input_value('#rep-name') == 'This month: forecast vs shipped'
+    page.click('#rep-save'); page.wait_for_function("document.querySelector('.rep-status').innerText.startsWith('Saved')")
+    page.goto(page.url.replace('&edit=1', '')); page.wait_for_selector('.rep-view tr.grand')
+    assert page.inner_text('#top nav a.active') == 'Forecast', page.inner_text('#top nav a.active')
+    big = lambda b: page.inner_text(f'.rep-view .rep-block[data-block="{b}"] .dc-big')
+    assert [_num(big(b)) for b in ('b1', 'b2', 'b3', 'b5')] == [want['forecast'], want['due'], want['shipped'], want['behind']], [big(b) for b in ('b1', 'b2', 'b3', 'b5')]
+    pct = big('b4'); assert pct.endswith('%') and abs(_num(pct[:-1]) - want['pct'] * 100) < 0.051, (pct, want)
+    # the table: SO 30003525's style and the "Not in app" row; grand total = the KPIs
+    cols = page.locator('.rep-view table.rep-table thead th').evaluate_all('ths => ths.map((t) => t.dataset.key)')
+    grand = page.locator('.rep-view tr.grand > *')
+    assert _num(grand.nth(cols.index('forecastQty')).inner_text()) == want['forecast']
+    assert _num(grand.nth(cols.index('shippedTillToday')).inner_text()) == want['shipped']
+    body = page.inner_text('.rep-view table.rep-table')
+    assert 'PADDY PRO-9102' in body and 'Not in app' in body, body[:600]
+    page.wait_for_selector('.rep-view .rep-block[data-block="b6"] .chart-bar svg')
+    # Excel: the Summary sheet holds the same KPI figures
+    with page.expect_download() as dl:
+        page.click('.rep-excel')
+    out = os.path.join(tempfile.mkdtemp(), dl.value.suggested_filename); dl.value.save_as(out)
+    assert dl.value.suggested_filename.endswith('.xlsx'), dl.value.suggested_filename
+    wb = load_workbook(out, data_only=True)
+    summary = {str(r[0]): r[1] for r in wb['Summary'].iter_rows(values_only=True) if r and r[0]}
+    assert summary.get('Forecast this month') == want['forecast'] and summary.get('Due till today') == want['due'], summary
+    assert summary.get('Shipped till today') == want['shipped'] and summary.get('Behind today') == want['behind'], summary
+    assert abs(summary.get('Achievement % (shipped ÷ due)') - want['pct']) < 1e-9, summary
+    ws = wb.worksheets[0]
+    rows = list(ws.iter_rows(values_only=True))
+    head = next(i for i, r in enumerate(rows) if 'Shipped till today' in r)
+    gi = next(i for i in range(head, len(rows)) if rows[i][0] == 'Grand total')
+    assert rows[gi][rows[head].index('Shipped till today')] == want['shipped'], rows[gi]

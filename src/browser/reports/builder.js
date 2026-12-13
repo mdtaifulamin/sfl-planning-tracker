@@ -1,4 +1,4 @@
-// reports/builder.js — the report builder: a 360px side panel beside the live report. A new report starts with a template picker (the 6
+// reports/builder.js — the report builder: a 360px side panel beside the live report. A new report starts with a template picker (the 7
 // starter templates + Blank). The panel has the name (with a near-duplicate warning), Save, the block being edited, and folding sections
 // Data → Columns → Calculated → Filters → Group & totals → Blocks → Look → Share. The preview redraws a moment after each change. When
 // someone else saved the report since it was opened, Save shows "Changed by X – Reload / Save as copy". Desktop only.

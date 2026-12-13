@@ -86,7 +86,7 @@ export function dataSection(b, ctx) {
     const v = b.params?.[p.key] ?? p.default ?? '';
     out.push(p.options
       ? field(p.label, h('select', { ...fk(`param-${p.key}`), onchange: (e) => ctx.update((x) => { x.params = { ...x.params, [p.key]: e.target.value }; }) }, p.options.map(([k, t]) => opt(k, t, v))))
-      : field(p.label, h('input', { type: 'date', value: v ?? '', ...fk(`param-${p.key}`), onchange: (e) => ctx.update((x) => { x.params = { ...x.params, [p.key]: e.target.value || null }; }) }), p.hint ? `Empty = ${p.hint}` : ''));
+      : field(p.label, h('input', { type: p.input ?? 'date', value: v ?? '', ...fk(`param-${p.key}`), onchange: (e) => ctx.update((x) => { x.params = { ...x.params, [p.key]: e.target.value || null }; }) }), p.hint ? `Empty = ${p.hint}` : ''));
   }
   const others = ds ? reportsUsingSet(ctx.reports, b.dataset, ctx.draft.id) : [];
   if (others.length) {

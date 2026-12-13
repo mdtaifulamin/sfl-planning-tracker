@@ -11,18 +11,19 @@ import { fabricReceived } from './sets/fabricReceived.js';
 import { shipmentLines } from './sets/shipmentLines.js';
 import { progress } from './sets/progress.js';
 import { shipped } from './sets/shipped.js';
+import { forecastVsShipped } from './sets/forecastVsShipped.js';
 
 export { dayDeltas } from './sets/progress.js';
 export { receiptRange } from './sets/fabricReceived.js';
 
 /** golden test passed (key → true), or why not (key → reason) */
 const STATUS = {
-  orderLines: true, fabricBooking: true, fabricByLine: true, fabricReceived: true, shipmentLines: true, progress: true, shipped: true,
+  orderLines: true, fabricBooking: true, fabricByLine: true, fabricReceived: true, shipmentLines: true, progress: true, shipped: true, forecastVsShipped: true,
 };
 
 const withStatus = (set) => ({ ...set, ready: STATUS[set.key] === true, ...(STATUS[set.key] === true ? {} : { notReadyReason: STATUS[set.key] }) });
 
-export const DATASETS = Object.freeze(Object.fromEntries([orderLines, fabricBooking, fabricByLine, fabricReceived, shipmentLines, progress, shipped]
+export const DATASETS = Object.freeze(Object.fromEntries([orderLines, fabricBooking, fabricByLine, fabricReceived, shipmentLines, progress, shipped, forecastVsShipped]
   .map((s) => [s.key, Object.freeze(withStatus(s))])));
 
 /** the sets in picker order, ready ones only unless `all` */
@@ -31,7 +32,7 @@ export const datasetList = (all = false) => Object.values(DATASETS).filter((s) =
 /** @param {string} key @returns {object|null} */
 export const datasetOf = (key) => DATASETS[key] ?? null;
 
-/** the params of a set with their defaults filled in (e.g. progress mode 'latest') */
+/** the params of a set with their defaults filled in (e.g. progress mode 'latest'; a null default = worked out at build time, e.g. this month) */
 export function paramsWithDefaults(key, params = {}) {
   const out = {};
   for (const p of DATASETS[key]?.params ?? []) out[p.key] = params?.[p.key] ?? p.default ?? null;

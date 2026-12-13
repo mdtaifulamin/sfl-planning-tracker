@@ -33,15 +33,15 @@ function checkShape(set, rows) {
   assert.equal(new Set(set.columns.map((c) => c.key)).size, set.columns.length, 'column keys are unique');
 }
 
-test('registry: 7 sets, each ready with a grain line, needs and a version', () => {
-  assert.deepEqual(Object.keys(DATASETS), ['orderLines', 'fabricBooking', 'fabricByLine', 'fabricReceived', 'shipmentLines', 'progress', 'shipped']);
+test('registry: 8 sets, each ready with a grain line, needs and a version', () => {
+  assert.deepEqual(Object.keys(DATASETS), ['orderLines', 'fabricBooking', 'fabricByLine', 'fabricReceived', 'shipmentLines', 'progress', 'shipped', 'forecastVsShipped']);
   for (const s of Object.values(DATASETS)) {
     assert.equal(s.ready, true, s.key);
     assert.match(s.grain, /^One row = /);
     assert.equal(s.version, 1);
     assert.ok(Array.isArray(s.needs) && s.needs.length);
   }
-  assert.equal(datasetList().length, 7);
+  assert.equal(datasetList().length, 8);
   assert.deepEqual(paramsWithDefaults('progress', {}), { mode: 'latest' });
 });
 

@@ -1,5 +1,5 @@
 // reportData.js — reads what a report data set needs from the database and builds its rows, once per browser session.
-// Each load (all orders, the buyer plan, typed notes, receipts of a range, progress, shipped file, week start, item types, today) is read
+// Each load (all orders, the buyer plan, typed notes, receipts of a range, progress, shipped file, shipped aliases, week start, item types, today) is read
 // once and shared by every set that needs it; the built rows are kept per set + params. "Refresh" calls clearReportCache() and reads again.
 // "Today" is the local calendar day (Dhaka), never a UTC date. At most 50,000 rows are kept (`capped` says so).
 // Depends on: lib/customReports/datasets, allOrders. Used by: the report screens (browser/reports).
@@ -44,6 +44,8 @@ async function loadOne(need, params, db, cache, today, warnings, used) {
     // typed values live in tables of the shipment-sheet SQL update; without them the plan still shows (as on the Shipments screen)
     case 'notes': return once(cache, 'notes', () => db.getShipmentNotes().catch(() => ({ lines: [], fabrics: [] })), used);
     case 'shipped': return once(cache, 'shipped', () => db.getShippedRows(), used);
+    // the planner's shipped-file style aliases (Shipped tab); without the table (or getShippedMeta) rows simply match without them
+    case 'aliases': return once(cache, 'aliases', () => (db.getShippedMeta ? db.getShippedMeta().then((m) => m?.aliases ?? {}).catch(() => ({})) : Promise.resolve({})), used);
     case 'receipts': {
       const { from, to } = receiptRange(params, today);
       return once(cache, `receipts|${from}|${to}`, () => db.listReceipts(from, to), used);
