@@ -1,6 +1,7 @@
 // app.js — starts the app: draws the top bar, sends each #/address to its page, and keeps
 // signed-out users on the login page. Each page is a separate module with render(el, params).
-// Depends on: db.js, ui.js, pages/*. Used by: index.html.
+// Host tabs (storeRules.REPORT_TABS) are drawn through reports/host.js, which adds the custom report strip and report addresses.
+// Depends on: db.js, ui.js, pages/*, reports/host.js. Used by: index.html.
 import { db } from './db.js';
 import { h, clear, loadingView } from './ui.js';
 import { startDateFormat } from './dateFormat.js';
@@ -8,6 +9,7 @@ import { newSoLayout } from './layout.js';
 import { startTableResize } from './tableResize.js';
 import { startDialogDrag } from './dialogDrag.js';
 import { startFloatTip } from './floatTip.js';
+import { REPORT_TABS as HOST_TABS } from '../lib/customReports/storeRules.js';
 
 const routes = [
   ['#/login', () => import('./pages/login.js')],
@@ -51,7 +53,7 @@ async function drawHeader(profile) {
   const setH = () => document.documentElement.style.setProperty('--top-h', `${top.offsetHeight}px`);
   if (!top.dataset.sized) { top.dataset.sized = '1'; window.addEventListener('resize', () => { setH(); top.centreNav?.(); }); }
   // new SO layout: inside an SO the Orders tab stays lit, so you can see where you are
-  const here0 = location.hash.split('/')[1] ?? '';
+  const here0 = (location.hash.split('?')[0].split('/')[1] ?? '');   // a report address (#/shipments?r=…) keeps its tab lit
   // Import SO has no tab of its own (owner, 7 Dec 2026): it opens from Orders (+ Import SO) and Upload, so Orders stays lit
   const here = (here0 === 'so' && newSoLayout()) || here0 === 'import' ? 'orders' : here0;
   const link = (href, text) => h('a', { href, className: here === href.split('/')[1] ? 'active' : '' }, text);
@@ -88,7 +90,10 @@ export async function route() {
   try {
     const page = await found.load();
     clear(el);
-    await page.render(el, found.params, profile);
+    // host tabs carry custom reports: the sub-tab strip under the heading, #/<tab>?r=<id> shows a report (reports/host.js)
+    const tab = location.hash.split('?')[0].slice(2);
+    if (profile && HOST_TABS.includes(tab)) await (await import('./reports/host.js')).renderHost(tab, page, el, found.params, profile);
+    else await page.render(el, found.params, profile);
   } catch (err) {
     console.error(err);
     clear(el).append(h('div.error', `Something went wrong: ${err.message ?? err}`));

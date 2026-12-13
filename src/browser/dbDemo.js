@@ -54,6 +54,12 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     return stamp(row);
   };
   const soByNo = (soNo) => data.sales_orders.find((s) => s.so_no === soNo);
+  // custom reports are read again from this browser's storage before each report call, so two open tabs see each other's saves
+  // (the "changed by X" check works across tabs, as it does with the real database)
+  const freshReports = () => {
+    if (!persist) return;
+    try { const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null'); if (Array.isArray(saved?.custom_reports)) data.custom_reports = saved.custom_reports; } catch { /* no storage */ }
+  };
 
   const api = {
     mode: 'demo',
@@ -667,13 +673,13 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
 
     // ───────── Custom reports: same rules as supabase/updates/2026-12-22-custom-reports.sql (owner, shared with ≤ 50, admins) ─────────
     async listReports() {
-      need();
+      need(); freshReports();
       const names = new Map(data.profiles.map((p) => [p.user_id, p.name]));
       const mine = (data.custom_reports ?? []).filter((r) => r.owner === user.user_id || (r.shared_with ?? []).includes(user.user_id) || user.is_admin);
       return JSON.parse(JSON.stringify({ reports: [...mine].sort(byStripOrder).map((r) => rowToReport(r, names)) }));
     },
     async saveReport(input) {
-      need();
+      need(); freshReports();
       const clean = JSON.parse(JSON.stringify(cleanReport(input)));
       const list = (data.custom_reports ??= []);
       const names = () => new Map(data.profiles.map((p) => [p.user_id, p.name]));
@@ -699,7 +705,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       return JSON.parse(JSON.stringify(rowToReport(row, names())));
     },
     async deleteReport(id) {
-      need();
+      need(); freshReports();
       const row = (data.custom_reports ?? []).find((r) => r.id === id);
       if (!row) return;
       if (row.owner !== user.user_id && !user.is_admin) throw new Error('Only the report\'s owner or an admin can delete it.');

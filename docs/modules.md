@@ -27,7 +27,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `index.html`, `styles.css` | The single page and the whole look |
 | `vendor/` | Copied libraries: Supabase, SheetJS, pdf.js (no CDN needed) |
 | `src/browser/ui.js` | Shared screen helpers: h() element builder, number/date formatting, error box |
-| `src/browser/app.js` | Router (#/address → page), top bar, sign-in guard |
+| `src/browser/app.js` | Router (#/address → page; the 9 report host tabs go through `reports/host.js`), top bar, sign-in guard |
 | `src/browser/pages/login.js` | Sign-in screen |
 | `src/browser/pages/orders.js` | Orders list (start page) |
 | `tests/e2e/` | Browser checks in headless Chrome, demo mode (`npm run e2e`) |
@@ -112,7 +112,7 @@ One file, one job. To change a behavior, find its file here and edit only that f
 |---|---|
 | `supabase/updates/2026-12-22-custom-reports.sql` | The `custom_reports` table (one row per report recipe, never figures), `profiles.can_build_reports`, `can_build()`, who-sees/changes rules, `cr_guard` (owner change admin-only, version +1, who/when); also at the end of `supabase/schema.sql` |
 | `src/lib/customReports/storeRules.js` | Save rules shared by both stores: report tabs, name ≤ 40, shared with ≤ 50, recipe has a version and is < 64 KB, who may build, row → report, the "changed by X" error (`code 'CHANGED'`) |
-| `src/browser/dbSupabase.js`, `src/browser/dbDemo.js` (report part) | `listReports` (`{notReady:true}` before the SQL), `saveReport` (version check), `deleteReport`, `listUsersForSharing`, `canBuildReports`; `adminUser('set-role', { userId, can_build })` |
+| `src/browser/dbSupabase.js`, `src/browser/dbDemo.js` (report part) | `listReports` (`{notReady:true}` before the SQL; the demo store re-reads reports from browser storage so two tabs see each other's saves), `saveReport` (version check), `deleteReport`, `listUsersForSharing`, `canBuildReports`; `adminUser('set-role', { userId, can_build })` |
 | `src/browser/pages/settings.js` (Users) | "Can build reports" tick per user, hidden until the SQL update is run |
 | `tests/customReports.store.test.mjs` | Save rules and the demo store's report functions (who builds, sees, changes; version conflict; persistence) |
 | File | Job |
@@ -135,3 +135,16 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/customReports/format.js` | How a report value reads: int / dec1 / dec2 / pct / date / text; blank empty, ÷0 "–", "mixed units" |
 | `src/lib/customReports/recipe.js` | Saved report shape: new recipe / block, upgrade old recipes, "Column missing: X – pick a replacement" check, the 6 starter templates |
 | `tests/customReports.engine.test.mjs`, `tests/customReports.recipe.test.mjs` | Engine golden totals (SO 30003525), DIV0, blank vs 0, filters, calc loops, preview, charts, KPI, flow; recipe migration, missing columns, templates |
+| `src/lib/customReports/screen.js` | The small rules of the report screens: reports of a tab in strip order, who may change / delete, Move ←/→ as sort numbers, near-duplicate name warning, "(copy)" names, "Search first" (reports on the same data set), ▾ column filter → report filters, the 6 formula examples, the "Data as of" stamp numbers |
+| `src/browser/reports/host.js` | Puts reports into the 9 host tabs (called by `app.js`): `#/<tab>` = the tab's own page with the strip under its heading, `#/<tab>?r=<id>` a report, `?r=<id>&edit=1` / `?r=new` the builder; a report not shared with you is refused |
+| `src/browser/reports/strip.js` | The sub-tab strip (`role=tablist`): built-in view, the reports you may see, "+ New report" for builders; ⋯ menu (Edit, Duplicate, Share, Rename, Move ←/→, Delete, owner + last edit); one grey "Reports – waiting for database update" pill before the SQL |
+| `src/browser/reports/viewer.js` | A saved report: title, "View only – not saved" chip, "Data as of … · N rows · N filters" + Refresh, 12-column block grid, ▾ column filters never saved, "Download Excel" (`excel.reportLayouts` + `styledWorkbookBlob`) |
+| `src/browser/reports/blocks.js` | One block from its model: table (folding groups, bold subtotals, grand total, ▾ filters, resizable columns), KPI card, bar / stacked / line / donut ("Show as table", bars clickable), Flow, Note; ⓘ on every total, bar and KPI; "–" for ÷0, "mixed units" |
+| `src/browser/reports/run.js` | Works out every block of a report (data set rows via `reportData.js`, then the engine); used by viewer, builder preview, drill drawer and Excel so all show the same figures |
+| `src/browser/reports/builder.js` | The builder: template picker (6 templates + Blank), 360px side panel beside the live preview, name with near-duplicate warning, Save with the "Changed by X – Reload / Save as copy" banner; desktop only |
+| `src/browser/reports/sections.js` | The builder's folding sections: Data (set, grain, options, "Search first") → Columns (or chart axis / figures, KPI, Flow stages, Note text) → Calculated (chips, examples, result on 3 rows, plain errors) → Filters → Group & totals → Blocks (add, S/M/L, ↑↓) → Look |
+| `src/browser/reports/share.js` | Name picker with chips (owner and admins locked, ≤ 50 people) and the ⋯ › Share window |
+| `src/browser/reports/drill.js` | "How was this made?" drawer: the figure, its formula in words, filters, row count, the first 50 rows with "Open SO" |
+| `src/browser/reports/dialogs.js` | The report screens' small windows (any content, type a name, are you sure?) in the app's pop-up look |
+| `tests/customReports.screen.test.mjs` | The screen rules above (strip order, rights, move, duplicate names, copy names, search first, ▾ filters, examples, stamp) |
+| `tests/e2e/scenario_25_reports.py` | Browser: template → calc → group → rename → share → Excel (total = screen); refused by URL; two-editor banner; read-only "View only"; ÷0 "–"; waiting pill; charts, KPI, Flow, drill drawer, phone layout; screenshots |
