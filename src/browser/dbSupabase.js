@@ -311,6 +311,19 @@ export function createSupabaseDb(url, key) {
       for (const part of chunks(rows)) ok(await sb.from('shipment_changes').insert(part));
       return { uploadId: upload.id, changes };
     },
+    /** POs uploaded by mistake: their buyer-plan lines are taken off the Shipments file (marked removed, not deleted); returns the stamp for Undo */
+    async removePlanPos(poNos) {
+      const stamp = new Date().toISOString();
+      let n = 0;
+      for (const part of chunks(poNos.map(String), 100)) n += ok(await sb.from('shipment_plan_lines').update({ removed_at: stamp }).in('po_no', part).is('removed_at', null).select('po_no')).length;
+      return { lines: n, stamp };
+    },
+    /** Undo of removePlanPos: only the lines removed at that same moment come back */
+    async restorePlanPos(poNos, stamp) {
+      let n = 0;
+      for (const part of chunks(poNos.map(String), 100)) n += ok(await sb.from('shipment_plan_lines').update({ removed_at: null }).in('po_no', part).eq('removed_at', stamp).select('po_no')).length;
+      return n;
+    },
     async getShipmentPlan() {
       const [upload] = ok(await sb.from('shipment_uploads').select('*').order('uploaded_at', { ascending: false }).limit(1));
       const rows = await selectAll(() => sb.from('shipment_plan_lines').select('*').is('removed_at', null).order('po_no').order('item_no').order('seq'));

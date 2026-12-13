@@ -148,3 +148,5 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/browser/reports/dialogs.js` | The report screens' small windows (any content, type a name, are you sure?) in the app's pop-up look |
 | `tests/customReports.screen.test.mjs` | The screen rules above (strip order, rights, move, duplicate names, copy names, search first, ▾ filters, examples, stamp) |
 | `tests/e2e/scenario_25_reports.py` | Browser: template → calc → group → rename → share → Excel (total = screen); refused by URL; two-editor banner; read-only "View only"; ÷0 "–"; waiting pill; charts, KPI, Flow, drill drawer, phone layout; screenshots |
+| `src/lib/planPos.js` | Buyer-plan lines grouped per PO (pcs, lines, earliest Proposed IHOD) for the Delete POs window |
+| `src/browser/pages/deletePosDialog.js` | Shipments file › Delete POs: tick POs from a wrong ex-factory file, delete them (marked removed), Undo |

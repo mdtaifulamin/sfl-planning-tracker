@@ -22,13 +22,14 @@ import { styledWorkbookBlob } from '../styledExcel.js';
 import { drawSheet, replaceBlock, markTyping, patchTotals, blockKey, filterBlock, lineTexts, fabricTexts, HEAD, LEFT_COLS } from './weekSheet.js';
 import { columnFilters, openFilterMenu } from '../columnFilter.js';
 import { enableGridNav } from '../gridNav.js';
+import { deletePosWindow } from './deletePosDialog.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const FIELD_LABEL = { proposedIhod: 'Proposed IHOD', actualIhod: 'Actual IHOD', exfactoryDate: 'Ex-factory date', orderQty: 'Order qty', added: 'New line', removed: 'Removed from buyer file' };
 const showValue = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fmt.date(v) : v === '' ? '(empty)' : fmt.qty(Number(v)));
 const monthName = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export async function render(el) {
+export async function render(el, _params, me) {
   const state = { plan: { upload: null, lines: [] }, changes: [], orders: new Map(), notes: { lines: [], fabrics: [] }, asOf: '', weekStart: 1, basis: 'proposed', mode: 'week', period: '', sheet: null };
   const err = h('div.error');
   const result = h('p.muted', { id: 'plan-result' });
@@ -43,6 +44,9 @@ export async function render(el) {
   // POs new in the buyer file (or moved into another week), per ship week, with the fabric they need — button next to Missing POs
   const fresh = newWindow({ lines: () => state.plan.lines, orders: () => state.orders, upload: () => state.plan.upload, lastChanges: () => state.changes,
     weekStart: () => state.weekStart, inPeriod: (l) => periodOfLine(l) === state.period, periodLabel: () => (state.period ? periodName(state.period) : 'this week') });
+  // POs from a wrong ex-factory file (not real orders): tick and delete them, with Undo (owner, 13 Dec 2026)
+  const delPos = deletePosWindow({ lines: () => state.plan?.lines ?? [], inApp: (so) => state.orders?.has(so), readOnly: () => !!me?.read_only && !me?.is_admin,
+    onDone: async () => { await load(); draw(); } });
   const sheetFilterBar = h('div.filter-bar', { id: 'sheet-filter-bar', hidden: true });
   // The sheet's filters work on the data, not on the screen rows: the lines (left) and the fabric rows (right) of a style are two separate lists.
   const sheetCols = new Map();                          // column index → filter ({values,min,max})
@@ -379,11 +383,11 @@ export async function render(el) {
   markTyping(el);       // a cell saved while the planner already typed in the next one: the cursor and the typing stay there
   el.append(h('h1', 'Shipments file'),
     h('div.card', h('p', 'Upload the buyer\'s ex-factory plan file (it changes twice a week). Lines of SOs or POs that are not in the app are kept but greyed.'), input, result, err),
-    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), h('span.tool-sep'), summaryBtn, riskBtn, missing.button, fresh.button, h('span.tool-sep'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', 'data-icon': 'refresh', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), h('span.tool-sep'),
+    h('div.card.row', h('button', { id: 'period-prev', type: 'button', onclick: () => step(-1) }, '◀'), periodSel, h('button', { id: 'period-next', type: 'button', onclick: () => step(1) }, '▶'), h('span.tool-sep'), summaryBtn, riskBtn, missing.button, fresh.button, delPos.button, h('span.tool-sep'), downloadBtn, h('button', { id: 'cut-use-all', type: 'button', 'data-icon': 'refresh', title: 'Throw away every Cut Qty typed on the sheet for this period and use the cutting report', onclick: useReportForCut }, 'Cut Qty: use report for all'), h('span.tool-sep'),
       h('label', 'As of ', h('input', { type: 'date', id: 'as-of', onchange: (e) => { state.asOf = e.target.value; draw(); } })),
       h('label', 'Week by ', select('basis', [['proposed', 'Proposed IHOD'], ['actual', 'Actual IHOD'], ['exfactory', 'Ex-factory date']], 'basis')),
       h('label', 'View ', select('view-mode', [['week', 'Week'], ['month', 'Month']], 'mode'))),
-    notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog, missing.dialog, fresh.dialog, changesDialog);
+    notice, h('div.week-top', summaryBox, movedBox), titleBox, sheetFilterBar, sheetBox, riskDialog, missing.dialog, fresh.dialog, delPos.dialog, changesDialog);
   try { await load(); if (location.hash.includes('missing=1')) missing.open(); else if (location.hash.includes('new=1')) fresh.open(); } catch (ex) { showError(err, ex); }   // ?missing=1 (from Today) opens the Missing POs window
   draw();
   const waiting = take('shipments');

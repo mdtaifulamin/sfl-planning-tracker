@@ -395,6 +395,24 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       const { lines, fixes } = fixSoNumbers(all, known, poToSo);
       return JSON.parse(JSON.stringify({ upload: uploads.at(-1) ?? null, lines, soFixes: fixes }));
     },
+    /** POs uploaded by mistake: their buyer-plan lines are taken off the Shipments file (marked removed, not deleted); returns the stamp for Undo */
+    async removePlanPos(poNos) {
+      need(); if (user.read_only && !user.is_admin) throw new Error('Read only: you cannot delete POs.');
+      const set = new Set(poNos.map(String)), stamp = new Date().toISOString();
+      let n = 0;
+      for (const r of data.shipment_plan_lines ?? []) if (set.has(String(r.po_no)) && !r.removed_at) { r.removed_at = stamp; n++; }
+      save();
+      return { lines: n, stamp };
+    },
+    /** Undo of removePlanPos: only the lines removed at that same moment come back */
+    async restorePlanPos(poNos, stamp) {
+      need();
+      const set = new Set(poNos.map(String));
+      let n = 0;
+      for (const r of data.shipment_plan_lines ?? []) if (set.has(String(r.po_no)) && r.removed_at === stamp) { r.removed_at = null; n++; }
+      save();
+      return n;
+    },
     async listShipmentChanges(since) {
       need();
       const up = new Map((data.shipment_uploads ?? []).map((u) => [u.id, u]));
