@@ -214,3 +214,16 @@ def check_sheet_delete_pos_from_a_wrong_file_with_undo(page, base, fx):
     page.wait_for_selector('#del-pos-msg:has-text("Brought back 1 PO")')
     page.click('#del-pos-dialog .risk-close')
     assert '4901977291' in page.inner_text('#sheet')
+
+def check_sheet_delete_pos_ticked_from_a_pasted_list(page, base, fx):
+    _open_week(page, base, fx)
+    page.on('dialog', lambda d: d.accept())
+    page.click('#del-pos-open'); page.wait_for_selector('#del-pos-dialog')
+    page.click('#del-pos-paste summary')
+    page.fill('#del-pos-text', '13 Dec 2026\tNew PO\t\tGoal\t4901938851 · 00010\nH.Kong\t1348\n4901999999 · 00010')
+    page.click('#del-pos-pick')
+    page.wait_for_selector('#del-pos-msg:has-text("Ticked 1 PO")')
+    assert '4901999999' in page.inner_text('#del-pos-msg'), 'a PO not in the file is named'
+    assert page.is_checked('#del-pos-dialog tr[data-po="4901938851"] input[type=checkbox]')
+    assert not page.is_checked('#del-pos-dialog tr[data-po="4901977291"] input[type=checkbox]')
+    page.click('#del-pos-go'); page.wait_for_selector('#del-pos-msg:has-text("Deleted 1 PO")')

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoDb } from '../src/browser/dbDemo.js';
 
-import { poList } from '../src/lib/planPos.js';
+import { poList, posInText } from '../src/lib/planPos.js';
 
 const line = (poNo, itemNo, extra = {}) => ({ poNo, itemNo, seq: 1, soNo: '3525', styleName: 'Paddy', destination: 'CAN', orderQty: 10, proposedIhod: '2026-12-29', ...extra });
 
@@ -23,4 +23,10 @@ test('demo store: deleting POs hides their lines, Undo brings back only those', 
   assert.deepEqual((await db.getShipmentPlan()).lines.map((l) => l.poNo), ['B']);
   assert.equal(await db.restorePlanPos(['A'], res.stamp), 2);
   assert.deepEqual((await db.getShipmentPlan()).lines.map((l) => l.poNo).sort(), ['A', 'A', 'B']);
+});
+
+test('posInText: PO numbers in pasted Excel rows, split into known and unknown', () => {
+  const pasted = "13 Dec 2026 20:31\tNew PO\t5072133\tAlly-ME-PC\t4901968282 · 00010\nUSA -Air 10\t1\n4901968283 · 00010\n4901968283 · 00020\n4901999999";
+  assert.deepEqual(posInText(pasted, ['4901968282', '4901968283', '4901977291']), { found: ['4901968282', '4901968283'], unknown: ['4901999999'] });
+  assert.deepEqual(posInText('SO 5072133 only', ['4901968282']), { found: [], unknown: [] });
 });

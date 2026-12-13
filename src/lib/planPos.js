@@ -16,3 +16,10 @@ export function poList(lines) {
     .sort((a, b) => (a.ihod ?? '9').localeCompare(b.ihod ?? '9') || String(a.poNo).localeCompare(String(b.poNo)));
 }
 
+
+/** PO numbers (10 digits, as Hugo Boss uses) found anywhere in pasted text: those in the plan (`known`) and those that are not */
+export function posInText(text, known) {
+  const have = new Set(known.map(String));
+  const seen = [...new Set(String(text).match(/\b\d{10}\b/g) ?? [])];
+  return { found: seen.filter((p) => have.has(p)), unknown: seen.filter((p) => !have.has(p)) };
+}

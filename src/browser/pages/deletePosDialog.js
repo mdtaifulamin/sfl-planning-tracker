@@ -4,7 +4,7 @@
 // Depends on: db, ui, lib/planPos. Used by: pages/shipments.js.
 import { db } from '../db.js';
 import { h, clear, fmt } from '../ui.js';
-import { poList } from '../../lib/planPos.js';
+import { poList, posInText } from '../../lib/planPos.js';
 
 const q = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -42,6 +42,18 @@ export function deletePosWindow(src) {
     } catch (ex) { msg.className = 'small error'; msg.textContent = ex.message ?? String(ex); }
   }
 
+  /** every PO number of the buyer plan found in the pasted text is ticked; numbers not in the plan are named */
+  function pickPasted() {
+    const box = document.getElementById('del-pos-text');
+    const { found, unknown } = posInText(box?.value ?? '', poList(src.lines()).map((p) => p.poNo));
+    for (const po of found) picked.add(po);
+    msg.className = found.length ? 'small ok-text' : 'small error';
+    msg.textContent = found.length ? `Ticked ${found.length} PO${found.length > 1 ? 's' : ''} from the pasted list.${unknown.length ? ` Not in the Shipments file (already gone?): ${unknown.join(', ')}.` : ''}`
+      : `No PO of the Shipments file found in the pasted text.${unknown.length ? ` Not in the file: ${unknown.join(', ')}.` : ''}`;
+    text = ''; onlyNotInApp = false;
+    draw();
+  }
+
   function draw() {
     const rows = rowsNow();
     const shownAll = rows.length > 0 && rows.every((p) => picked.has(p.poNo));
@@ -60,6 +72,9 @@ export function deletePosWindow(src) {
           h('span.tool-sep'),
           h('button.danger', { id: 'del-pos-go', type: 'button', 'data-icon': 'trash', disabled: ro || !picked.size, onclick: remove }, `Delete ${picked.size || ''} PO${picked.size === 1 ? '' : 's'}`.replace('  ', ' ')),
           last ? h('button', { id: 'del-pos-undo', type: 'button', onclick: undo }, `Undo (${last.poNos.length})`) : ''),
+        h('details.del-paste', { id: 'del-pos-paste' }, h('summary', 'Paste a PO list (from Excel or the "New in buyer file" download)'),
+          h('textarea', { id: 'del-pos-text', rows: 4, placeholder: 'Paste anything that has the PO numbers in it: one per line, or whole rows copied from Excel' }),
+          h('div.row.compact', h('button', { id: 'del-pos-pick', type: 'button', onclick: pickPasted }, 'Tick these POs'))),
         msg,
         rows.length ? h('div.table-wrap', h('table.risk.del-table',
           h('thead', h('tr', h('th', h('input', { type: 'checkbox', id: 'del-pos-all', checked: shownAll, 'aria-label': 'Pick every PO shown',
