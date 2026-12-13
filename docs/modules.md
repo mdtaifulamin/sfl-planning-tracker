@@ -105,3 +105,5 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `src/lib/classifyFile.js` | Says what a dropped file is (SAP files, daily reports, buyer plan, shipped-quantity file; PO number from a PDF's name) from headings only |
 | `src/browser/handoff.js` | Holds the files the Upload box sorted until the right screen opens and takes them |
 | `src/browser/pages/upload.js` | Upload screen: drop any mix of files, see what each is, and open the screen that handles them (opens by itself when all go to one screen) |
+| `src/lib/planPos.js` | Buyer-plan lines grouped per PO (pcs, lines, earliest Proposed IHOD) for the Delete POs window |
+| `src/browser/pages/deletePosDialog.js` | Shipments file › Delete POs: tick POs from a wrong ex-factory file, delete them (marked removed), Undo |
