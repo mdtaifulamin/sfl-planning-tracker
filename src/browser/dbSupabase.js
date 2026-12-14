@@ -145,8 +145,9 @@ export function createSupabaseDb(url, key) {
     async setFlagsChecked(flagIds, checked, note) { ok(await sb.from('flags').update({ checked, note }).in('id', flagIds)); },
     async setFlagChecked(flagId, checked, note) { ok(await sb.from('flags').update({ checked, note }).eq('id', flagId)); },
 
-    /** admin only, through the admin-users function: 'create' {email,name,password,role} · 'setRole' (also 'set-role') {userId, role?, can_build?}
-     *  · 'setPassword' {userId,password} · 'remove' {userId}. can_build = the "Can build reports" tick. */
+    /** admin only, through the admin-users function: 'create' {email,name,password,role,tab_access?} · 'setRole' (also 'set-role') {userId, role?, can_build?, tab_access?}
+     *  · 'setPassword' {userId,password} · 'remove' {userId}. can_build = the "Can build reports" tick. tab_access = {planning:'edit', shipping:'view', …}
+     *  (groups in lib/tabGroups.js; null = same as the role). */
     async adminUser(action, payload) {
       const res = await sb.functions.invoke('admin-users', { body: { action, ...payload } });
       if (res.error) {

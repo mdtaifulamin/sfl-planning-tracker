@@ -5,6 +5,7 @@
 // cutting status, corrections, merchandiser) are saved as they are typed; a correction changes the balances, totals and risk.
 // Depends on: db.js, ui.js, files, weekSheet, lib/weekSheetGrid, lib/parseBuyerPlan, shipmentRisk, shipmentSheet, shipmentWeeks. Used by: app.js route #/shipments.
 import { readOrders } from '../allOrders.js';
+import { canWriteTab } from '../../lib/tabGroups.js';
 import { db } from '../db.js';
 import { h, fmt, showError, clear, loadingView } from '../ui.js';
 import { readWorkbook, workbookBlob, downloadBlob } from '../files.js';
@@ -45,7 +46,7 @@ export async function render(el, _params, me) {
   const fresh = newWindow({ lines: () => state.plan.lines, orders: () => state.orders, upload: () => state.plan.upload, lastChanges: () => state.changes,
     weekStart: () => state.weekStart, inPeriod: (l) => periodOfLine(l) === state.period, periodLabel: () => (state.period ? periodName(state.period) : 'this week') });
   // POs from a wrong ex-factory file (not real orders): tick and delete them, with Undo (owner, 13 Dec 2026)
-  const delPos = deletePosWindow({ lines: () => state.plan?.lines ?? [], inApp: (so) => state.orders?.has(so), readOnly: () => !!me?.read_only && !me?.is_admin,
+  const delPos = deletePosWindow({ lines: () => state.plan?.lines ?? [], inApp: (so) => state.orders?.has(so), readOnly: () => !canWriteTab(me, 'shipments'),
     onDone: async () => { await load(); draw(); } });
   const sheetFilterBar = h('div.filter-bar', { id: 'sheet-filter-bar', hidden: true });
   // The sheet's filters work on the data, not on the screen rows: the lines (left) and the fabric rows (right) of a style are two separate lists.

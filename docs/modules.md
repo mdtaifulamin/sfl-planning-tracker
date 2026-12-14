@@ -152,3 +152,17 @@ One file, one job. To change a behavior, find its file here and edit only that f
 | `tests/e2e/scenario_25_reports.py` | Browser: template → calc → group → rename → share → Excel (total = screen); refused by URL; two-editor banner; read-only "View only"; ÷0 "–"; waiting pill; charts, KPI, Flow, drill drawer, phone layout; screenshots; "This month: forecast vs shipped" on the Forecast tab after a plan + shipped file dated around today (KPIs = hand-worked figures, Excel Summary) |
 | `src/lib/planPos.js` | Buyer-plan lines grouped per PO (pcs, lines, earliest Proposed IHOD) for the Delete POs window |
 | `src/browser/pages/deletePosDialog.js` | Shipments file › Delete POs: tick POs from a wrong ex-factory file, delete them (marked removed), Undo |
+
+## Tab access (groups of tabs per user)
+
+| File | What it does |
+|---|---|
+| `src/lib/tabGroups.js` | The fixed list of 5 groups (Planning: today, routine, orders, archived · Pre-production · Uploads: upload, daily · Fabric & Store: received, store · Shipping: shipments, forecast, shipped; SO screens and Import SO belong to Planning; Settings is no group), levels None / View / Edit, `levelOf` / `tabLevel` / `canSeeTab` / `canWriteTab` (admin always edit; `tab_access` null = follow the role; missing group = none; report host tabs follow their tab), `landingHash`, `cleanTabAccess`, role defaults, and `WRITE_GROUPS` (which store function writes for which groups) with `writeRefusal` |
+| `src/browser/writeGuard.js` | Wraps the data store in `db.js`: a person with View / None for every group a save belongs to is refused at once with "You have view-only access to …" (both stores). Not applied to people with no custom access |
+| `src/browser/viewOnly.js` | On a View-level tab switches off typed boxes in tables, file boxes and save / add / delete style buttons (and again after redraws); filters, week pickers and downloads keep working. A convenience on top of the guard and the database |
+| `src/browser/app.js` (access part) | Top bar shows only the tabs the person may see, a hidden tab's address shows "You do not have access to this section", `VIEW ONLY` tag, sign-in lands on the first allowed tab |
+| `src/browser/pages/settings.js` (Users) | **Access** button per non-admin user (None / View / Edit per group, Save access, Same as role) and the same group boxes in *Add a user* (start from the chosen role); hidden until the SQL update is run |
+| `supabase/updates/2026-12-23-tab-access.sql` | `profiles.tab_access`, `tab_groups()`, `group_level()`, `tab_group_tables` (table → owning groups), `can_write_table()`, `can_write()` and `enforce_can_write()` per table, `profiles_guard` (nobody but an admin changes their own is_admin / read_only / tab_access); also at the end of `supabase/schema.sql`. Writes are enforced per table, reads are not (hidden in the app only) |
+| `supabase/functions/admin-users/index.ts` | `create` takes optional `tab_access`; `set-role` / `setRole` takes `tab_access` (object, or null = same as role), validated against the same group list |
+| `tests/tabGroups.test.mjs` | Level rules (null = role, admin override, missing = none, unknown keys), tabs and report hosts, landing tab, `cleanTabAccess`, write refusals, demo store set / clear / bad values, write guard, SQL and edge function list agree |
+| `tests/e2e/scenario_26_tab_access.py` | Add a Shipping-View user from Settings, sign in as them: nav, no-access pages, read-only Shipping inputs, refused save; admin unaffected; Planning Edit + Uploads View; a user with no sections |

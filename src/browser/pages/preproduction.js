@@ -3,6 +3,7 @@
 // shipping (PP meeting, sample approval, pilot), search, Excel in the pre-production report's column order.
 // Depends on: db, ui, styledExcel (ExcelJS), lib/preproduction. Route: #/preproduction.
 import { db } from '../db.js';
+import { canWriteTab } from '../../lib/tabGroups.js';
 import { h, clear, fmt, helpNote, loadingView } from '../ui.js';
 import { loadExcelJS } from '../styledExcel.js';
 import { downloadBlob } from '../files.js';
@@ -17,7 +18,7 @@ const todayIso = () => new Date().toLocaleDateString('en-CA');
 const FLAG = { pp: 'PP meeting not done', sample: 'Sample not approved', pilot: 'Pilot not started' };
 
 export async function render(el, _params, me) {
-  const readOnly = !!me?.read_only && !me?.is_admin;
+  const readOnly = !canWriteTab(me, 'preproduction');   // read-only role, or View level for this group (lib/tabGroups.js)
   let rows = [], so = 'all', flag = 'all', text = '';
   // Excel-like ▾ filter on every column heading (owner, 8 Dec 2026); an SO heading row hides when none of its styles is shown
   const colFilters = columnFilters({ onChange: ({ shown, total }) => {

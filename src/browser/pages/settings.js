@@ -1,7 +1,8 @@
 // settings.js — buyers (which country is filled last when IHODs tie; extra address → country pairs)
-// and the users: an admin adds users, sets each one's role (admin / read & write / read only), ticks who can build custom reports
+// and the users: an admin adds users, sets each one's role (admin / read & write / read only), sets which GROUPS of tabs each user sees and may change
+// (the Access button: None / View / Edit per group, hidden until supabase/updates/2026-12-23-tab-access.sql is run), ticks who can build custom reports
 // (hidden until the custom reports SQL update is run), sets or resets passwords and removes users.
-// Depends on: db, ui, lib/countries, lib/customReports/storeRules. Used by: app.js route #/settings.
+// Depends on: db, ui, lib/countries, lib/tabGroups, lib/customReports/storeRules. Used by: app.js route #/settings.
 import { db } from '../db.js';
 import { newSoLayout, setNewSoLayout } from '../layout.js';
 import { WEEKDAYS } from '../../lib/shipmentWeeks.js';
@@ -12,6 +13,10 @@ import { ROLES, roleOf, checkNewUser, checkPassword, suggestPassword } from '../
 import { BACKUP_TABLES, backupFile, backupSheets } from '../../lib/backup.js';
 import { downloadBlob, workbookBlob } from '../files.js';
 import { canBuild } from '../../lib/customReports/storeRules.js';
+import { GROUPS, LEVELS, accessForRole, accessOfProfile, accessSummary, hasCustomAccess, sameAccess, groupLabel } from '../../lib/tabGroups.js';
+
+const TAB_WORDS = { today: 'Today', routine: 'Routine', orders: 'Orders', archived: 'Archived', preproduction: 'Pre-production', upload: 'Upload', daily: 'Daily uploads',
+  received: 'Fabric received', store: 'Store stock', shipments: 'Shipments file', forecast: 'Forecast', shipped: 'Daily shipped' };
 
 export async function render(el, _params, me) {
   const { buyers, profiles } = await db.getSettings();
@@ -47,10 +52,12 @@ export async function render(el, _params, me) {
   }
   // the "Can build reports" tick shows only once the custom reports table is in the database
   const reportsReady = await db.listReports().then((r) => !r?.notReady).catch(() => false);
-  el.append(box, usersCard(profiles, me, reportsReady));
+  // the Access boxes show only once the tab access column is in the database (the demo store always has it)
+  const accessReady = db.mode === 'demo' || profiles.some((p) => 'tab_access' in p);
+  el.append(box, usersCard(profiles, me, reportsReady, accessReady));
 }
 
-function usersCard(profiles, me, reportsReady = false) {
+function usersCard(profiles, me, reportsReady = false, accessReady = false) {
   const isAdmin = !!me?.is_admin;
   const card = h('div.card', { id: 'users' }, h('h2', 'Users'));
   const msg = h('div', { id: 'users-msg' });
@@ -58,7 +65,7 @@ function usersCard(profiles, me, reportsReady = false) {
   const reload = async () => { const fresh = await db.getSettings(); profiles = fresh.profiles; draw(); };
   const act = async (action, payload, done) => { try { await db.adminUser(action, payload); say(done); await reload(); } catch (ex) { say(ex.message, false); } };
   const roleName = (r) => ROLES.find(([k]) => k === r)[1];
-  const table = h('div');
+  const table = h('div.table-wrap', { id: 'users-table' });   // scrolls sideways on a phone
   // "Can build reports": admins always can, read-only users never can (the box shows that and is locked); an admin ticks the rest
   const buildTick = (p) => {
     const locked = !!p.is_admin || !!p.read_only;
@@ -70,9 +77,32 @@ function usersCard(profiles, me, reportsReady = false) {
     return box;
   };
 
+  // "Access": per group None / View / Edit. `selects` = { groupKey: <select> }
+  const levelSelect = (key, value, user = '') => h('select.access-level', { 'data-group': key, 'data-user': user, 'aria-label': `${groupLabel(key)} access` },
+    LEVELS.map(([k, label]) => h('option', { value: k, selected: k === value }, label)));
+  const accessFields = (selects) => h('div.access-grid', GROUPS.map((g) => h('label.access-field', h('span.access-name', h('b', g.label)),
+    h('span.muted.small', g.tabs.map((t) => TAB_WORDS[t]).join(', ')), selects[g.key])));
+  const readAccess = (selects) => Object.fromEntries(GROUPS.map((g) => [g.key, selects[g.key].value]));
+  const openAccess = new Set();   // users whose Access panel is open (kept when the list redraws)
+
+  function accessRow(p) {
+    const selects = Object.fromEntries(GROUPS.map((g) => [g.key, levelSelect(g.key, accessOfProfile(p)[g.key], p.user_id)]));
+    const done = (text) => act('set-role', { userId: p.user_id, tab_access: text.access }, text.say);
+    return h('tr.access-row', { 'data-user-access': p.user_id }, h('td', { colSpan: 6 }, h('div.access-panel',
+      h('p.small', h('b', `What can ${p.name} see and change?`), ' ', h('span.muted', 'None hides the tabs of that group. View lets them look but not save. Edit lets them read and write. Settings stays for admins.')),
+      accessFields(selects),
+      h('div.row.compact', h('button.primary.access-save', { type: 'button', onclick: () => {
+        const values = readAccess(selects);
+        const same = sameAccess(values, accessForRole(roleOf(p)));   // same as what the role gives: store "same as role"
+        done({ access: same ? null : values, say: same ? `${p.name}'s access is the same as their role.` : `${p.name}'s access was saved (${accessSummary({ ...p, tab_access: values })}).` });
+      } }, 'Save access'),
+      h('button.access-reset', { type: 'button', disabled: !hasCustomAccess(p), title: hasCustomAccess(p) ? '' : 'Already the same as their role', onclick: () => done({ access: null, say: `${p.name}'s access is now the same as their role.` }) }, 'Same as role'),
+      h('button', { type: 'button', onclick: () => { openAccess.delete(p.user_id); draw(); } }, 'Close')))));
+  }
+
   function draw() {
-    table.replaceChildren(h('table', h('thead', h('tr', h('th', 'Name / email'), h('th', 'Role'), reportsReady ? h('th', 'Can build reports') : null, isAdmin ? h('th', 'Password') : null, isAdmin ? h('th', '') : null)),
-      h('tbody', profiles.map((p) => {
+    table.replaceChildren(h('table', h('thead', h('tr', h('th', 'Name / email'), h('th', 'Role'), isAdmin && accessReady ? h('th', 'Access') : null, reportsReady ? h('th', 'Can build reports') : null, isAdmin ? h('th', 'Password') : null, isAdmin ? h('th', '') : null)),
+      h('tbody', profiles.flatMap((p) => {
         const self = p.user_id === me?.user_id;
         const role = h('select.role', { 'data-user': p.user_id, disabled: !isAdmin || self, title: self ? 'You cannot change your own role' : '',
           onchange: () => act('setRole', { userId: p.user_id, role: role.value }, `${p.name} is now: ${roleName(role.value)}.`) },
@@ -94,8 +124,12 @@ function usersCard(profiles, me, reportsReady = false) {
           if (!confirm(`Remove ${p.name}? They will no longer be able to sign in. Their past changes stay in the history.`)) return;
           act('remove', { userId: p.user_id }, `${p.name} was removed.`);
         } }, 'Remove');
-        return h('tr', { 'data-user': p.user_id }, h('td', p.name, self ? h('span.muted.small', ' (you)') : null),
-          h('td', isAdmin ? role : roleName(roleOf(p))), reportsReady ? h('td', buildTick(p)) : null, isAdmin ? h('td', pwBox) : null, isAdmin ? h('td', rm) : null);
+        // Access: admins have everything; for the others a summary and the button that opens the None / View / Edit boxes
+        const accessBtn = h('button.access-open', { type: 'button', 'data-user': p.user_id, 'aria-expanded': String(openAccess.has(p.user_id)), onclick: () => { openAccess.has(p.user_id) ? openAccess.delete(p.user_id) : openAccess.add(p.user_id); draw(); } }, 'Access');
+        const accessCell = p.is_admin ? h('td.muted.small', 'Everything') : h('td', h('div.small.access-summary', accessSummary(p)), accessBtn);
+        const row = h('tr', { 'data-user': p.user_id }, h('td', p.name, self ? h('span.muted.small', ' (you)') : null),
+          h('td', isAdmin ? role : roleName(roleOf(p))), isAdmin && accessReady ? accessCell : null, reportsReady ? h('td', buildTick(p)) : null, isAdmin ? h('td', pwBox) : null, isAdmin ? h('td', rm) : null);
+        return isAdmin && accessReady && !p.is_admin && openAccess.has(p.user_id) ? [row, accessRow(p)] : [row];
       }))));
   }
   draw();
@@ -106,9 +140,22 @@ function usersCard(profiles, me, reportsReady = false) {
   const email = h('input', { id: 'nu-email', type: 'email', placeholder: 'name@squaregroup.com', size: 26, autocomplete: 'off' });
   const name = h('input', { id: 'nu-name', type: 'text', placeholder: 'Display name', size: 18 });
   const role = h('select', { id: 'nu-role' }, ROLES.map(([k, label]) => h('option', { value: k, selected: k === 'editor' }, label)));
+  // the group boxes of a new user follow the chosen role (Read & write = Edit everywhere, Read only = View everywhere); change any of them for a custom start
+  const newSelects = Object.fromEntries(GROUPS.map((g) => [g.key, levelSelect(g.key, 'edit', 'new')]));
+  const accessBox = h('div.access-panel', { id: 'nu-access' }, h('p.small', h('b', 'Access by group'), ' ', h('span.muted', 'Starts from the role; change a box to give this person less or more.')), accessFields(newSelects));
+  const setDefaults = () => {
+    const d = accessForRole(role.value);
+    for (const g of GROUPS) { newSelects[g.key].value = d?.[g.key] ?? 'edit'; newSelects[g.key].disabled = !d; }
+    accessBox.hidden = !d || !accessReady;   // an admin has everything: nothing to choose
+  };
+  role.addEventListener('change', setDefaults); setDefaults();
   const pw = h('input', { id: 'nu-pw', type: 'text', placeholder: 'first password (8+ letters)', size: 20, autocomplete: 'off' });
   const add = h('button.primary', { id: 'nu-add', type: 'button', onclick: async () => {
     const u = { email: email.value.trim(), name: name.value.trim(), role: role.value, password: pw.value };
+    if (accessReady && role.value !== 'admin') {   // same as the role's default = "same as role" (null), else the chosen levels
+      const chosen = readAccess(newSelects);
+      u.tab_access = sameAccess(chosen, accessForRole(role.value)) ? null : chosen;
+    }
     const bad = checkNewUser(u); if (bad) { say(bad, false); return; }
     add.disabled = true;
     try {
@@ -117,8 +164,8 @@ function usersCard(profiles, me, reportsReady = false) {
       email.value = name.value = pw.value = ''; await reload();
     } catch (ex) { say(ex.message, false); } finally { add.disabled = false; }
   } }, 'Add user');
-  card.append(h('h3', 'Add a user'), h('div.row', email, name, role), h('div.row', pw, h('button', { type: 'button', id: 'nu-suggest', onclick: () => { pw.value = suggestPassword(); } }, 'Suggest a password'), add),
-    h('p.muted.small', 'Read only: can look at everything but cannot change anything. Read & write: the normal planner. Admin: also manages users, archives and deletes SOs.',
+  card.append(h('h3', 'Add a user'), h('div.row', email, name, role), accessBox, h('div.row', pw, h('button', { type: 'button', id: 'nu-suggest', onclick: () => { pw.value = suggestPassword(); } }, 'Suggest a password'), add),
+    h('p.muted.small', accessReady ? 'Access: each group of tabs is None (hidden), View (read only) or Edit (read & write). ' : '', 'Read only: can look at everything but cannot change anything. Read & write: the normal planner. Admin: also manages users, archives and deletes SOs.',
       reportsReady ? ' Can build reports: may add their own report sub-tabs and share them (admins always can).' : ''));
   return card;
 }

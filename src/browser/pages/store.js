@@ -4,6 +4,7 @@
 // pick another, and "Download filled file" writes Remarks + Team Leader (Mr. Arif) into the store's own file, ready to send back.
 // Depends on: db, ui, files, allOrders, handoff, styledExcel (ExcelJS), lib/storeStock. Route: #/store.
 import { db } from '../db.js';
+import { canWriteTab } from '../../lib/tabGroups.js';
 import { h, clear, dropZone, loadingView, helpNote } from '../ui.js';
 import { readWorkbookGrid, downloadBlob } from '../files.js';
 import { readOrders } from '../allOrders.js';
@@ -19,7 +20,7 @@ let lastFile = null;   // the store's file dropped in this visit: "Download fill
 const stockSheet = (grids) => Object.values(grids).find((g) => isStockGrid(g)) ?? null;
 
 export async function render(el, _params, me) {
-  const readOnly = !!me?.read_only && !me?.is_admin;
+  const readOnly = !canWriteTab(me, 'store');   // read-only role, or View level for this group (lib/tabGroups.js)
   const input = h('input', { type: 'file', accept: '.xlsx,.xls', hidden: true });
   const msg = h('div'), box = h('div.store-box');
   let stock = null, list = [], show = 'all', text = '';

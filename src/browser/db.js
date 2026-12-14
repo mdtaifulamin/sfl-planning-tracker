@@ -3,9 +3,11 @@
 // Pages import { db } from here and call e.g. db.getOrder(soNo); they never talk to Supabase directly.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { createDemoDb } from './dbDemo.js';
+import { guardWrites } from './writeGuard.js';
 
 const forceDemo = new URLSearchParams(globalThis.location?.search ?? '').has('demo');
 
-export const db = SUPABASE_URL && !forceDemo
+// guardWrites: a person with View-only access to a group of tabs is refused at once when a screen tries to save there (the database refuses too)
+export const db = guardWrites(SUPABASE_URL && !forceDemo
   ? (await import('./dbSupabase.js')).createSupabaseDb(SUPABASE_URL, SUPABASE_ANON_KEY)
-  : createDemoDb({ persist: true });
+  : createDemoDb({ persist: true }));

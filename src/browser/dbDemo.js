@@ -4,6 +4,7 @@
 // with the same who-sees-what rules as the database).
 
 import { flagsOf, checkNewUser, checkPassword } from '../lib/userRoles.js';
+import { cleanTabAccess } from '../lib/tabGroups.js';
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
 import { isCommonItem } from '../lib/commonItems.js';
 import { flagKey } from '../lib/checks.js';
@@ -65,7 +66,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
     mode: 'demo',
     async signIn(email) {
       user = data.profiles.find((p) => p.email === email || p.name === email);
-      if (!user) { user = { user_id: uid(), name: email, is_admin: admin }; data.profiles.push(user); }
+      if (!user) { user = { user_id: uid(), name: email, is_admin: admin, tab_access: null }; data.profiles.push(user); }
       save(); rememberUser();
       return { user };
     },
@@ -206,19 +207,22 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
         const bad = checkNewUser(payload); if (bad) throw new Error(bad);
         const email = payload.email.trim().toLowerCase();
         if (data.profiles.some((p) => p.email === email || p.name === email)) throw new Error('A user with this email already exists.');
-        const p = { user_id: uid(), name: payload.name?.trim() || email, email, ...flagsOf(payload.role), password: payload.password };
+        const p = { user_id: uid(), name: payload.name?.trim() || email, email, ...flagsOf(payload.role), tab_access: cleanTabAccess(payload.tab_access), password: payload.password };   // tab_access null = follow the role
         data.profiles.push(p); save(); return { ok: true, userId: p.user_id };
       }
       const target = data.profiles.find((p) => p.user_id === payload.userId);
       if (!target) throw new Error('User not found.');
       if (action === 'setPassword') { const bad = checkPassword(payload.password); if (bad) throw new Error(bad); target.password = payload.password; }
-      else if (action === 'setRole' || action === 'set-role') {   // role and/or can_build ("Can build reports"), like the admin-users function
+      else if (action === 'setRole' || action === 'set-role') {   // role and/or can_build ("Can build reports") and/or tab_access (null = same as role), like the admin-users function
         const hasRole = payload.role !== undefined && payload.role !== null;
+        const hasAccess = payload.tab_access !== undefined;
         if (hasRole && !['admin', 'editor', 'viewer'].includes(payload.role)) throw new Error('Choose a role.');
-        if (!hasRole && typeof payload.can_build !== 'boolean') throw new Error('Choose a role.');
+        if (!hasRole && !hasAccess && typeof payload.can_build !== 'boolean') throw new Error('Choose a role.');
+        const access = hasAccess ? cleanTabAccess(payload.tab_access) : undefined;   // throws in plain words for an unknown group or level
         if (hasRole && target.user_id === user.user_id && payload.role !== 'admin') throw new Error('You cannot take your own admin rights away. Ask another admin.');
         if (hasRole) Object.assign(target, flagsOf(payload.role));
         if (typeof payload.can_build === 'boolean') target.can_build_reports = payload.can_build;
+        if (hasAccess) target.tab_access = access;
       } else if (action === 'remove') {
         if (target.user_id === user.user_id) throw new Error('You cannot remove yourself.');
         data.profiles = data.profiles.filter((p) => p !== target);

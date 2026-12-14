@@ -14,7 +14,7 @@ export async function render(el) {
       showError(err, null);
       try {
         await db.signIn(email, form.password.value);
-        location.hash = '#/orders';
+        location.hash = '#/';   // app.js sends them to the first tab they may see
       } catch (ex) { showError(err, ex.message === 'Invalid login credentials' ? 'Wrong email or password' : ex); }
     },
   },

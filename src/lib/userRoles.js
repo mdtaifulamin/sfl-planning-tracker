@@ -1,5 +1,6 @@
 // userRoles.js — the three kinds of user and the checks for adding one. Admin: everything, plus managing users. Read & write: the normal planner.
 // Read only: may look at everything, cannot change anything (the database refuses, supabase/updates/2026-12-12-user-roles.sql).
+// A user can also have per-group access (profiles.tab_access, lib/tabGroups.js), which decides tab by tab; the role is what they follow while that is empty.
 // Depends on: nothing. Used by: pages/settings.js, dbDemo.js, supabase/functions/admin-users (same rules, copied there).
 
 export const ROLES = [['admin', 'Admin (read, write, manage users)'], ['editor', 'Read & write'], ['viewer', 'Read only']];

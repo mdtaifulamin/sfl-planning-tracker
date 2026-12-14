@@ -105,6 +105,12 @@ their monthly credits.)
   with the new code of `supabase/functions/admin-users/index.ts` (section below) so the tick can be saved. Then, in Settings › Users, tick
   **Can build reports** for each planner who may make reports (admins always can; read-only users never can). Until the script is run, each
   screen shows a grey "Reports – waiting for database update" pill and the tick is hidden; everything else works as before.
+- **Tab access (which groups of tabs each user sees and may change):** `supabase/updates/2026-12-23-tab-access.sql` (safe to run twice; run it **after** the user roles and custom reports scripts),
+  then deploy the `admin-users` function again with the new code of `supabase/functions/admin-users/index.ts` (section below) so the Access boxes can be saved. Then, in
+  Settings › Users, press **Access** on a user (or use the boxes of *Add a user*): five groups (Planning, Pre-production, Uploads, Fabric & Store, Shipping), each
+  **None** (tabs hidden) · **View** (read only) · **Edit** (read & write); **Same as role** goes back to the old behaviour. Existing users stay as they are until you change them.
+  What is locked: the database refuses saves in a group the user has only View / None (per table; a table shared by two groups needs Edit in either). What is only hidden: reading,
+  because the screens share data, so a hidden tab is hidden in the app, not in the database. Until the script is run the Access boxes are hidden.
 - **Speed (indexes):** `supabase/updates/2026-12-15-indexes.sql`.
 - **Balance adjustment (Shipments file sheet, Bal. adj. column):** `supabase/updates/2026-12-14-balance-adjust.sql`.
 - **SAP consumption (BOM upload):** `supabase/updates/2026-12-13-sap-consumption.sql`. Then drop the SAP BOM export on the Upload screen: its consumption per dozen shows on the Fabric screen (Cons./dz) and the Shipments file sheet, and each shipment's fabric = SAP consumption × qty ÷ 12 for those fabrics.

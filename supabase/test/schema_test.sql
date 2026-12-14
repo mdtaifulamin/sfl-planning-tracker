@@ -264,6 +264,83 @@ do $$ begin insert into buyers (name) values ('ADMIN CAN WRITE'); delete from bu
 reset role; update profiles set read_only = false where user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b');
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 do $$ begin insert into buyers (name) values ('PLANNER CAN WRITE'); delete from buyers where name = 'PLANNER CAN WRITE'; end $$;
+
+-- ───── Tab access (2026-12-23): per-group levels. B = planner. NULL tab_access = the old behaviour; custom access limits WRITES per table (reads are not limited) ─────
+do $$ begin
+  if group_level('planning') <> 'edit' or group_level('shipping') <> 'edit' then raise exception 'no custom access should follow the role (edit)'; end if;
+  if not can_write_table('shipment_uploads') or not can_write_table('store_stock') then raise exception 'no custom access should write every table'; end if;
+end $$;
+reset role; update profiles set read_only = true where user_id = '00000000-0000-0000-0000-00000000000b'; set role authenticated;
+do $$ begin if group_level('shipping') <> 'view' or can_write_table('shipment_uploads') then raise exception 'a read-only role with no custom access should be view everywhere'; end if; end $$;
+reset role; update profiles set read_only = false where user_id = '00000000-0000-0000-0000-00000000000b';
+insert into shipment_uploads (file_name) values ('TA admin row'); insert into forecast_columns (name, kind) values ('TA col', 'text'); insert into fabrics (style_id, material, required) select id, 'TA fabric', 1 from styles limit 1;   -- rows to try to change (inserted as the superuser)
+update profiles set tab_access = '{"planning":"edit","shipping":"view"}' where user_id = '00000000-0000-0000-0000-00000000000b';
+do $$ begin begin update profiles set tab_access = '{"bogus":"edit"}' where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'an unknown group was accepted';
+  exception when check_violation then null; end;
+  begin update profiles set tab_access = '{"planning":"admin"}' where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'an unknown level was accepted';
+  exception when check_violation then null; end;
+  begin update profiles set tab_access = '["planning"]' where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a list was accepted';
+  exception when check_violation then null; end; end $$;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ declare n int; begin   -- Planning = edit, Shipping = view, the rest = none
+  if group_level('planning') <> 'edit' or group_level('shipping') <> 'view' or group_level('uploads') <> 'none' or group_level('preproduction') <> 'none' then raise exception 'wrong group levels'; end if;
+  insert into sap_consumption (style_name, material, qty_per_dozen) values ('TA', '1', 1); delete from sap_consumption where style_name = 'TA';   -- Planning table: allowed
+  update styles set merchandiser = 'TA' where sap_name = 'PADDY PROX6736';                                                                       -- styles: Planning OR Shipping, Planning is edit
+  begin update shipment_uploads set line_count = 5; raise exception 'a Shipping view user updated a shipments table'; exception when insufficient_privilege then null; end;
+  begin insert into shipment_uploads (file_name) values ('TA'); raise exception 'a Shipping view user inserted into a shipments table'; exception when insufficient_privilege then null; end;
+  begin delete from forecast_columns; raise exception 'a Shipping view user deleted from a forecast table'; exception when insufficient_privilege then null; end;
+  begin insert into store_stock (row_no, material, qty) values (1, 'TA', 1); raise exception 'a user with no Fabric & Store access wrote store stock'; exception when insufficient_privilege then null; end;
+  begin insert into fabric_receipts (fabric_id, posting_date, qty) select id, current_date, 1 from fabrics limit 1; raise exception 'a user with no Uploads / Fabric & Store access wrote receipts'; exception when insufficient_privilege then null; end;
+  begin insert into preproduction (style_id, operations) select id, 'TA' from styles limit 1; raise exception 'a user with no Pre-production access wrote it'; exception when insufficient_privilege then null; end;
+  select count(*) into n from shipment_uploads; if n < 1 then raise exception 'reads are not limited: the view user should still read the table'; end if;
+  select count(*) into n from store_stock; select count(*) into n from preproduction;   -- a None group is still readable by the database (hidden in the app only)
+  begin update profiles set tab_access = null where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a user lifted their own tab access';
+  exception when insufficient_privilege then null; end;
+  begin update profiles set is_admin = true where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'a user made themselves admin';
+  exception when insufficient_privilege then null; end;
+  update profiles set name = name where user_id = '00000000-0000-0000-0000-00000000000b';   -- their own name is still theirs
+end $$;
+-- the guard trigger holds even when a column grant is widened by mistake
+reset role; grant update (tab_access, read_only) on profiles to authenticated; set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  begin update profiles set tab_access = null where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'the guard trigger did not stop a self change';
+  exception when insufficient_privilege then if sqlerrm not like 'Only an admin%' then raise exception 'not the guard trigger: %', sqlerrm; end if; end;
+  begin update profiles set read_only = true where user_id = '00000000-0000-0000-0000-00000000000b'; raise exception 'the guard trigger did not stop read_only';
+  exception when insufficient_privilege then if sqlerrm not like 'Only an admin%' then raise exception 'not the guard trigger: %', sqlerrm; end if; end;
+end $$;
+reset role; revoke update (tab_access, read_only) on profiles from authenticated;
+-- Shipping = edit and Planning = none: the other way round
+update profiles set tab_access = '{"shipping":"edit","fabric_store":"view"}' where user_id = '00000000-0000-0000-0000-00000000000b';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  insert into shipment_uploads (file_name) values ('TA shipping'); update shipment_uploads set line_count = 7 where file_name = 'TA shipping'; delete from forecast_columns;   -- (shipments tables: only an admin deletes)
+  update styles set merchandiser = 'TA2' where sap_name = 'PADDY PROX6736';   -- styles is also a Shipping table (Shipments sheet)
+  begin insert into sap_consumption (style_name, material, qty_per_dozen) values ('TA', '1', 1); raise exception 'a user with no Planning access wrote a Planning table'; exception when insufficient_privilege then null; end;
+  begin insert into store_stock (row_no, material, qty) values (1, 'TA', 1); raise exception 'a Fabric & Store view user wrote store stock'; exception when insufficient_privilege then null; end;
+  begin insert into buyers (name) values ('TA'); null; exception when insufficient_privilege then raise exception 'a user with Edit somewhere should write an unlisted table'; end;
+  delete from buyers where name = 'TA';
+end $$;
+-- everything None: cannot write anything, can still look (the database does not hide reads)
+reset role; update profiles set tab_access = '{}' where user_id = '00000000-0000-0000-0000-00000000000b'; set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  if can_write() or can_write_table('buyers') then raise exception 'all None should write nothing'; end if;
+  begin insert into buyers (name) values ('TA'); raise exception 'all None wrote a buyer'; exception when insufficient_privilege then null; end;
+  if (select count(*) from sales_orders) < 1 then raise exception 'all None should still read'; end if;
+end $$;
+-- an admin with a stray tab_access is still an admin (admins change tab_access through the admin-users function, which has no app user)
+reset role; update profiles set tab_access = '{}' where user_id = '00000000-0000-0000-0000-00000000000a'; set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ begin
+  if group_level('shipping') <> 'edit' or not can_write_table('shipment_uploads') then raise exception 'an admin must always have everything'; end if;
+end $$;
+-- every table of the mapping is guarded by the write trigger
+do $$ declare missing text; begin
+  select string_agg(m.table_name, ', ') into missing from tab_group_tables m
+   where not exists (select 1 from information_schema.triggers t where t.event_object_table = m.table_name and t.trigger_name = 'aa_read_only');
+  if missing is not null then raise exception 'tables in tab_group_tables without the write trigger: %', missing; end if;
+end $$;
+-- back to the plain planner for the rest of the checks
+reset role; update profiles set tab_access = null where user_id in ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000a'); delete from shipment_uploads; delete from forecast_columns; delete from fabrics where material = 'TA fabric';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 do $$ declare sid uuid; begin   -- a planner fills pre-production after the PP meeting; the list shows every style with SO and buyer
   select style_id into sid from pp_style_list where so_no = '30003525' and sap_name = 'PADDY PROX6736';
   if sid is null then raise exception 'style missing from pp_style_list'; end if;
