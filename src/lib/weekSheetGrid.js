@@ -74,7 +74,7 @@ export function deliveryBalanceGrid(sheet, period, mode, buyer) {
     : (() => { const { y, m, d } = parts(period); return `Delivery balance: shipment ${d}-${MON[m]}'${String(y).slice(2)}, Buyer: ${buyer}`; })();
   const head = ['SO', 'Style', 'Unit', 'Fabric color', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Item'];
   const grid = [[title, ...Array(head.length - 1).fill('')], head], meta = [{ kind: 'title' }, { kind: 'header' }];
-  const sums = { kg: 0, yd: 0, collar: 0 };   // balance totals at the bottom (owner, 14 Dec 2026): kg, yd, collar pieces
+  const sums = { kg: 0, yd: 0, Collar: 0, Neck: 0, Bottom: 0 };   // balance totals at the bottom (owner, 14 Dec 2026): kg, yd, then collar, neck and bottom pieces
   for (const b of sheet.blocks) {
     const open = b.fabrics.filter((f) => f.deliBal > OPEN_LIMIT);
     if (!open.length) continue;
@@ -82,7 +82,8 @@ export function deliveryBalanceGrid(sheet, period, mode, buyer) {
       grid.push([soShort(b.soNo), b.styleName, f.unit, withPart(f.description) || f.material, f.fabricQty, f.received, f.adjust ? f.adjust : '', f.deliBal, f.itemType ?? '']);
       meta.push({ kind: f.isTrim ? 'trim' : 'line' });
       const unit = String(f.unit ?? '').trim().toUpperCase();
-      if (fabricPart(f.description) === 'Collar') sums.collar += f.deliBal;
+      const part = fabricPart(f.description);
+      if (part in sums) sums[part] += f.deliBal;
       else if (unit === 'KG') sums.kg += f.deliBal;
       else if (/^YDS?$/.test(unit)) sums.yd += f.deliBal;
     }
@@ -91,7 +92,7 @@ export function deliveryBalanceGrid(sheet, period, mode, buyer) {
   }
   const r3 = (n) => Math.round(n * 1000) / 1000;
   grid.push(Array(head.length).fill('')); meta.push({ kind: 'gap' });
-  for (const [label, unit, v] of [['KG balance total', 'KG', sums.kg], ['YD balance total', 'YD', sums.yd], ['Collar balance total', 'PC', sums.collar]]) {
+  for (const [label, unit, v] of [['KG balance total', 'KG', sums.kg], ['YD balance total', 'YD', sums.yd], ['Collar balance total', 'PC', sums.Collar], ['Neck balance total', 'PC', sums.Neck], ['Bottom balance total', 'PC', sums.Bottom]]) {
     grid.push(['', label, unit, '', '', '', '', r3(v), '']); meta.push({ kind: 'total' });
   }
   return { name: 'Summary', grid, meta };

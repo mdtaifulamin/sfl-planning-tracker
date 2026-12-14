@@ -98,6 +98,8 @@ test('Delivery balance summary: only fabric rows still to deliver (trims too), t
     ['', 'KG balance total', 'KG', '', '', '', '', 203.87, ''],
     ['', 'YD balance total', 'YD', '', '', '', '', 12.5, ''],
     ['', 'Collar balance total', 'PC', '', '', '', '', 540, ''],
+    ['', 'Neck balance total', 'PC', '', '', '', '', 0, ''],
+    ['', 'Bottom balance total', 'PC', '', '', '', '', 27.3, ''],
   ]);
-  assert.deepEqual(g.meta.slice(2).map((m) => m.kind), ['line', 'trim', 'total', 'trim', 'line', 'gap', 'total', 'total', 'total']);
+  assert.deepEqual(g.meta.slice(2).map((m) => m.kind), ['line', 'trim', 'total', 'trim', 'line', 'gap', 'total', 'total', 'total', 'total', 'total']);
 });

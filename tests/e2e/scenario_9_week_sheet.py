@@ -109,10 +109,10 @@ def check_week_sheet_typed_boxes_corrections_and_totals(page, base, fx):
     d = wb['Summary']
     assert [c.value for c in d[2]] == ['SO', 'Style', 'Unit', 'Fabric color', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Item']
     alld = [r for r in d.iter_rows(min_row=3, values_only=True) if any(v is not None for v in r)]
-    # the last three rows are the balance totals: kg, yd and collar pieces (owner, 14 Dec 2026)
-    assert [r[1] for r in alld[-3:]] == ['KG balance total', 'YD balance total', 'Collar balance total'], alld[-4:]
-    assert all(isinstance(r[7], (int, float)) for r in alld[-3:]), alld[-3:]
-    drows = alld[:-3]
+    # the last five rows are the balance totals: kg, yd, collar, neck, bottom (owner, 14 Dec 2026)
+    assert [r[1] for r in alld[-5:]] == ['KG balance total', 'YD balance total', 'Collar balance total', 'Neck balance total', 'Bottom balance total'], alld[-6:]
+    assert all(isinstance(r[7], (int, float)) for r in alld[-5:]), alld[-5:]
+    drows = alld[:-5]
     assert drows and all((r[7] or 0) > 0.5 for r in drows), drows[:5]
 
     # next week with lines (SO-3398 is not in the app: greyed, no fabric rows)
