@@ -80,18 +80,24 @@ test('Delivery balance summary: only fabric rows still to deliver (trims too), t
       { unit: 'KG', description: 'SD PIQUE 200 (100 WHITE)', fabricQty: 500, received: 500, adjust: 0, deliBal: 0, itemType: 'Polo', isTrim: false },
       { unit: 'PC', description: 'YD LY TIP (HB/101 WHITE)CO', fabricQty: 692.11, received: 152.11, adjust: 0, deliBal: 540, itemType: 'Polo', isTrim: true }] },
     { soNo: '30003398', styleName: 'H-SKILES 100', total: { fabricQty: 900, received: 900, adjust: 0, deliBal: 0 }, fabrics: [
-      { unit: 'PC', description: 'YD LY JACQ (001 BLACK)BO', fabricQty: 27.3, received: 0, adjust: 0, deliBal: 27.3, itemType: 'Jacket', isTrim: true }] },
+      { unit: 'PC', description: 'YD LY JACQ (001 BLACK)BO', fabricQty: 27.3, received: 0, adjust: 0, deliBal: 27.3, itemType: 'Jacket', isTrim: true },
+      { unit: 'YD', description: 'LINING (001 BLACK)', fabricQty: 20, received: 7.5, adjust: 0, deliBal: 12.5, itemType: 'Jacket', isTrim: false }] },
     { soNo: '30003421', styleName: 'DONE', total: { fabricQty: 10, received: 10, adjust: 0, deliBal: 0 }, fabrics: [
       { unit: 'KG', description: 'X', fabricQty: 10, received: 10, adjust: 0, deliBal: 0, itemType: 'Tee', isTrim: false }] },
   ] };
   const g = deliveryBalanceGrid(sheet, '2026-12-07', 'week', 'HUGO BOSS');
-  assert.equal(g.name, 'Delivery balance');
+  assert.equal(g.name, 'Summary');
   assert.deepEqual(g.grid[1], ['SO', 'Style', 'Unit', 'Fabric color', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Item']);
   assert.deepEqual(g.grid.slice(2), [
     [3398, 'C-PARRIS 80', 'KG', 'SD PIQUE 200 (203 COFFEE BEAN)', 394.34, 190.47, '', 203.87, 'Polo'],
     [3398, 'C-PARRIS 80', 'PC', 'YD LY TIP (HB/101 WHITE)CO – Collar', 692.11, 152.11, '', 540, 'Polo'],
     ['', 'C-PARRIS 80 Total', '', '', 3403.94, 3147.05, '', 256.89, ''],
     [3398, 'H-SKILES 100', 'PC', 'YD LY JACQ (001 BLACK)BO – Bottom', 27.3, 0, '', 27.3, 'Jacket'],
+    [3398, 'H-SKILES 100', 'YD', 'LINING (001 BLACK)', 20, 7.5, '', 12.5, 'Jacket'],
+    ['', '', '', '', '', '', '', '', ''],
+    ['', 'KG balance total', 'KG', '', '', '', '', 203.87, ''],
+    ['', 'YD balance total', 'YD', '', '', '', '', 12.5, ''],
+    ['', 'Collar balance total', 'PC', '', '', '', '', 540, ''],
   ]);
-  assert.deepEqual(g.meta.slice(2).map((m) => m.kind), ['line', 'trim', 'total', 'trim']);
+  assert.deepEqual(g.meta.slice(2).map((m) => m.kind), ['line', 'trim', 'total', 'trim', 'line', 'gap', 'total', 'total', 'total']);
 });

@@ -105,10 +105,14 @@ def check_week_sheet_typed_boxes_corrections_and_totals(page, base, fx):
     assert not [m for m in ws.merged_cells.ranges if m.min_col <= 2 and m.min_row > 2], ws.merged_cells.ranges   # and no merged cells down them
     assert str(wb['Fabrics']['A1'].value).startswith("Shipment: 28-Dec'26, Buyer: ")
     # 3rd sheet: Delivery balance (fabric rows still to deliver + style totals)
-    assert wb.sheetnames[2] == 'Delivery balance', wb.sheetnames
-    d = wb['Delivery balance']
+    assert wb.sheetnames[2] == 'Summary', wb.sheetnames
+    d = wb['Summary']
     assert [c.value for c in d[2]] == ['SO', 'Style', 'Unit', 'Fabric color', 'Fabric QTY', 'Received', 'Bal. adj.', 'Deli. Bal', 'Item']
-    drows = [r for r in d.iter_rows(min_row=3, values_only=True) if any(v is not None for v in r)]
+    alld = [r for r in d.iter_rows(min_row=3, values_only=True) if any(v is not None for v in r)]
+    # the last three rows are the balance totals: kg, yd and collar pieces (owner, 14 Dec 2026)
+    assert [r[1] for r in alld[-3:]] == ['KG balance total', 'YD balance total', 'Collar balance total'], alld[-4:]
+    assert all(isinstance(r[7], (int, float)) for r in alld[-3:]), alld[-3:]
+    drows = alld[:-3]
     assert drows and all((r[7] or 0) > 0.5 for r in drows), drows[:5]
 
     # next week with lines (SO-3398 is not in the app: greyed, no fabric rows)
