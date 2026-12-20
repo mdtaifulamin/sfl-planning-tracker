@@ -11,6 +11,7 @@ import { parseShipDates } from '../../lib/parseShipDates.js';
 import { parsePrices } from '../../lib/parsePrices.js';
 import { parseFabricBooking } from '../../lib/parseFabricBooking.js';
 import { groupImport } from '../../lib/importRows.js';
+import { cancelledSet, skipCancelled } from '../../lib/cancelledPos.js';
 import { diffImport } from '../../lib/importDiff.js';
 import { bookingFileCard, orderSummary } from './bookingFileCard.js';
 import { findMismatches } from '../../lib/checks.js';
@@ -124,6 +125,11 @@ export async function render(el) {
       fabrics = parseFabricBooking(files.fabric.rows);
     } catch (ex) { return showError(err, ex); }
     const group = groupImport({ sapLines, priceLines, fabrics });
+    // POs cancelled on this SO are skipped, even when the files still list them
+    const cancelled = cancelledSet(await db.getCancelledPos(group.so));
+    const skipped = skipCancelled(group, cancelled);
+    const notCancelled = (l) => !cancelled.has(String(l.poNo ?? '').trim());
+    sapLines = sapLines.filter(notCancelled); priceLines = priceLines.filter(notCancelled);
     const existing = await db.getOrder(group.so);
     const flags = findMismatches({ sapLines, priceLines, poDocs: [] }).filter((f) => f.kind !== 'po_missing_pdf');
 
@@ -131,6 +137,7 @@ export async function render(el) {
     result.append(h('div.card', { id: 'import-summary' },
       h('h2', `SO ${group.so} — ${group.styles.length} styles — ${fmt.qty(total)} pcs`),
       group.errors.map((e) => h('div.notice.bad', e)),
+      skipped.length ? h('div.notice.warn', `Skipped cancelled PO${skipped.length > 1 ? 's' : ''}: ${skipped.map((k) => `${k.poNo} (${k.lines} lines)`).join(', ')}. They stay off this SO; Restore them on the Edit data screen if needed.`) : null,
       h('table', h('thead', h('tr', ['Style', 'Colors', 'POs', 'Qty', 'Fabric lines', 'Fabric lines without color code'].map((t) => h('th', t)))),
         h('tbody', group.styles.map((s) => h('tr',
           h('td', s.sapName),
