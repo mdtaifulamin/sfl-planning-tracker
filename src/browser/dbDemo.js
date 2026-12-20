@@ -7,6 +7,7 @@ import { flagsOf, checkNewUser, checkPassword } from '../lib/userRoles.js';
 import { cleanTabAccess } from '../lib/tabGroups.js';
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
 import { isCommonItem } from '../lib/commonItems.js';
+import { cancelledSet, withoutCancelled } from '../lib/cancelledPos.js';
 import { flagKey } from '../lib/checks.js';
 
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2)}${Date.now()}`);
@@ -30,7 +31,7 @@ function emptyData() {
     color_links: [], flags: [], profiles: [], style_aliases: [], fabric_receipts: [], daily_progress: [], archive_log: [],
     shipment_uploads: [], shipment_plan_lines: [], shipment_changes: [], shipment_line_notes: [], shipment_fabric_notes: [], sewing_notes: [], sewing_line_notes: [],
     shipped_uploads: [], shipped_qty: [], shipped_column_maps: {}, shipped_style_aliases: {}, forecast_corrections: {}, forecast_columns: [], forecast_cells: [], removed_fabrics: [],
-    custom_reports: [],
+    custom_reports: [], cancelled_pos: [],
   };
 }
 
@@ -134,12 +135,15 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       need();
       const buyer = data.buyers.find((b) => b.name === buyerName);
       const so = upsert('sales_orders', { so_no: group.so }, { buyer_id: buyer?.id ?? null, status: soByNo(group.so)?.status ?? 'active' });
+      // POs cancelled on this SO stay off it, even when the SAP files still list them
+      const cancelled = cancelledSet((data.cancelled_pos ?? []).filter((c) => c.so_id === so.id));
       for (const st of group.styles) {
         const style = upsert('styles', { so_id: so.id, sap_name: st.sapName }, {});
         if (style.cut_pct === undefined) Object.assign(style, { cut_pct: 4, sew_pct: 3 });
-        const keep = new Set(st.lines.map((l) => l.sap_item));
+        const lines = withoutCancelled(st.lines, cancelled);
+        const keep = new Set(lines.map((l) => l.sap_item));
         data.sap_lines = data.sap_lines.filter((l) => l.style_id !== style.id || keep.has(l.sap_item));
-        for (const l of st.lines) upsert('sap_lines', { style_id: style.id, sap_item: l.sap_item }, { ...l });
+        for (const l of lines) upsert('sap_lines', { style_id: style.id, sap_item: l.sap_item }, { ...l });
         for (const f of st.fabrics) {
           // SAP's excess fills a new fabric line once; the planner's own excess is never overwritten.
           const isNew = !data.fabrics.some((x) => x.style_id === style.id && x.material === f.material);
@@ -757,6 +761,47 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       save();
     },
 
+    async getCancelledPos(soNo) {
+      need();
+      const so = soByNo(soNo);
+      if (!so) return [];
+      return (data.cancelled_pos ?? []).filter((c) => c.so_id === so.id).map((c) => ({ po_no: c.po_no, reason: c.reason ?? null, updated_at: c.updated_at }))
+        .sort((a, b) => a.po_no.localeCompare(b.po_no));
+    },
+
+    /** The buyer cancelled a PO: it is remembered for this SO (imports skip it), and its SAP lines, PO-PDF data and the planner's own notes on it are removed. Returns how many SAP lines went. */
+    async cancelPo(soNo, poNo, reason = '') {
+      need();
+      const po = String(poNo ?? '').trim();
+      if (!po) throw new Error('Which PO?');
+      const so = soByNo(soNo);
+      if (!so) throw new Error(`SO ${soNo} not found`);
+      const sIds = new Set(data.styles.filter((s) => s.so_id === so.id).map((s) => s.id));
+      data.cancelled_pos ??= [];
+      upsert('cancelled_pos', { so_id: so.id, po_no: po }, { reason: String(reason ?? '').trim() || null });
+      const before = data.sap_lines.length;
+      data.sap_lines = data.sap_lines.filter((l) => !(sIds.has(l.style_id) && String(l.po_no ?? '').trim() === po));
+      const poIds = new Set(data.pos.filter((p) => sIds.has(p.style_id) && p.po_no === po).map((p) => p.id));
+      const itIds = new Set(data.po_items.filter((i) => poIds.has(i.po_id)).map((i) => i.id));
+      data.po_item_qty = data.po_item_qty.filter((q) => !itIds.has(q.po_item_id));
+      data.po_items = data.po_items.filter((i) => !poIds.has(i.po_id));
+      data.pos = data.pos.filter((p) => !poIds.has(p.id));
+      data.line_edits = (data.line_edits ?? []).filter((e) => !(sIds.has(e.style_id) && e.po_no === po));
+      data.sewing_line_notes = (data.sewing_line_notes ?? []).filter((r) => !(sIds.has(r.style_id) && r.po_no === po));
+      data.color_links = data.color_links.filter((c) => !(sIds.has(c.style_id) && c.target_kind === 'po' && String(c.target_ref).startsWith(`${po}|`)));
+      save();
+      return before - data.sap_lines.length;
+    },
+
+    /** Takes a PO off the cancelled list: the next SAP import brings its lines back. */
+    async restoreCancelledPo(soNo, poNo) {
+      need();
+      const so = soByNo(soNo);
+      if (!so) return;
+      data.cancelled_pos = (data.cancelled_pos ?? []).filter((c) => !(c.so_id === so.id && c.po_no === String(poNo ?? '').trim()));
+      save();
+    },
+
     async deleteOrder(soNo) {
       need();
       if (!user.is_admin) throw new Error('Only an admin can delete an order');
@@ -774,6 +819,7 @@ export function createDemoDb({ admin = true, persist = false } = {}) {
       data.style_aliases = (data.style_aliases ?? []).filter((a) => a.so_id !== so.id);
       data.styles = data.styles.filter((s) => !sIds.has(s.id));
       data.flags = data.flags.filter((f) => f.so_id !== so.id);
+      data.cancelled_pos = (data.cancelled_pos ?? []).filter((c) => c.so_id !== so.id);
       data.sales_orders = data.sales_orders.filter((s) => s.id !== so.id);
       save();
     },
