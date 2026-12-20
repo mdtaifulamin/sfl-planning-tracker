@@ -13,6 +13,7 @@ import { parseShipDates } from '../../lib/parseShipDates.js';
 import { parsePrices } from '../../lib/parsePrices.js';
 import { parseFabricBooking } from '../../lib/parseFabricBooking.js';
 import { groupImport } from '../../lib/importRows.js';
+import { cancelledSet, skipCancelled } from '../../lib/cancelledPos.js';
 import { diffImport } from '../../lib/importDiff.js';
 import { diffFabrics } from '../../lib/soUpdate.js';
 import { findMismatches } from '../../lib/checks.js';
@@ -91,6 +92,7 @@ export async function render(el, { soNo }) {
       if (!sapLines) throw new Error('Drop the ship-date file too: the price file alone cannot update the lines.');
       sameSo(sapLines, 'ship-date file');
       const group = groupImport({ sapLines, priceLines, fabrics: [] });
+      const skipped = skipCancelled(group, cancelledSet(await db.getCancelledPos(soNo)));   // POs cancelled on this SO stay off it
       const key = (style) => (l) => `${style}|${l.sap_item}`;
       const saved = order.styles.flatMap((s) => s.sap_lines.map((l) => ({ ...l, ...(l._raw ?? {}), _k: key(s.sap_name)(l) })));
       const incoming = group.styles.flatMap((s) => s.lines.map((l) => ({ ...l, _k: key(s.sapName)(l) })));
@@ -99,6 +101,7 @@ export async function render(el, { soNo }) {
       const n = d.added.length + d.removed.length + d.changed.length;
       shipBox.append(h('div', { className: `notice ${n ? 'warn' : 'ok'}` }, n ? `${d.added.length} new lines, ${d.removed.length} removed lines, ${d.changed.length} changed lines.` : 'No changes compared with what is saved.'),
         d.changed.slice(0, 60).map((c) => h('div.small', `${c.after._k}: ${fields.filter((f) => String(c.before[f] ?? '') !== String(c.after[f] ?? '')).map((f) => `${f} ${c.before[f]} → ${c.after[f]}`).join(', ')}`)),
+        skipped.length ? h('div.notice.warn', `Skipped cancelled PO${skipped.length > 1 ? 's' : ''}: ${skipped.map((k) => `${k.poNo} (${k.lines} lines)`).join(', ')}.`) : null,
         d.removed.length ? h('div.notice.bad', 'Lines that are no longer in the file are deleted from this SO when you save.') : '');
       if (n) { const go = h('button.primary', { id: 'upd-ship-save', onclick: async () => {
         go.disabled = true;
