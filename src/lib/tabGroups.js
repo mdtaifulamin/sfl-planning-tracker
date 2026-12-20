@@ -114,6 +114,7 @@ export const WRITE_GROUPS = {
   restoreOrderRaw: ['planning'], logArchive: ['planning'], markRestored: ['planning'], setReadyManual: ['planning'], deleteOrder: ['planning'],
   removeFabric: ['planning'], restoreFabric: ['planning'], saveSewingNote: ['planning'], saveSewingLines: ['planning'], saveSewingLineInputs: ['planning'],
   clearSewingLineInputs: ['planning'], saveLineEdit: ['planning'], clearLineEdit: ['planning'],
+  cancelPo: ['planning'], restoreCancelledPo: ['planning'],
   saveAlias: ['planning', 'uploads'], setSewInput: ['planning', 'uploads'],
   setStyleItemType: ['planning', 'shipping'], setMerchandiser: ['planning', 'shipping'],
   setFabricExpectedRange: ['planning', 'shipping'], setFabricExpectedDelivery: ['planning', 'shipping'],
