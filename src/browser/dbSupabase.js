@@ -4,6 +4,7 @@
 
 import { applyLineEdits, validateEdit } from '../lib/lineEdits.js';
 import { isCommonItem } from '../lib/commonItems.js';
+import { cancelledSet, withoutCancelled } from '../lib/cancelledPos.js';
 import { flagKey } from '../lib/checks.js';
 import { RESTORE_TABLES } from '../lib/archiveFile.js';
 import { diffPlans } from '../lib/shipmentDiff.js';
@@ -31,6 +32,14 @@ export function createSupabaseDb(url, key) {
     const out = [];
     for (const part of chunks(rows)) out.push(...ok(await sb.from(table).upsert(part, { onConflict }).select()));
     return out;
+  };
+
+  // cancelled POs (supabase/updates/2026-12-24-cancelled-pos.sql): until that script has been run the table is missing; reading it then gives an empty list
+  const CANCELLED_SQL = 'The cancelled-PO table is not in the database yet: run supabase/updates/2026-12-24-cancelled-pos.sql in the Supabase SQL Editor.';
+  const cancelledRows = async (soId) => {
+    const res = await sb.from('cancelled_pos').select('po_no, reason, updated_at').eq('so_id', soId).order('po_no');
+    if (res.error) { if (/cancelled_pos/.test(res.error.message ?? '')) return []; throw res.error; }
+    return res.data;
   };
 
   /** Reads every row of a query, 1000 at a time (Supabase returns at most 1000 per request). `make` builds a fresh query each time. */
@@ -88,13 +97,16 @@ export function createSupabaseDb(url, key) {
     async saveImport(group, buyerName = 'HUGO BOSS') {
       const buyer = ok(await sb.from('buyers').select('id').eq('name', buyerName).maybeSingle());
       const [so] = await upsertRows('sales_orders', [{ so_no: group.so, buyer_id: buyer?.id ?? null }], 'so_no');
+      // POs cancelled on this SO stay off it, even when the SAP files still list them
+      const cancelled = cancelledSet(await cancelledRows(so.id));
       for (const st of group.styles) {
         const [style] = await upsertRows('styles', [{ so_id: so.id, sap_name: st.sapName }], 'so_id,sap_name');
+        const lines = withoutCancelled(st.lines, cancelled);
         const existing = ok(await sb.from('sap_lines').select('id, sap_item').eq('style_id', style.id));
-        const keep = new Set(st.lines.map((l) => l.sap_item));
+        const keep = new Set(lines.map((l) => l.sap_item));
         const gone = existing.filter((l) => !keep.has(l.sap_item)).map((l) => l.id);
         for (const part of chunks(gone)) ok(await sb.from('sap_lines').delete().in('id', part));
-        await upsertRows('sap_lines', st.lines.map((l) => ({ ...l, style_id: style.id })), 'style_id,sap_item');
+        await upsertRows('sap_lines', lines.map((l) => ({ ...l, style_id: style.id })), 'style_id,sap_item');
         // SAP's excess fills a new fabric line once; after that the planner's own excess is never overwritten.
         const have = new Set(ok(await sb.from('fabrics').select('material').eq('style_id', style.id)).map((f) => f.material));
         const fresh = st.fabrics.filter((f) => !have.has(f.material)).map((f) => ({ ...f, style_id: style.id }));
@@ -591,6 +603,39 @@ export function createSupabaseDb(url, key) {
     },
     async clearLineEdit(styleId, poNo, colorLabel, field) {
       ok(await sb.from('line_edits').delete().eq('style_id', styleId).eq('po_no', poNo).eq('color_label', colorLabel).eq('field', field));
+    },
+
+    async getCancelledPos(soNo) {
+      const so = ok(await sb.from('sales_orders').select('id').eq('so_no', soNo).maybeSingle());
+      if (!so) return [];
+      return cancelledRows(so.id);
+    },
+
+    /** The buyer cancelled a PO: it is remembered for this SO (imports skip it), and its SAP lines, PO-PDF data and the planner's own notes on it are removed. Returns how many SAP lines went. */
+    async cancelPo(soNo, poNo, reason = '') {
+      const po = String(poNo ?? '').trim();
+      if (!po) throw new Error('Which PO?');
+      const so = ok(await sb.from('sales_orders').select('id').eq('so_no', soNo).maybeSingle());
+      if (!so) throw new Error(`SO ${soNo} not found`);
+      const styleIds = ok(await sb.from('styles').select('id').eq('so_id', so.id)).map((x) => x.id);
+      try { await upsertRows('cancelled_pos', [{ so_id: so.id, po_no: po, reason: String(reason ?? '').trim() || null }], 'so_id,po_no'); }
+      catch (e) { if (/cancelled_pos/.test(e?.message ?? '')) throw new Error(CANCELLED_SQL); throw e; }
+      let removed = 0;
+      if (styleIds.length) {
+        removed = ok(await sb.from('sap_lines').delete().in('style_id', styleIds).eq('po_no', po).select('id')).length;
+        ok(await sb.from('pos').delete().in('style_id', styleIds).eq('po_no', po));          // its items and quantities go with it
+        ok(await sb.from('line_edits').delete().in('style_id', styleIds).eq('po_no', po));
+        ok(await sb.from('sewing_line_notes').delete().in('style_id', styleIds).eq('po_no', po));
+        ok(await sb.from('color_links').delete().in('style_id', styleIds).eq('target_kind', 'po').like('target_ref', `${po}|%`));
+      }
+      return removed;
+    },
+
+    /** Takes a PO off the cancelled list: the next SAP import brings its lines back. */
+    async restoreCancelledPo(soNo, poNo) {
+      const so = ok(await sb.from('sales_orders').select('id').eq('so_no', soNo).maybeSingle());
+      if (!so) return;
+      ok(await sb.from('cancelled_pos').delete().eq('so_id', so.id).eq('po_no', String(poNo ?? '').trim()));
     },
 
     async deleteOrder(soNo) {
