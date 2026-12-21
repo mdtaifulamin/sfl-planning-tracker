@@ -26,6 +26,7 @@ def app():
 def new_page(browser, errors):
     page = browser.new_page(viewport={'width': 1400, 'height': 900}, timezone_id='Asia/Dhaka')
     page.set_default_timeout(8000)
+    page.add_init_script("try { localStorage.setItem('orders-view', 'list'); } catch (e) {}")   # the checks read the Orders table; the card view is the default for people
     page.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
     page.on('console', lambda m: errors.append(f'console.{m.type}: {m.text}') if m.type == 'error' else None)
     return page
