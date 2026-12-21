@@ -15,7 +15,6 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Today", "url": "./#/today", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Forecast", "url": "./#/forecast", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Shipments", "url": "./#/shipments", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Daily uploads", "url": "./#/daily", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
