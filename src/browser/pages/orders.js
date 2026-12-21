@@ -47,7 +47,7 @@ export async function render(el, params, profile) {
     const body = h('tbody', rows.map((o) => {
       const st = shortStyles(o.styles, 4), open = expanded.has(o.so_no);
       return h('tr', { 'data-so': o.so_no },
-        h('td', newSoLayout() ? so(o, 'overview', h('strong', o.so_no)) : h('strong', o.so_no)), h('td', o.buyer),
+        h('td', so(o, 'shipment', h('strong', o.so_no))), h('td', o.buyer),   // the SO number opens its Production screen (owner, 21 Dec 2026)
         h('td.styles', open || !st.more ? o.styles : st.shown, st.more ? [' ', h('a.more', { href: 'javascript:void(0)', onclick: () => { open ? expanded.delete(o.so_no) : expanded.add(o.so_no); draw(); } }, open ? 'show less' : `+ ${st.more} more`)] : ''),
         h('td.num', fmt.qty(o.total_qty)), h('td', fmt.date(o.nearest_ihod)),
         h('td.num', o.open_flags ? h('span.pill.warn', `⚠ ${o.open_flags}`) : h('span.pill.ok', '✓')),

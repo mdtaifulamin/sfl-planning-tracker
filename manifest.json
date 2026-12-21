@@ -3,7 +3,7 @@
   "short_name": "Planning",
   "description": "Shipment, production and raw material planning for Square Fashions.",
   "id": "./",
-  "start_url": "./#/today",
+  "start_url": "./#/orders",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
