@@ -99,10 +99,10 @@ test('checkRecipe: a missing column says "Column missing: X – pick a replaceme
   assert.deepEqual(checkRecipe(null, DATASETS).length, 1);
 });
 
-test('the 7 starter templates: valid against the data sets, and they run on empty data without a warning', () => {
+test('the 8 starter templates: valid against the data sets, and they run on empty data without a warning', () => {
   const list = templates();
   assert.deepEqual(list.map((t) => t.title), ['Fabric short by ship week', 'Cut vs order', 'Open qty by country × ship week', 'Shipment risk this/next week', 'Weekly KPI', 'Print/Emb out vs in',
-    'This month: forecast vs shipped']);
+    'This month: forecast vs shipped', 'Month: shipped and sewing input']);
   const tabs = ['today', 'orders', 'preproduction', 'received', 'store', 'shipments', 'forecast', 'shipped', 'daily'];
   for (const t of list) {
     assert.equal(t.v, RECIPE_V); assert.ok(tabs.includes(t.tab), t.tab); assert.ok(t.title.length <= 40);
@@ -197,4 +197,26 @@ test('the "This month: forecast vs shipped" template: KPIs, bar by style (top 11
   const so1 = tbl.body.find((x) => x.kind === 'sub' && x.groupPath[0] === '1');
   assert.equal(so1.values.shippedTillToday, rows.filter((r) => r.soNo === '1').reduce((s, r) => s + r.shippedTillToday, 0), 'SO subtotal');
   for (const k of ['forecastQty', 'dueTillToday', 'shippedTillToday']) assert.equal(tbl.columns.find((c) => c.key === k).fmt, 'int');
+});
+
+test('the "Month: shipped and sewing input" template: KPIs and an SO › style table of shipped, balance, order qty, sewing input and input balance', async () => {
+  const { DATASETS: REAL } = await import('../src/lib/customReports/datasets.js');
+  const t = templates().find((x) => x.templateId === 'month-ship-sewing');
+  assert.equal(t.tab, 'forecast');
+  assert.deepEqual(checkRecipe(t, REAL), [], 'valid against the real data sets');
+  assert.ok(t.blocks.every((b) => b.dataset === 'forecastVsShipped' && !b.params?.month), 'one data set, always this month unless edited');
+  const cols = REAL.forecastVsShipped.columns;
+  const rows = [
+    { soNo: '1', styleName: 'A', inApp: 'In app', poNos: 'P1', forecastQty: 500, shippedTillToday: 200, balanceMonth: 300, orderQty: 1000, sewInput: 600, inputBalance: 430 },
+    { soNo: '1', styleName: 'B', inApp: 'In app', poNos: 'P2', forecastQty: 100, shippedTillToday: 100, balanceMonth: 0, orderQty: 400, sewInput: 400, inputBalance: 12 },
+    { soNo: null, styleName: 'Not in app', inApp: 'Not in app', poNos: null, forecastQty: 0, shippedTillToday: 9, balanceMonth: -9, orderQty: null, sewInput: null, inputBalance: null },
+  ];
+  const kpis = t.blocks.filter((b) => b.kind === 'kpi').map((b) => runKpi(b, rows, cols, { today: '2026-12-14' }));
+  assert.deepEqual(kpis.map((k) => k.label), ['Forecast this month', 'Shipped till today', 'Balance of month', 'Sewing input (these styles)', 'Input balance (these styles)']);
+  assert.deepEqual(kpis.map((k) => k.value), [600, 309, 291, 1000, 442]);
+  const tbl = runTable(t.blocks.find((b) => b.kind === 'table'), rows, cols, { today: '2026-12-14' });
+  assert.deepEqual(tbl.warnings, []);
+  const grand = tbl.body.at(-1);
+  assert.equal(grand.kind, 'grand');
+  for (const k of ['forecastQty', 'shippedTillToday', 'balanceMonth', 'orderQty', 'sewInput', 'inputBalance']) assert.equal(grand.values[k], rows.reduce((s, r) => s + (r[k] ?? 0), 0), k);
 });
