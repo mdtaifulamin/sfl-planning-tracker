@@ -9,6 +9,9 @@
 // Σ forecast = the plan lines of the month and Σ shipped till today = the shipped rows of the month up to today. Planner corrections of the
 // Forecast tab (per PO, no date) are not used. Price = the style's qty-weighted price of its shipment lines (PO PDF, else SAP), as the
 // Forecast tab: plan qty valued at its PO item's price (else PO, else style), shipped qty at its PO's price (else style). "Today" = loads.today.
+// Sewing (owner, 22 Dec 2026): each app style also carries its Order qty, Sewing input and Input balance as the Production screen shows them (sums of the
+// style's shipment lines: input = the colours' latest sewing input split over the lines, balance = order qty + the style's sewing allowance − input). They are
+// style totals, not only the month's lines. Styles the app does not know have none.
 // Depends on: views, shippedMatch, shipmentWeeks, formula (DIV0), columns, sets/shipmentLines (BASES). Used by: customReports/datasets.js.
 
 import { buildShipmentRows } from '../../views.js';
@@ -55,6 +58,7 @@ export const forecastVsShipped = {
     num('forecastQty', 'Forecast this month', pcs), num('dueTillToday', 'Due till today', pcs), num('shippedTillToday', 'Shipped till today', pcs),
     num('excess', 'Excess shipped', pcs), num('short', 'Short shipped', pcs),
     num('balanceMonth', 'Balance of month', pcs), num('behindToday', 'Behind today', pcs),
+    num('orderQty', 'Order qty (style)', pcs), num('sewInput', 'Sewing input (style)', pcs), num('inputBalance', 'Input balance (style)', pcs),
     num('achievementPct', 'Achievement %', { unit: '%', aggs: ['avg', 'min', 'max'], fmt: 'pct' }),
     num('pricePcs', 'Price / pcs', { ...usd, aggs: ['avg', 'min', 'max'] }),
     num('forecastValue', 'Forecast value', usd), num('shippedValue', 'Shipped value', usd),
@@ -76,8 +80,10 @@ export const forecastVsShipped = {
       for (const s of o.styles) {
         const mine = rows.filter((r) => r.styleId === s.id);
         const all = avgPrices(mine, () => 'style').get('style');
+        const sumOf = (k) => Math.round(mine.reduce((t, r) => t + (Number(r[k]) || 0), 0));
         styles.set(s.id, { soNo: o.so_no, styleName: s.sap_name, inApp: true, item: avgPrices(mine, (r) => `${r.poNo}|${r.itemNo ?? ''}`),
-          po: avgPrices(mine, (r) => r.poNo), price: all === undefined ? null : r3(all) });
+          po: avgPrices(mine, (r) => r.poNo), price: all === undefined ? null : r3(all),
+          orderQty: sumOf('qty'), sewInput: sumOf('sew'), inputBalance: sumOf('sewBalance') });
       }
     }
     const index = buildIndex(orders);
@@ -137,6 +143,7 @@ export const forecastVsShipped = {
       poNos: b.pos.size ? [...b.pos].sort().join(', ') : null,
       forecastQty: b.forecastQty, dueTillToday: b.dueTillToday, shippedTillToday: b.shippedTillToday, excess: b.excess, short: b.short,
       balanceMonth: b.forecastQty - b.shippedTillToday, behindToday: b.dueTillToday - b.shippedTillToday,
+      orderQty: b.orderQty ?? null, sewInput: b.sewInput ?? null, inputBalance: b.inputBalance ?? null,
       achievementPct: b.dueTillToday === 0 ? DIV0 : b.shippedTillToday / b.dueTillToday,
       pricePcs: b.price ?? null,
       forecastValue: b.priced || b.price != null ? r3(b.forecastValue) : null, shippedValue: b.priced || b.price != null ? r3(b.shippedValue) : null,
