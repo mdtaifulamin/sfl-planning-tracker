@@ -238,6 +238,18 @@ export function templates() {
         group: ['soNo'], agg: { pricePcs: 'avg' }, grandTotal: true,
       }),
     ] },
+    // the owner's "shipments of a month: shipped and balance per style, with its sewing input and input balance" (22 Dec 2026): a sub-tab of the Forecast tab.
+    // No month param = the month of today; the report's Month box (in Edit) picks another one.
+    { id: 'month-ship-sewing', title: 'Month: shipped and sewing input', tab: 'forecast', blocks: [
+      ...[['forecastQty', 'Forecast this month'], ['shippedTillToday', 'Shipped till today'], ['balanceMonth', 'Balance of month'], ['sewInput', 'Sewing input (these styles)'], ['inputBalance', 'Input balance (these styles)']]
+        .map(([measure, label], i) => block('kpi', 'forecastVsShipped', { id: `b${i + 1}`, size: 'S', kpi: { measure, agg: 'sum', label, fmt: 'int' } })),
+      block('table', 'forecastVsShipped', {
+        id: 'b6', size: 'L',
+        columns: [col('soNo'), col('styleName'), ...['forecastQty', 'shippedTillToday', 'balanceMonth', 'orderQty', 'sewInput', 'inputBalance'].map((k) => col(k, null, { fmt: 'int' }))],
+        sort: [{ key: 'soNo', dir: 'asc' }, { key: 'styleName', dir: 'asc' }],
+        group: ['soNo'], grandTotal: true,
+      }),
+    ] },
   ];
   return list.map(({ id, title, tab, blocks }) => ({ v: RECIPE_V, templateId: id, title, tab, blocks }));
 }
