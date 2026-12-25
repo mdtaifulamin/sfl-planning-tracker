@@ -171,16 +171,20 @@ test('forecastVsShipped: from the demo store (saved shipped file and alias), the
   assert.equal(r.columns, SET.columns);
 });
 
-test('forecastVsShipped: each app style carries its order qty, sewing input and input balance (Production screen figures); styles the app lacks have none', () => {
+test('forecastVsShipped: each app style carries its order qty and sewing input (Production screen figures); input balance = the month\'s forecast qty − sewing input; styles the app lacks have none', () => {
   const cutDay = [{ style_id: 's1', color_code: '001', day: '2026-12-10', cut_total: 800, sew_input: 600, parts: {} }];
   const rows = SET.build(loadsOf({ orders: new Map([['30003525', miniOrder({ cutDay })]]) }), { month: '2026-12' });
   const paddy = rows.find((r) => r.styleName === 'PADDY PRO');
   assert.equal(paddy.orderQty, 1000);
   assert.equal(paddy.sewInput, 600);
-  assert.equal(paddy.inputBalance, 430, '1000 + 3 % sewing allowance − 600 input');
+  assert.equal(paddy.forecastQty, 1105);
+  assert.equal(paddy.inputBalance, 505, 'month forecast 1105 − input 600');
+  // another month: the same style-total input, that month's forecast (15 in January): more input than the month needs shows as a minus
+  const jan = SET.build(loadsOf({ orders: new Map([['30003525', miniOrder({ cutDay })]]) }), { month: '2027-01' }).find((r) => r.styleName === 'PADDY PRO');
+  assert.deepEqual([jan.forecastQty, jan.sewInput, jan.inputBalance], [15, 600, -585]);
   for (const r of rows.filter((x) => x.inApp !== 'In app')) assert.deepEqual([r.orderQty, r.sewInput, r.inputBalance], [null, null, null], r.styleName);
-  // no progress stored yet: nothing put into sewing, the whole order (with its allowance) is the balance
+  // no progress stored yet: nothing put into sewing, so the whole month's forecast is the balance
   const none = SET.build(loadsOf(), { month: '2026-12' }).find((r) => r.styleName === 'PADDY PRO');
-  assert.deepEqual([none.orderQty, none.sewInput, none.inputBalance], [1000, 0, 1030]);
+  assert.deepEqual([none.orderQty, none.sewInput, none.inputBalance], [1000, 0, 1105]);
   for (const k of ['orderQty', 'sewInput', 'inputBalance']) assert.ok(SET.columns.some((c) => c.key === k && c.type === 'N' && c.unit === 'pcs'), k);
 });
