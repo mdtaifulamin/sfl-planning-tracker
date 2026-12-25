@@ -15,6 +15,9 @@ export function weekStartOf(db) {
 }
 export const forgetWeekStart = () => { weekStartRead = null; };
 
+/** does this data set have a Month parameter (so the viewer's month picker applies to it)? */
+export const hasMonth = (dataset) => !!DATASETS[dataset]?.params?.some((p) => p.key === 'month');
+
 /** the data set columns plus the block's calculated columns (label, type N until worked out) — for pickers and filters in words */
 export function blockColumns(block, setColumns = DATASETS[block?.dataset]?.columns ?? []) {
   const calc = (block?.calc ?? []).map((c) => ({ key: c.id, label: c.label || c.id, type: 'N', calc: true, formula: c.formula, fmt: c.fmt }));
@@ -34,10 +37,11 @@ export function modelOf(block, rows, columns, opts) {
 }
 
 /**
- * Works out all blocks. @param {object[]} blocks @param {object} db @param {{extra?:{[id]:object[]}}} [opt]
+ * Works out all blocks. @param {object[]} blocks @param {object} db @param {{extra?:{[id]:object[]}, params?:{month?:string}}} [opt]
+ * `params.month` ('YYYY-MM', the viewer's month picker, never saved) replaces the month of every block whose data set has a Month parameter.
  * @returns {Promise<{[id:string]: {model, columns, rows, setColumns, asOf, rowCount, warnings, opts, error?}}>}
  */
-export async function runBlocks(blocks, db, { extra = {} } = {}) {
+export async function runBlocks(blocks, db, { extra = {}, params = {} } = {}) {
   const weekStart = await weekStartOf(db);
   const opts = { today: todayIso(), weekStart };
   const out = {};
@@ -45,7 +49,8 @@ export async function runBlocks(blocks, db, { extra = {} } = {}) {
     if (b.kind === 'note') { out[b.id] = { model: null }; return; }
     if (!b.dataset || !DATASETS[b.dataset]) { out[b.id] = { error: new Error(b.dataset ? `Data set missing: ${b.dataset}` : 'Pick a data set'), columns: [] }; return; }
     try {
-      const data = await loadDataset(b.dataset, b.params, db);
+      const over = params.month && hasMonth(b.dataset) ? { month: params.month } : {};
+      const data = await loadDataset(b.dataset, { ...b.params, ...over }, db);
       const eff = withExtra(b, extra[b.id]);
       const model = modelOf(eff, data.rows, data.columns, opts);
       out[b.id] = { model, columns: blockColumns(b, data.columns), rows: data.rows, setColumns: data.columns, asOf: data.asOf, rowCount: data.rowCount, warnings: data.warnings, opts };
